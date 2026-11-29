@@ -207,7 +207,7 @@ export default function StartTrial() {
 
   const cameFromPricing = searchParams.get("from") === "pricing";
   const isRealEstateCrm = searchParams.get("workspace") === "real-estate" && pendingPlanIntent === "solo";
-  const signupSource = "trial"; // Ecuador checkout uses this exact value to apply the trial activation fee.
+  const signupSource = cameFromPricing && !isRealEstateCrm && pendingPlanIntent === "solo" && searchParams.get("source") === "direct-paid" ? "direct-paid" : "trial"; // Ecuador checkout uses this exact value to apply the trial activation fee.
 
   const isFreeAccessFlow =
     searchParams.get("flow") === "free-access" ||

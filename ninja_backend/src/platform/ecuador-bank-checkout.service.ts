@@ -22,7 +22,7 @@ export class EcuadorBankCheckoutService {
     await this.db.query(`ALTER TABLE cortexa_ec_bank_transfers ADD COLUMN IF NOT EXISTS billing_period text NOT NULL DEFAULT 'monthly'`);
     await this.db.query(`DROP INDEX IF EXISTS cortexa_ec_bank_pending_unique`);
     await this.db.query(`CREATE UNIQUE INDEX IF NOT EXISTS cortexa_ec_bank_pending_unique
-      ON cortexa_ec_bank_transfers(user_id,plan_key,offer_type) WHERE status IN ('awaiting_transfer','pending_review')`);
+      ON cortexa_ec_bank_transfers(user_id,plan_key,offer_type,billing_period) WHERE status IN ('awaiting_transfer','pending_review')`);
   }
   bankDetails() { return this.marketplace.bankDetails(); }
   async create(userId:string, planKey:string, billing='monthly', source='') {
@@ -36,20 +36,20 @@ export class EcuadorBankCheckoutService {
       if (used.rows.length) throw new ConflictException('Trial already used; choose the regular monthly plan');
     }
     const period = billing === 'annual' || billing === 'yearly' ? 'annual' : 'monthly';
-    if (period !== 'monthly') throw new BadRequestException('Annual Ecuador bank billing is not configured');
+    if (period !== 'monthly' && !(source === 'direct-paid' && plan === 'solo')) throw new BadRequestException('Annual Ecuador bank billing is not configured');
     if (!this.bankDetails().configured) throw new ServiceUnavailableException('Bank details not configured');
     await this.schema();
     const existing = await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers
-      WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND status IN ('awaiting_transfer','pending_review') ORDER BY created_at DESC LIMIT 1`,[userId,plan,offer]);
+      WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') ORDER BY created_at DESC LIMIT 1`,[userId,plan,offer,period]);
     if (existing.rows.length) return this.format(existing.rows[0]);
     const row = await this.db.query(`INSERT INTO cortexa_ec_bank_transfers(user_id,plan_key,amount_cents,reference,offer_type,billing_period)
       VALUES($1,$2,$3,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12))),$4,$5)
-      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,withIva(offer==='trial'?TRIAL_FEES[plan]:AMOUNTS[plan]),offer,period]);
+      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,withIva(period==='annual'?80400:offer==='trial'?TRIAL_FEES[plan]:AMOUNTS[plan]),offer,period]);
     if(row.rows.length) return this.format(row.rows[0]);
-    const retry=await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND status IN ('awaiting_transfer','pending_review') LIMIT 1`,[userId,plan,offer]);
+    const retry=await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') LIMIT 1`,[userId,plan,offer,period]);
     return this.format(retry.rows[0]);
   }
-  private format(r:any) {return {id:r.id,reference:r.reference,status:r.status,amount:Number(r.amount_cents)/100,currency:'USD',offerType:r.offer_type||'regular',billing:r.billing_period||'monthly',planKey:r.plan_key,ivaPercent:ECUADOR_IVA_PERCENT,trialDays:r.offer_type==='trial'?14:0,renewalAmount:withIva(AMOUNTS[r.plan_key]||0)/100,trialFeeCredited:false,requiresManualVerification:true};}
+  private format(r:any) {return {id:r.id,reference:r.reference,status:r.status,amount:Number(r.amount_cents)/100,currency:'USD',offerType:r.offer_type||'regular',billing:r.billing_period||'monthly',planKey:r.plan_key,ivaPercent:ECUADOR_IVA_PERCENT,trialDays:r.offer_type==='trial'?14:0,renewalAmount:withIva(r.billing_period==='annual'?80400:AMOUNTS[r.plan_key]||0)/100,trialFeeCredited:false,requiresManualVerification:true};}
   async confirm(userId:string,id:string,transactionReference:string) {
     const ref=String(transactionReference||'').trim();
     if(ref.length<4||ref.length>120) throw new BadRequestException('Bank transaction reference must be 4–120 characters');
@@ -79,7 +79,7 @@ export class EcuadorBankCheckoutService {
         return {...rejected.rows[0],accessActivated:false};
       }
       const isTrial = transfer.offer_type === 'trial';
-      const expected = withIva(isTrial ? TRIAL_FEES[transfer.plan_key] : AMOUNTS[transfer.plan_key]);
+      const expected = withIva(transfer.billing_period==='annual' && transfer.plan_key==='solo' && !isTrial ? 80400 : isTrial ? TRIAL_FEES[transfer.plan_key] : AMOUNTS[transfer.plan_key]);
       if (!expected || expected !== Number(transfer.amount_cents) || transfer.currency !== 'USD'
           || !transfer.bank_transaction_reference) throw new BadRequestException('Payment data failed validation');
       const u = await client.query(`SELECT id,team_id FROM users WHERE id=$1 FOR UPDATE`,[transfer.user_id]);
@@ -97,7 +97,7 @@ export class EcuadorBankCheckoutService {
       const seats:Record<string,number>={solo:1,business:3,scale:5};
       const seatLimit=seats[transfer.plan_key];
       // Bank transfers grant one paid month only; there is no automatic renewal.
-      const period = await client.query(isTrial ? `SELECT NOW() AS started, NOW()+INTERVAL '14 days' AS ends` : `SELECT NOW() AS started, NOW()+INTERVAL '1 month' AS ends`);
+      const period = await client.query(isTrial ? `SELECT NOW() AS started, NOW()+INTERVAL '14 days' AS ends` : transfer.billing_period==='annual' ? `SELECT NOW() AS started, NOW()+INTERVAL '1 year' AS ends` : `SELECT NOW() AS started, NOW()+INTERVAL '1 month' AS ends`);
       const start=period.rows[0].started,end=period.rows[0].ends;
       let subId:string;
       const bankSub=existing.rows.find((r:any)=>r.provider==='ecuador_bank');

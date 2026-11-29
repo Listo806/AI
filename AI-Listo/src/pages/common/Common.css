@@ -3283,12 +3283,12 @@
  .pricing-reference-price{margin:8px 0!important;gap:5px!important}
  .pricing-reference-price strong{font-size:40px!important;line-height:44px!important}
  .pricing-reference-price span{font-size:18px!important}
- .pricing-reference-annual{font-size:12px!important;margin:0 0 5px!important}
- .pricing-reference-cta{box-sizing:border-box!important;width:min(280px,100%)!important;height:38px!important;max-width:280px!important;padding:0 10px!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:16px!important;line-height:20px!important;border-radius:9px!important;margin:0 auto 10px!important}
+ .pricing-reference-annual{font-weight: 600;margin:0 0 5px!important}
+ .pricing-reference-cta{box-sizing:border-box!important;width:min(280px,100%)!important;height:36px!important;max-width:280px!important;padding:0 10px!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:16px!important;line-height:20px!important;border-radius:9px!important;margin:0 auto 10px!important}
  .pricing-reference-features{padding-top:8px!important}
  .pricing-reference-features h3{font-size:14px!important;line-height:20px!important;margin:0 0 6px!important}
  .pricing-reference-columns{gap:24px!important}
- .pricing-reference-columns li{font-size:14px!important;line-height:20px!important;margin:0 0 2px!important;gap:8px!important}
+ .pricing-reference-columns li{font-size:14px!important;line-height:20px!important;margin:0 0 1px!important;gap:8px!important}
  .pricing-reference-columns li svg{width:16px!important;height:16px!important;margin-top:2px!important}
  .pricing-reference-extra{font-size:16px!important;line-height:22px!important;margin:8px 0 0!important}
 }

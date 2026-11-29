@@ -191,7 +191,12 @@ export default function CheckoutPage() {
   };
 
   const nuveiPlan = (config?.plans || []).find((p) => p.key === nuveiPlanKey) || null;
-  const setupFee = nuveiPlan ? nuveiPlan.activation : plan.startPrice;
+  const directPaid = selectedPlan === "solo" && searchParams.get("source") === "direct-paid";
+  const billing = searchParams.get("billing") === "annual" ? "annual" : "monthly";
+  const directAmount = billing === "annual" ? 804 : 127;
+  const renewalText = lang === "es" ? "Renovación automática hasta cancelar" : lang === "pt" ? "Renovação automática até cancelar" : "Automatically renews until canceled";
+  const directLabel = lang === "es" ? (billing === "annual" ? "Suscripción anual" : "Suscripción mensual") : lang === "pt" ? (billing === "annual" ? "Assinatura anual" : "Assinatura mensal") : (billing === "annual" ? "Annual subscription" : "Monthly subscription");
+  const setupFee = directPaid ? directAmount : nuveiPlan ? nuveiPlan.activation : plan.startPrice;
   const monthly = isEcuadorFlow ? plan.price : (nuveiPlan ? nuveiPlan.monthly : plan.price);
   const trialDays = nuveiPlan ? nuveiPlan.trialDays : 14;
   const firstDate = new Date(Date.now() + trialDays * 86400000)
@@ -213,7 +218,7 @@ export default function CheckoutPage() {
     // Keep the customer in their language when they come back.
     const back = isEcuadorFlow ? "/es-ec/checkout" : buildLocalizedPath("/checkout", lang);
     const signIn = isEcuadorFlow ? "/es-ec/sign-in" : buildLocalizedPath("/sign-in", lang);
-    navigate(`${signIn}?next=${encodeURIComponent(back)}`, { replace: true });
+    navigate(`${signIn}?next=${encodeURIComponent(back + window.location.search)}`, { replace: true });
   };
   useEffect(() => {
     if (authLoading || !planIsValid) return;
@@ -239,7 +244,7 @@ export default function CheckoutPage() {
     if (!planIsValid || checkoutTrackedRef.current) return;
     if (config === null && !configFailed) return;
     checkoutTrackedRef.current = true;
-    const key = `checkout:${selectedPlan}`;
+    const key = `checkout:${selectedPlan}${directPaid ? `:${billing}` : ""}`;
     trackEventOnce(`begin_checkout:${key}`, "begin_checkout", { plan: selectedPlan });
     trackEventOnce(`activation_intent:${key}`, "activation_intent", { plan: selectedPlan, offer: `$${setupFee}`, value: setupFee, currency: "USD" });
     trackEventOnce(`checkout_started:${key}`, "checkout_started", { plan: selectedPlan, value: setupFee, currency: "USD", language: lang });
@@ -318,7 +323,7 @@ export default function CheckoutPage() {
       try {
         setUserData({ email: customer.email, phone: customer.phone });
         trackPurchase({ value: setupFee, currency: "USD", offer: `$${setupFee}`, plan: selectedPlan, transactionId });
-        trackEvent("trial_activated", { plan: selectedPlan, value: setupFee, currency: "USD" });
+        trackEvent(directPaid ? "subscription_paid" : "trial_activated", { plan: selectedPlan, value: setupFee, currency: "USD" });
       } catch (e) { /* tracking must never block the customer */ }
     }
     await finishAndLogin();
@@ -494,9 +499,10 @@ export default function CheckoutPage() {
       }
       const testScenario = searchParams.get("test3ds") || undefined; // staging-only hook, ignored in production
       const result = await nuveiActivate({
-        planKey: nuveiPlanKey, cardId,
+        planKey: directPaid ? "solo-paid" : nuveiPlanKey, cardId,
+        ...(directPaid ? { billingCycle: billing } : {}),
         browserInfo: collectBrowserInfo(),
-        termUrl: `${window.location.origin}${isEcuadorFlow ? "/es-ec/checkout" : buildLocalizedPath("/checkout", lang)}?plan=${selectedPlan}&threeds=return`,
+        termUrl: `${window.location.origin}${isEcuadorFlow ? "/es-ec/checkout" : buildLocalizedPath("/checkout", lang)}?plan=${selectedPlan}&threeds=return${directPaid ? `&source=direct-paid&billing=${billing}` : ""}`, 
         // GA4 client id of this browser, so the server-side
         // payment_confirmed_backend event joins this visitor's GA4 session.
         gaClientId: getGaClientId() || undefined,
@@ -565,10 +571,10 @@ export default function CheckoutPage() {
   const ecConfirmed = ['pending_review','verified'].includes(ecOrder?.status);
   const ecIsTrial = ecSource === 'trial';
   const ecTrialFee = plan.startPrice;
-  const ecSubtotal = ecIsTrial ? ecTrialFee : plan.price;
+  const ecSubtotal = directPaid ? directAmount : ecIsTrial ? ecTrialFee : plan.price;
   const ecTotal = Number(ecOrder?.amount ?? Math.round(ecSubtotal * 115) / 100);
   const ecTax = Math.max(0, Math.round((ecTotal - ecSubtotal) * 100) / 100);
-  const ecRenewalTotal = Math.round(plan.price * 115) / 100;
+  const ecRenewalTotal = Math.round((directPaid ? directAmount : plan.price) * 115) / 100;
   useEffect(() => {
     if (!isEcuadorFlow || !user?.id || !ecBank?.configured || !planIsValid) return;
     let canceled = false;
@@ -637,14 +643,15 @@ export default function CheckoutPage() {
               {isEcuadorFlow ? (
                 <>
                   <div className="ec-price-breakdown"><div><span>Subtotal del plan</span><b>${money(ecSubtotal)}</b></div><div><span>IVA (15%)</span><b>${money(ecTax)}</b></div><div><strong>Total a transferir</strong><strong>${money(ecTotal)}</strong></div></div>
-                  <div className="ec-plan-option ec-bank-option"><Landmark size={19}/><b>Transferencia bancaria</b><span><strong>${money(ecTotal)} hoy</strong><small>{ecIsTrial ? `Prueba de 14 días · Después: $${money(ecRenewalTotal)}/mes (IVA incluido)` : `Renovación mensual: $${money(ecRenewalTotal)} (IVA incluido)`}</small></span></div>
+                  <div className="ec-plan-option ec-bank-option"><Landmark size={19}/><b>Transferencia bancaria</b><span><strong>${money(ecTotal)} hoy</strong><small>{ecIsTrial ? `Prueba de 14 días · Después: $${money(ecRenewalTotal)}/mes (IVA incluido)` : `Renovación ${directPaid && billing === "annual" ? "anual" : "mensual"}: $${money(ecRenewalTotal)} (IVA incluido)`}</small></span></div>
                 </>
               ) : (
                 <>
+                  {directPaid ? <><div className="cxo-row"><span>{directLabel}</span><b>${money(setupFee)}</b></div><p className="cxo-note">{renewalText}</p></> : <>
                   <div className="cxo-row"><span>{tr.activationFee}</span><b>${money(setupFee)}</b></div>
                   <div className="cxo-row"><span>{tr.trial}</span><span className="inc">{tr.included}</span></div>
                   <div className="cxo-row"><span>{tr.firstPayment.replace("{date}", firstDate)}</span><b>${money(monthly)}</b></div>
-                  <p className="cxo-note">{tr.thenMonthly.replace("{p}", money(monthly))}</p>
+                  <p className="cxo-note">{tr.thenMonthly.replace("{p}", money(monthly))}</p></>}
                   <div className="cxo-divider" />
                   <div className="cxo-total"><strong>{tr.dueToday}</strong><div className="amt"><em>USD</em><b>${money(setupFee)}</b></div></div>
                 </>
@@ -656,7 +663,7 @@ export default function CheckoutPage() {
           <div className="cxo-col cxo-right-col">
             {isEcuadorFlow ? (
               <section className="cxo-card ec-bank-card ec-approved-payment">
-                <div className="ec-pay-head"><div className="cxo-icon ec-bank-icon"><Landmark size={27}/></div><div><h2>Transferencia bancaria <span>Recomendado en Ecuador</span></h2><p>{ecIsTrial ? 'Paga la activación de tu prueba de 14 días. No se descuenta de la mensualidad posterior.' : 'Paga tu suscripción mensual mediante transferencia.'}</p></div></div>
+                <div className="ec-pay-head"><div className="cxo-icon ec-bank-icon"><Landmark size={27}/></div><div><h2>Transferencia bancaria <span>Recomendado en Ecuador</span></h2><p>{ecIsTrial ? 'Paga la activación de tu prueba de 14 días. No se descuenta de la mensualidad posterior.' : 'Paga tu suscripción mediante transferencia.'}</p></div></div>
                 <div className="ec-bank-top">
                   <div><small>Monto a transferir (USD)</small><strong>${money(ecTotal)}</strong><button type="button" aria-label="Copiar monto" onClick={()=>copyValue(ecTotal.toFixed(2))}><Copy size={18}/></button></div>
                   <div><small>Referencia de pago</small><strong>{paymentReference || (ecSubmitting ? 'Generando…' : 'Generando…')}</strong><button type="button" aria-label="Copiar referencia" disabled={!paymentReference} onClick={()=>copyValue(paymentReference)}><Copy size={18}/></button></div>
@@ -675,7 +682,7 @@ export default function CheckoutPage() {
             <section className="cxo-card cxo-payment-card">
               <div className="cxo-chead">
                 <div className="cxo-icon"><CreditCard size={20} /></div>
-                <div className="cxo-chead-copy"><h2>{tr.payTitle}</h2><p>{tr.paySub}</p></div>
+                <div className="cxo-chead-copy"><h2>{tr.payTitle}</h2><p>{directPaid ? directLabel : tr.paySub}</p></div>
                 <CardBrands />
               </div>
 
@@ -711,7 +718,7 @@ export default function CheckoutPage() {
 
         {!isEcuadorFlow && <div className="cxo-next">
           <div className="cxo-next-item"><div className="cxo-next-badge"><Zap size={17} /></div><div><b>{tr.nextTitle}</b><small>{tr.nextSub}</small></div></div>
-          <div className="cxo-next-item"><div className="cxo-next-badge">1</div><div><b>{tr.next1}</b><small>{tr.next1s}</small></div></div>
+          <div className="cxo-next-item"><div className="cxo-next-badge">1</div><div><b>{directPaid ? (lang === "es" ? "Verifica tu correo" : lang === "pt" ? "Verifique seu e-mail" : "Verify your email") : tr.next1}</b><small>{directPaid ? directLabel : tr.next1s}</small></div></div>
           <div className="cxo-next-item"><div className="cxo-next-badge">2</div><div><b>{tr.next2}</b><small>{tr.next2s}</small></div></div>
         </div>}
         {isEcuadorFlow && <div className="ec-bottom-banner"><ShieldCheck size={21}/><div><small>SIGUIENTE PASO</small><strong>{ecConfirmed ? 'Confirmación recibida. Verificación de pago pendiente.' : 'Verificación del pago y activación de tu plan'}</strong><p>{ecConfirmed ? 'Te avisaremos por correo cuando tu plan esté activo. Después podrás iniciar sesión en tu CRM.' : 'Envía la confirmación de tu transferencia. Cuando verifiquemos los fondos, te avisaremos por correo electrónico.'}</p></div></div>}

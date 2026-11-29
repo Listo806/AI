@@ -44,7 +44,7 @@ const pricingV3 = {
     title: "Transparent pricing for every team.",
     monthly: "Billed monthly",
     annually: "Billed annually",
-    save: "Save 20%",
+    save: "Save 47%",
     popular: "",
     toStart: "to start",
     keyFeatures: "FEATURES:",
@@ -142,7 +142,7 @@ const pricingV3 = {
     title: "Precios transparentes para cada equipo.",
     monthly: "Facturado mensualmente",
     annually: "Facturado anualmente",
-    save: "Ahorra 20%",
+    save: "Ahorra 47%",
     popular: "",
     toStart: "para comenzar",
     keyFeatures: "CARACTERÍSTICAS:",
@@ -240,7 +240,7 @@ const pricingV3 = {
     title: "Preços transparentes para todas as equipes.",
     monthly: "Cobrado mensalmente",
     annually: "Cobrado anualmente",
-    save: "Economize 20%",
+    save: "Economize 47%",
     popular: "",
     toStart: "para começar",
     keyFeatures: "RECURSOS:",
@@ -343,7 +343,7 @@ export default function PricingPage() {
 
   const [langOpen, setLangOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [billingCycle, setBillingCycle] = useState("monthly");
+  const [billingCycle, setBillingCycle] = useState("annually");
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 1024);
 
   useEffect(() => {
@@ -383,7 +383,7 @@ export default function PricingPage() {
     solo: {
       activation: 11,
       monthly: 127,
-      annual: 1219.2,
+      annual: 804,
       monthlyAnnualized: 2364,
     },
     team: {
@@ -468,7 +468,7 @@ export default function PricingPage() {
       plan: planKey,
       billing_cycle: planKey === "free" ? "free" : cycle,
       // What is charged today for this plan (the activation fee; 0 for Free).
-      value: planKey === "free" ? 0 : billingPrices[planKey]?.activation ?? 0,
+      value: planKey === "free" ? 0 : (planKey === "solo" ? (cycle === "annual" ? 804 : 127) : billingPrices[planKey]?.activation ?? 0),
       currency: "USD",
       language: lang,
     });
@@ -480,7 +480,7 @@ export default function PricingPage() {
         JSON.stringify({
           plan: planKey,
           billingCycle: cycle,
-          activationAmount: selectedPricing.activation,
+          activationAmount: planKey === "solo" ? (cycle === "annual" ? 804 : 127) : selectedPricing.activation,
           recurringAmount:
             cycle === "annual"
               ? selectedPricing.annual
@@ -507,7 +507,7 @@ export default function PricingPage() {
         planKey === "free" ? "free" : cycle,
       );
 
-      navigate(`${funnelPath("/trial")}?from=pricing`);
+      navigate(`${funnelPath("/trial")}?from=pricing&plan=${planKey}&billing=${cycle}&source=direct-paid`);
       return;
     }
 
@@ -537,7 +537,7 @@ export default function PricingPage() {
         }
 
         navigate(
-          `${funnelPath("/checkout")}?plan=${encodeURIComponent(selectedPlan)}&billing=${cycle}&source=trial`,
+          `${funnelPath("/checkout")}?plan=${encodeURIComponent(selectedPlan)}&billing=${cycle}&source=${planKey === "solo" ? "direct-paid" : "trial"}`,
           { replace: true },
         );
       } catch (error) {
@@ -585,14 +585,14 @@ export default function PricingPage() {
               onClick={() => setBillingCycle(v => v === "monthly" ? "annually" : "monthly")}
               role="switch" aria-checked={billingCycle === "annually"} aria-label="Toggle annual billing"><i /></button>
             <span className={billingCycle === "annually" ? "selected" : ""}>{pv3.annually}</span>
-            <strong>{pv3.save}</strong>
+            {cycle === "annual" && <strong>{pv3.save}</strong>}
           </div>
           <article className="pricing-reference-card">
             <h2>Everything you need to get started.</h2>
             <div className="pricing-reference-included"><span><Check size={24}/> <b>1 Workspace Included</b></span><span><User size={24}/> <b>1 User Included</b></span></div>
-            <div className="pricing-reference-price"><strong>{cycle === "annual" ? "$101.60" : "$127"}</strong><span>/month</span></div>
-            {cycle === "annual" && <p className="pricing-reference-annual">$1,219.20 billed annually</p>}
-            <Link to={`${funnelPath("/trial")}?from=pricing`} className="pricing-reference-cta" onClick={e => onPlanCta(e, "solo")}>Get Started</Link>
+            <div className="pricing-reference-price"><strong>{cycle === "annual" ? "$67" : "$127"}</strong><span>/month</span></div>
+            {cycle === "annual" && <p className="pricing-reference-annual">$804 billed annually</p>}
+            <Link to={`${funnelPath("/trial")}?from=pricing&plan=solo&billing=${cycle}&source=direct-paid`} className="pricing-reference-cta" onClick={e => onPlanCta(e, "solo")}>Get Started</Link>
             <div className="pricing-reference-features"><h3>FEATURES INCLUDED:</h3><div className="pricing-reference-columns">
               {[referenceFeatures.slice(0,14), referenceFeatures.slice(14)].map((group,i) => <ul key={i}>{group.map(feature => <li key={feature}><Check size={20} strokeWidth={2.5}/><span>{feature}</span></li>)}</ul>)}
             </div></div>

@@ -35,7 +35,7 @@ import { getWorkspace, WorkspaceDef } from '../workspaces/workspace-registry';
  * when status === 'success' AND status_detail === 3.
  */
 
-type NuveiPlanKey = 'solo' | 'business' | 'scale' | 'ecommerce' | 'listoqasa';
+type NuveiPlanKey = 'solo' | 'business' | 'scale' | 'ecommerce' | 'listoqasa' | 'solo-paid';
 
 interface NuveiPlan {
   key: NuveiPlanKey;
@@ -160,6 +160,7 @@ export class NuveiService {
 
   private plan(key: string): NuveiPlan {
     const k = String(key || '').trim().toLowerCase() as NuveiPlanKey;
+    if (k === 'solo-paid') return { key: k, provisionPlan: 'solo', label: 'Agentic CRM', activation: 127, monthly: 127, trialDays: 0 };
     if (k === 'listoqasa') {
       // ListoQasa single-price Agentic CRM: first month paid upfront, no trial or setup fee.
       return { key: 'listoqasa', provisionPlan: 'solo', label: 'ListoQasa Agentic CRM', activation: 127, monthly: 127, trialDays: 0 };
@@ -472,7 +473,7 @@ export class NuveiService {
     return {
       enabled: this.enabled(),
       ...this.client.publicConfig(),
-      plans: (['solo', 'business', 'scale', 'listoqasa'] as NuveiPlanKey[]).map(
+      plans: (['solo', 'business', 'scale', 'listoqasa', 'solo-paid'] as NuveiPlanKey[]).map(
         (k) => {
           const p = this.plan(k);
           return {
@@ -1037,15 +1038,15 @@ export class NuveiService {
     const requestedKey = String(input.planKey || '').trim().toLowerCase();
     const plan = requestedKey === 'ecommerce' ? await this.ecommercePlan() : this.plan(requestedKey);
     const productKey = plan.key === 'ecommerce' ? 'ecommerce' : 'agentic';
-    const billingCycle = (productKey === 'ecommerce' || plan.key === 'listoqasa') ? String(input.billingCycle || 'monthly').toLowerCase() : 'monthly';
+    const billingCycle = (productKey === 'ecommerce' || plan.key === 'listoqasa' || plan.key === 'solo-paid') ? String(input.billingCycle || 'monthly').toLowerCase() : 'monthly';
     if (!['monthly','annual'].includes(billingCycle)) throw new BadRequestException('Invalid billing cycle.');
     const user = await this.userRow(input.userId);
 
     // Nuvei's documented staging cards for 3DS require a specific order
     // description + amount ("3DS Challenge" 151 / "3DS FrictionLess" >=150).
     // Honored ONLY on the staging gateway so the challenge screen can be tested.
-    let activationAmount = productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.activation;
-    let activationDescription = plan.key === 'listoqasa' ? `ListoQasa Agentic CRM first ${billingCycle} payment` : plan.key === 'ecommerce' ? `Cortexa ${plan.label} ${billingCycle} subscription` : `Cortexa ${plan.label} activation`;
+    let activationAmount = plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 127) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.activation;
+    let activationDescription = plan.key === 'solo-paid' ? `Cortexa Agentic CRM ${billingCycle} subscription` : plan.key === 'listoqasa' ? `ListoQasa Agentic CRM first ${billingCycle} payment` : plan.key === 'ecommerce' ? `Cortexa ${plan.label} ${billingCycle} subscription` : `Cortexa ${plan.label} activation`;
     const scenario = String(input.testScenario || '').trim().toLowerCase();
     if (scenario && this.client.environment() === 'staging') {
       if (scenario === '3ds_challenge') {
@@ -1155,7 +1156,7 @@ export class NuveiService {
         productKey,
         plan.provisionPlan,
         activationAmount,
-        productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.monthly,
+        plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 127) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.monthly,
         cardId,
         dev_reference,
         input.consentIp || null,
