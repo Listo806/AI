@@ -159,3 +159,16 @@ body .cx64-page[data-view=history] .h86-head+.htabs .active{color:white;}
 .h86-overlay{position:fixed;inset:0;z-index:20;background:transparent;}.h86-overlay.period{background:#0005;}.h86-menu{position:fixed;top:0;left:0;min-width:28vw;max-width:calc(100vw - 16px);background:#202125;border:1px solid #55575b;border-radius:10px;color:white;box-shadow:0 5px 18px #0006;}.h86-menu:before{content:'';position:absolute;left:var(--arrow,50%);top:-7px;width:12px;height:12px;background:#202125;transform:translateX(-50%) rotate(45deg);border-left:1px solid #55575b;border-top:1px solid #55575b;}.symbol .h86-menu:before{display:none;}.period .h86-menu{min-width:39vw;background:#161719;}.period .h86-menu:before{background:#161719;}.sort .h86-menu{min-width:31vw;}
 body .cx64-page .h86-menu button{display:flex;align-items:center;gap:2vw;width:100%;padding:1.5vw 2.5vw;text-align:left;font-size:3.4vw;line-height:1.2;white-space:nowrap;}.h86-menu button>div{flex:1;}.h86-menu button small{font-size:2.7vw;margin-top:.5vw;color:#ddd;}.h86-menu button i{width:2.6vw;height:2.6vw;border:1px solid #888;border-radius:50%;flex:none;}.h86-menu button i.selected{background:#8ac59d;border-color:#8ac59d;}.period .h86-menu button i:not(.selected){visibility:hidden;}.symbol .h86-menu button.selected{background:#355545;border-radius:9px 9px 0 0;}.symbol .h86-menu button+button{border-top:1px solid #414348;}.h86-menu svg{width:4.2vw;height:4.2vw;flex:none;}
 }
+
+/* v87: History calendar reference */
+@media(max-width:760px){
+.h86-overlay.period{background:rgba(0,0,0,.38);}
+.period .h86-menu{width:39.5vw;min-width:0;box-sizing:border-box;border:1px solid #85858a;border-radius:3vw;padding:1vw 0;background:#17181a;}
+body .cx64-page .period .h86-menu button{display:grid;grid-template-columns:4.5vw minmax(0,1fr) 2.2vw;gap:3vw;min-height:9vw;padding:1vw 1.5vw 1vw 3vw;font-size:3.2vw;line-height:1.15;box-sizing:border-box;}
+body .cx64-page .period .h86-menu button>div{min-width:0;display:flex;flex-direction:column;gap:.5vw;}
+.period .h86-menu button span{font-weight:600;}
+.period .h86-menu button small{display:block!important;font-size:2.45vw;line-height:1.2;margin:0;color:#ddd;font-weight:400;}
+.period .h86-menu button svg{width:4.3vw;height:4.3vw;}
+.period .h86-menu button i{width:2.2vw;height:2.2vw;box-sizing:border-box;}
+.period .h86-menu button:last-child{min-height:7.4vw;}
+}
