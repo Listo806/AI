@@ -133,10 +133,10 @@
  panel.append(detailsToggle,orderDetails);
  window.CortexaOrderDraft={getValues:()=>({side:orderSide.value,type:orderType.value,volume:Number(input.value),entry:orderType.value==='market'?null:(entryInput.value.trim()?Number(entryInput.value):null),stopLoss:levelInputs.sl.value.trim()?Number(levelInputs.sl.value):null,takeProfit:levelInputs.tp.value.trim()?Number(levelInputs.tp.value):null}),validate};
  validate();
- const send=async d=>{try{await window.CortexaDemoAccount.submit({...d,symbol:window.CortexaOneClickQuote?.()?.symbol});}catch(e){window.CortexaDemoAccount.notify(e.message);}};
+ const send=async d=>{if(embedded)return;const symbol=window.CortexaOneClickQuote?.()?.symbol;if(!window.CortexaDemoAccount?.ready(symbol)){window.CortexaDemoAccount?.notify('Trading temporarily unavailable: '+(window.CortexaDemoAccount?.reason(symbol)||'Select a demo account'));return;}try{await window.CortexaDemoAccount.submit({...d,symbol:window.CortexaOneClickQuote?.()?.symbol});}catch(e){window.CortexaDemoAccount.notify(e.message);}};
  for(const [b,side] of [[sell,'sell'],[buy,'buy']])b.onclick=()=>send({side,volume:Number(input.value),kind:'market'});
  submit.onclick=()=>{const d=window.CortexaOrderDraft.getValues();send({side:d.side,volume:d.volume,kind:d.type==='market'?'market':d.type.split('-')[1],price:d.entry,sl:d.stopLoss,tp:d.takeProfit});};
- function syncPermission(){const enabled=!embedded&&window.CortexaDemoAccount?.ready(window.CortexaOneClickQuote?.()?.symbol);for(const b of [sell,buy]){b.disabled=!enabled;b.title=enabled?'Simulated market order':(window.CortexaDemoAccount?.reason(window.CortexaOneClickQuote?.()?.symbol)||'Trading unavailable');b.setAttribute('aria-label',(b===sell?'Sell':'Buy')+' simulated market order');}validate();}
+ function syncPermission(){const enabled=!embedded&&window.CortexaDemoAccount?.ready(window.CortexaOneClickQuote?.()?.symbol);for(const b of [sell,buy]){b.disabled=embedded;b.setAttribute('aria-disabled',String(!enabled));b.querySelector('.one-click-side-label').textContent=(b===sell?'SELL':'BUY')+(enabled?'':' 🔒');b.title=enabled?'Simulated market order':(window.CortexaDemoAccount?.reason(window.CortexaOneClickQuote?.()?.symbol)||'Trading unavailable');b.setAttribute('aria-label',(b===sell?'Sell':'Buy')+' simulated market order');}applyMobilePalette();validate();}
  window.addEventListener('cortexa-demo-state',syncPermission);window.addEventListener('cortexa-one-click-quote',syncPermission);syncPermission();
  // In the single workspace the chart canvas overlaps the header. Mount the
  // order controls at article level so the header cannot paint over them.
@@ -148,7 +148,7 @@
  function applyMobilePalette(){
   const mobile=document.documentElement.classList.contains('cx-mobile-chart');
   for(const [button,color] of [[sell,'#D8757E'],[buy,'#65B58E']]){
-   for(const [prop,value] of [['background',color],['border-color',color],['color','#fff'],['opacity','1'],['filter','none']]){
+   for(const [prop,value] of [['background',color],['border-color',color],['color','#fff'],['opacity','1'],['filter',button.getAttribute('aria-disabled')==='true'?'saturate(.25) brightness(.8)':'none']]){
     if(mobile)button.style.setProperty(prop,value,'important');else button.style.removeProperty(prop);
    }
    for(const child of button.querySelectorAll('.one-click-price,.one-click-side-label,.cx-quote-last-digit')){
