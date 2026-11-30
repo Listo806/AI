@@ -56,8 +56,8 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
  }
  private async values(c:PoolClient,a:any){
   const rows=(await c.query('SELECT * FROM charts_demo_positions WHERE account_id=$1 AND generation=(SELECT generation FROM charts_demo_accounts WHERE id=$1) AND closed_at IS NULL AND volume>0',[a.id])).rows;
-  const positions=await Promise.all(rows.map(async p=>{const instrument=p.execution_spec as Instrument;if(!instrument)throw new ConflictException('Missing position specification');return {side:p.side,entry:Number(p.entry_price),volume:Number(p.volume),instrument,quote:await this.quote(instrument),conversion:await this.conversion(instrument)};}));
-  const now=Date.now();for(const p of positions)validateQuote(p.quote,p.instrument,now,sessionOpen((p.instrument as any).calendar,now),(p.instrument as any).openStates??[]);return accountValues(Number(a.balance),positions,now);
+  const positions=await Promise.all(rows.map(async p=>{const instrument=p.execution_spec as Instrument;if(!instrument)throw new ConflictException('Missing position specification');return {id:p.id,side:p.side,entry:Number(p.entry_price),volume:Number(p.volume),instrument,quote:await this.quote(instrument),conversion:await this.conversion(instrument)};}));
+  const now=Date.now();for(const p of positions)validateQuote(p.quote,p.instrument,now,sessionOpen((p.instrument as any).calendar,now),(p.instrument as any).openStates??[]);return {...accountValues(Number(a.balance),positions,now),positionValues:positions.map(p=>({id:p.id,currentPrice:executionPrice(p.side,p.quote,true),unrealizedProfit:grossProfit(p.side,p.entry,executionPrice(p.side,p.quote,true),p.volume,p.instrument,p.conversion,now),usedMargin:margin((p.quote.bid+p.quote.ask)/2,p.volume,p.instrument,p.conversion,now),quoteTimestamp:p.quote.timestamp}))};
  }
  /** Account row must already be locked. Weights are server-owned, never supplied by the client. */
  private async challengeEntryReason(c:PoolClient,a:any,s:Instrument,volume:number,now:number):Promise<string|null>{
