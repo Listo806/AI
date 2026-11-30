@@ -209,7 +209,12 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
     const equityCoverage=equityCoverageSummary(audit);
     Object.assign(challenge,{passingCandidate:passingCandidate&&equityCoverage.sampleCoverageComplete,equityCoverage,verificationBlockers:[...challenge.verificationBlockers,...equityAuditBlockers(equityCoverage)]});
    }
-   const base={account,positions,pendingOrders,challenge,challengeEnrollmentEnabled:process.env.CHARTS_DEMO_CHALLENGE_ENROLLMENT_ENABLED==='true',executionEnabled:a.account_type==='practice'?executionConfigured:challengeEntryEnabled,riskReductionEnabled:process.env.CHARTS_DEMO_EXECUTION_ENABLED==='true'};
+   const instruments=(await c.query('SELECT symbol,enabled,specification FROM charts_demo_instruments ORDER BY symbol')).rows.map(row=>{
+    let reason:string|null=null;
+    try{approvedEntrySpec(row,Number(a.leverage));if(!sessionOpen(row.specification.calendar,Date.now()))reason='Approved trading session unavailable';else if(!Array.isArray(row.specification.openStates)||!row.specification.openStates.length)reason='Provider market states not configured';else if(a.account_type==='challenge'&&!approvedExposure(row.specification))reason='Challenge exposure not approved';}catch(e){reason=(e as Error).message;}
+    return {symbol:row.symbol,available:reason===null,reason};
+   });
+   const base={instruments,account,positions,pendingOrders,challenge,challengeEnrollmentEnabled:process.env.CHARTS_DEMO_CHALLENGE_ENROLLMENT_ENABLED==='true',executionEnabled:a.account_type==='practice'?executionConfigured:challengeEntryEnabled,riskReductionEnabled:process.env.CHARTS_DEMO_EXECUTION_ENABLED==='true'};
    try{const v=await this.values(c,a);return {...base,...v,margin:v.usedMargin,valuationAvailable:true,stopoutActive:a.stopout_active||(v.marginLevel!==null&&v.marginLevel<=50),marginWarning:v.marginLevel!==null&&v.marginLevel<=100};}
    catch{return {...base,balance:Number(a.balance),equity:null,usedMargin:null,margin:null,freeMargin:null,marginLevel:null,unrealizedProfit:null,valuationAvailable:false,stopoutActive:a.stopout_active,marginWarning:null};}
   });
