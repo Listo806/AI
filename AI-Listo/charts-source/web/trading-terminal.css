@@ -38,6 +38,3 @@ html[data-theme=light] #chartIndicatorControls #terminalToggle[aria-expanded=tru
 @media(max-width:1250px){#chartIndicatorControls .actions button{font-size:11px;padding-left:5px;padding-right:5px}#chartIndicatorControls .timeframes button{font-size:11px;min-width:23px}#chartIndicatorControls .history-ranges button{font-size:10px;min-width:21px}#chartIndicatorControls #chartFullscreenButton{font-size:11px!important;padding:5px!important}}
 /* Footer uses colspans, so override positional cell rules for its profit cell. */
 .terminal-table tfoot td[aria-label="Combined profit or loss"]{text-align:right;padding-right:9px}
-
-.cx-demo-panel{padding:12px;overflow:auto;color:inherit;font-size:14px}.cx-demo-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.cx-demo-panel label{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.cx-demo-panel input,.cx-demo-panel select,.cx-demo-panel button{font:inherit;max-width:100%;padding:6px;border:1px solid #777;border-radius:4px;background:transparent;color:inherit}.cx-demo-panel input{width:100px}.cx-demo-panel select option{background:#202125;color:white}.cx-demo-panel button:disabled{opacity:.45}.cx-demo-panel h3,.cx-demo-panel h4{margin:8px 0}
-.trading-terminal .cx-demo-panel[hidden]{display:none!important}
