@@ -1,3 +1,4 @@
+import { practiceTestSpec } from './charts-demo-practice-test';
 import { approvedEntrySpec, approvedExposure } from './charts-demo-instrument-approval';
 import { storedPassAllowed } from './charts-demo-pass-transition';
 import { equityCoverageSummary, equityAuditBlockers } from './charts-demo-equity-coverage';
@@ -43,11 +44,11 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
  }
  private async sweep(){if(this.busy||process.env.CHARTS_DEMO_EXECUTION_ENABLED!=='true')return;this.busy=true;try{const rows=(await this.db.query("SELECT id FROM charts_demo_accounts a WHERE (account_type='challenge' AND challenge_status IN ('in_progress','target_reached_pending_checks','breached') AND (challenge_status<>'breached' OR challenge_cutoff_exception OR EXISTS(SELECT 1 FROM charts_demo_positions p WHERE p.account_id=a.id AND p.generation=a.generation AND p.closed_at IS NULL) OR EXISTS(SELECT 1 FROM charts_demo_orders o WHERE o.account_id=a.id AND o.generation=a.generation AND o.status='pending'))) OR (account_type='practice' AND (EXISTS(SELECT 1 FROM charts_demo_positions p WHERE p.account_id=a.id AND p.generation=a.generation AND p.closed_at IS NULL) OR EXISTS(SELECT 1 FROM charts_demo_orders o WHERE o.account_id=a.id AND o.generation=a.generation AND o.status='pending'))) ORDER BY id")).rows;for(let i=0;i<rows.length;i+=4){await Promise.all(rows.slice(i,i+4).map(async a=>{try{await this.processAccount(a.id);}catch(e){this.logger.warn(`Demo processing failed for ${a.id}`);}}));}}catch(e){this.logger.error('Demo sweep failed');}finally{this.busy=false;}}
  constructor(private readonly db:DatabaseService){}
- private spec(row:any, leverage:number):Instrument {
-  try{return approvedEntrySpec(row,leverage);}catch(e){throw new BadRequestException((e as Error).message);}
+ private spec(row:any, leverage:number,a:any):Instrument {
+  try{return practiceTestSpec(row,a,process.env,Date.now())??approvedEntrySpec(row,leverage);}catch(e){throw new BadRequestException((e as Error).message);}
  }
  private async quote(s:Instrument):Promise<Quote>{
-  try {const row=(await this.db.query('SELECT enabled,specification FROM charts_demo_instruments WHERE symbol=$1',[s.symbol])).rows[0]; if(!row?.enabled || row.specification?.approved!==true || row.specification?.sessionPolicy!=='provider-confirmed') throw new Error('Instrument unavailable'); (s as any).calendar=row.specification.calendar; (s as any).openStates=row.specification.openStates; const q=(await fetchDemoQuotes([s.symbol]))[0]; validateQuote(q,s,Date.now(),sessionOpen((s as any).calendar,Date.now()),(s as any).openStates??[]);return q;} catch {throw new ServiceUnavailableException('Executable quote unavailable');}
+  try {const row=(await this.db.query('SELECT symbol,enabled,specification FROM charts_demo_instruments WHERE symbol=$1',[s.symbol])).rows[0]; if((s as any).practiceTestAccount){const test=practiceTestSpec(row,{id:(s as any).practiceTestAccount,account_type:'practice',leverage:s.leverage},process.env,Date.now());if(!test)throw Error('Test window unavailable');(s as any).calendar=(test as any).calendar;(s as any).openStates=['open'];}else {if(!row?.enabled || row.specification?.approved!==true || row.specification?.sessionPolicy!=='provider-confirmed') throw new Error('Instrument unavailable'); (s as any).calendar=row.specification.calendar; (s as any).openStates=row.specification.openStates;} const q=(await fetchDemoQuotes([s.symbol]))[0]; validateQuote(q,s,Date.now(),sessionOpen((s as any).calendar,Date.now()),(s as any).openStates??[]);return q;} catch {throw new ServiceUnavailableException('Executable quote unavailable');}
  }
  private async conversion(s:Instrument):Promise<Conversion>{
   if(s.quoteCurrency!=='JPY')return {};
@@ -113,7 +114,7 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
     const o=(await c.query("UPDATE charts_demo_orders SET status='canceled' WHERE account_id=$1 AND id=$2 AND generation=$3 AND status='pending' RETURNING id",[id,b.orderId,a.generation])).rows[0];if(!o)throw new NotFoundException('Pending order not found');result={orderId:o.id,status:'canceled'};
    }else if(b.action==='market'||b.action==='pending'){
     if(!['buy','sell'].includes(b.side)||typeof b.volume!=='number'||typeof b.symbol!=='string')throw new BadRequestException('Invalid order');
-    const s=this.spec((await c.query('SELECT * FROM charts_demo_instruments WHERE symbol=$1',[b.symbol])).rows[0],Number(a.leverage));
+    const s=this.spec((await c.query('SELECT * FROM charts_demo_instruments WHERE symbol=$1',[b.symbol])).rows[0],Number(a.leverage),a);
     const values=await this.values(c,a),q=await this.quote(s),price=executionPrice(b.side,q),sl=b.sl??null,tp=b.tp??null,conversion=await this.conversion(s);
     try{validateVolume(b.volume,s);if(b.action==='market')validateProtection(b.side,executionPrice(b.side,q,true),sl,tp,s);}catch(e){throw new BadRequestException((e as Error).message);}
     if(a.stopout_active||(values.marginLevel!==null&&values.marginLevel<=50))throw new BadRequestException('Stop-out active');
@@ -211,7 +212,7 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
    }
    const instruments=(await c.query('SELECT symbol,enabled,specification FROM charts_demo_instruments ORDER BY symbol')).rows.map(row=>{
     let reason:string|null=null;
-    try{approvedEntrySpec(row,Number(a.leverage));if(!sessionOpen(row.specification.calendar,Date.now()))reason='Approved trading session unavailable';else if(!Array.isArray(row.specification.openStates)||!row.specification.openStates.length)reason='Provider market states not configured';else if(a.account_type==='challenge'&&!approvedExposure(row.specification))reason='Challenge exposure not approved';}catch(e){reason=(e as Error).message;}
+    try{const spec=this.spec(row,Number(a.leverage),a) as any;if(!sessionOpen(spec.calendar,Date.now()))reason='Approved trading session unavailable';else if(!Array.isArray(spec.openStates)||!spec.openStates.length)reason='Provider market states not configured';else if(a.account_type==='challenge'&&!approvedExposure(row.specification))reason='Challenge exposure not approved';}catch(e){reason=(e as Error).message;}
     return {symbol:row.symbol,available:reason===null,reason};
    });
    const base={instruments,account,positions,pendingOrders,challenge,challengeEnrollmentEnabled:process.env.CHARTS_DEMO_CHALLENGE_ENROLLMENT_ENABLED==='true',executionEnabled:a.account_type==='practice'?executionConfigured:challengeEntryEnabled,riskReductionEnabled:process.env.CHARTS_DEMO_EXECUTION_ENABLED==='true'};
@@ -298,7 +299,7 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
  if(a.account_type==='challenge'&&(process.env.CHARTS_DEMO_CHALLENGE_EXECUTION_ENABLED!=='true'||a.challenge_cutoff_exception||!challengeSession(Date.now()).open||!['in_progress','target_reached_pending_checks'].includes(a.challenge_status)))return;
  a.stopout_active=false;
  const orders=(await c.query("SELECT * FROM charts_demo_orders WHERE account_id=$1 AND generation=$2 AND status='pending' ORDER BY created_at,id",[id,a.generation])).rows;
- for(const o of orders){let s:Instrument,q:Quote,conversion:Conversion;try{s=this.spec((await c.query('SELECT * FROM charts_demo_instruments WHERE symbol=$1',[o.symbol])).rows[0],Number(a.leverage));q=await this.quote(s);conversion=await this.conversion(s);if(!pendingTriggered(o.side,o.kind,Number(o.requested_price),q))continue;values=await this.values(c,a);validateQuote(q,s,Date.now(),sessionOpen((s as any).calendar,Date.now()),(s as any).openStates??[]);}catch{await this.exception(c,id,o.id,'pending_quote_unavailable');continue;}const volume=Number(o.volume);if(a.account_type==='challenge'){
+ for(const o of orders){let s:Instrument,q:Quote,conversion:Conversion;try{s=this.spec((await c.query('SELECT * FROM charts_demo_instruments WHERE symbol=$1',[o.symbol])).rows[0],Number(a.leverage),a);q=await this.quote(s);conversion=await this.conversion(s);if(!pendingTriggered(o.side,o.kind,Number(o.requested_price),q))continue;values=await this.values(c,a);validateQuote(q,s,Date.now(),sessionOpen((s as any).calendar,Date.now()),(s as any).openStates??[]);}catch{await this.exception(c,id,o.id,'pending_quote_unavailable');continue;}const volume=Number(o.volume);if(a.account_type==='challenge'){
  const reason=await this.challengeEntryReason(c,a,s,volume,Date.now());
  if(reason||s.commissionPerLotPerSide!==0||drawdownBreached(values.equity,a.challenge_threshold)){await c.query("UPDATE charts_demo_orders SET status='rejected',rejection_reason=$2 WHERE id=$1",[o.id,reason??'challenge_risk_check']);continue;}
  try{validateVolume(volume,s);validateQuote(q,s,Date.now(),sessionOpen((s as any).calendar,Date.now()),(s as any).openStates??[]);}catch{await this.exception(c,id,o.id,'pending_revalidation_failed');continue;}
