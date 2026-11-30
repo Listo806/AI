@@ -1,2 +1,3 @@
 import ChartsAdminPanel from './ChartsAdminPanel';
-export default function ChartsPayments(){return <ChartsAdminPanel mode="payments"/>;}
+import ChartsCutoffReviews from './ChartsCutoffReviews';
+export default function ChartsPayments(){return <><ChartsAdminPanel mode="payments"/><ChartsCutoffReviews/></>;}

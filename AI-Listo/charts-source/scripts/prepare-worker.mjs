@@ -19,6 +19,9 @@ for(const name of ['display-preferences.js','display-preferences.css'])files['/'
 for(const name of ['trading-terminal.js','trading-terminal.css'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
 for(const name of ['one-click-trading.js','one-click-trading.css'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
 for(const name of ['trading-account.js','trading-account.css'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
+files['/desktop-demo-report.js']=['desktop-demo-report.js','text/javascript'];
+files['/demo-history.js']=['demo-history.js','text/javascript'];
+files['/demo-account.js']=['demo-account.js','text/javascript'];
 files['/metatrader-studies.js']=['metatrader-studies.js','text/javascript'];
 for(const name of ['drawing-tools.js','drawing-tools.css'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
 for(const name of ['mobile-workspace.js','mobile-workspace.css'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];

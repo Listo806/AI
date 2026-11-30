@@ -120,7 +120,7 @@
   const entryText=type==='market'?(Number.isFinite(market)&&market>0?market.toFixed(q?.digits??5):'Awaiting quote'):(entryInput.value.trim()||'Not set');
   preview.textContent=`Draft only · ${side} · ${orderType.options[orderType.selectedIndex].text} · Size ${normalize(input.value)} · Entry ${entryText} · SL ${levelInputs.sl.value.trim()||'—'} · TP ${levelInputs.tp.value.trim()||'—'}`;
   // A broker adapter must additionally validate tick size, stop distance and order permissions.
-  submit.disabled=true;
+  submit.disabled=embedded||!window.CortexaDemoAccount?.ready(q?.symbol)||!valid||Object.values(levelErrors).some(n=>n.textContent)||Number(input.value)<.01;
  }
  const entryError=make('small','cx-order-error cx-order-entry-error');entryLabel.append(entryError);
  expand.onclick=()=>{levels.hidden=!levels.hidden;expand.setAttribute('aria-expanded',String(!levels.hidden));arrow.textContent=levels.hidden?'▾':'▴';validate();};
@@ -132,6 +132,11 @@
  panel.append(detailsToggle,orderDetails);
  window.CortexaOrderDraft={getValues:()=>({side:orderSide.value,type:orderType.value,volume:Number(input.value),entry:orderType.value==='market'?null:(entryInput.value.trim()?Number(entryInput.value):null),stopLoss:levelInputs.sl.value.trim()?Number(levelInputs.sl.value):null,takeProfit:levelInputs.tp.value.trim()?Number(levelInputs.tp.value):null}),validate};
  validate();
+ const send=async d=>{try{await window.CortexaDemoAccount.submit({...d,symbol:window.CortexaOneClickQuote?.()?.symbol});}catch(e){alert(e.message);}};
+ for(const [b,side] of [[sell,'sell'],[buy,'buy']])b.onclick=()=>send({side,volume:Number(input.value),kind:'market'});
+ submit.onclick=()=>{const d=window.CortexaOrderDraft.getValues();send({side:d.side,volume:d.volume,kind:d.type==='market'?'market':d.type.split('-')[1],price:d.entry,sl:d.stopLoss,tp:d.takeProfit});};
+ function syncPermission(){const enabled=!embedded&&window.CortexaDemoAccount?.ready(window.CortexaOneClickQuote?.()?.symbol);for(const b of [sell,buy]){b.disabled=!enabled;b.title=enabled?'Simulated market order':'Select enabled Practice account';b.setAttribute('aria-label',(b===sell?'Sell':'Buy')+' simulated market order');}validate();}
+ window.addEventListener('cortexa-demo-state',syncPermission);window.addEventListener('cortexa-one-click-quote',syncPermission);syncPermission();
  // In the single workspace the chart canvas overlaps the header. Mount the
  // order controls at article level so the header cannot paint over them.
  const host=embedded?wrap:document.querySelector('article');

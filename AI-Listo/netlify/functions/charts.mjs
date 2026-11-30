@@ -60,7 +60,6 @@ export default async function charts(request) {
   // Authenticate all dashboard HTML, executable scripts, styles, and API requests.
   // Never trust browser-provided identity headers.
   let identity;
-  let authStatus;
   try {
     const auth = await fetch(VERIFY_URL, {
       method: 'GET',
@@ -68,7 +67,6 @@ export default async function charts(request) {
       redirect: 'manual',
       signal: AbortSignal.timeout(5000),
     });
-    authStatus = auth.status;
     if (auth.ok) {
       const data = await auth.json();
       if (data?.ok === true && (typeof data.userId === 'string' || typeof data.userId === 'number')) {
@@ -76,18 +74,20 @@ export default async function charts(request) {
       }
     }
   } catch { /* Fail closed when the CRM backend is unavailable. */ }
-  if (!identity) {
-    const navigation = method === 'GET' && internalPath === '/' &&
-      (request.headers.get('sec-fetch-mode') === 'navigate' ||
-       (request.headers.get('accept') || '').includes('text/html'));
-    if (navigation && authStatus === 401 && url.searchParams.get('charts_recovery') !== '1') {
-      return new Response(null, { status: 303, headers: {
-        ...PRIVATE_HEADERS, location: '/charts/open?charts_recovery=1',
-      }});
-    }
-    if (authStatus === 403) return reply('Charts access denied', 403);
-    if (authStatus !== 401) return reply('Charts authentication temporarily unavailable', 503);
-    return reply('Charts sign-in required', 401);
+  if (!identity) return reply('Charts sign-in required', 401);
+
+  // Forward only explicit demo account endpoints; backend revalidates the session.
+  if (/^\/api\/demo\/accounts(?:\/[0-9a-f-]{36}(?:\/(?:history|valuation|funding|commands|timezone))?)?$/i.test(internalPath)) {
+    if (method === 'POST' && !ALLOWED_ORIGINS.has(request.headers.get('origin') || '')) return reply('Invalid origin', 403);
+    if (method === 'HEAD') return reply('Method not allowed', 405);
+    try {
+      const upstream = await fetch('https://backend.cortexaaicrm.com/api/charts'+internalPath.slice(4)+url.search, {
+        method, redirect:'manual', signal:AbortSignal.timeout(25000),
+        headers:{cookie:request.headers.get('cookie')||'',origin:request.headers.get('origin')||'','content-type':'application/json'},
+        ...(method==='POST'?{body:await request.text()}:{})
+      });
+      return new Response(upstream.body,{status:upstream.status,headers:{...PRIVATE_HEADERS,'content-type':upstream.headers.get('content-type')||'application/json'}});
+    } catch { return reply('Demo account service unavailable',502); }
   }
 
   if (method === 'POST') {
