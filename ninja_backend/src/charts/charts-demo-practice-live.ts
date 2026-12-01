@@ -4,7 +4,7 @@ const core:Record<string,readonly [number,number,number,number,string,string]>={
 const policy='practice-provider-state-pilot';
 export function practiceLiveSpec(row:any,account:any,env:Record<string,string|undefined>):Instrument|null {
  if(env.CHARTS_DEMO_PRACTICE_PILOT_ENABLED!=='true'||env.CHARTS_DEMO_BACKGROUND_ENABLED!=='true'||env.CHARTS_DEMO_CHALLENGE_EXECUTION_ENABLED!=='false'||env.CHARTS_DEMO_CHALLENGE_ENROLLMENT_ENABLED!=='false'||env.CHARTS_DEMO_VERIFIED_PASS_ENABLED!=='false'||account?.account_type!=='practice'||!env.CHARTS_DEMO_PRACTICE_PILOT_ACCOUNT_ID||account.id!==env.CHARTS_DEMO_PRACTICE_PILOT_ACCOUNT_ID)return null;
- if(row?.enabled!==false||!Object.hasOwn(core,row.symbol))return null;
+ if(row?.enabled!==false||!Object.prototype.hasOwnProperty.call(core,row.symbol))return null;
  const s=row.specification, expected=core[row.symbol];
  if(s?.approved!==true||s.swapPolicy!=='none'||s.commissionPerLotPerSide!==0||[s.contractSize,s.tickSize,s.tickValue,s.pricePrecision,s.baseCurrency,s.quoteCurrency].some((v,i)=>v!==expected[i]))throw Error('Practice contract specification mismatch');
  const leverage=Number(account.leverage);if(![1,10,20,30,50,100,200,500].includes(leverage))throw Error('Invalid practice leverage');
