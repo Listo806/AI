@@ -8,3 +8,39 @@
 @media(max-width:760px){#calendarDialog .cal-body,#calendarDialog .cal-table-wrap,#calendarDialog .cx65-cal-cards{background:#f1f3f5!important}#calendarDialog .cx65-cal-cards{padding:12px!important}#calendarDialog article.cx65-cal-card{background:#fff!important;border:0!important;border-radius:12px!important;margin:0 0 12px!important;padding:12px!important}#calendarDialog .v50-event-name{font-size:clamp(20px,5.5vw,26px)!important}#calendarDialog .cx65-cal-values small{font-size:13px!important}#calendarDialog .cx65-cal-values strong{font-size:clamp(18px,5vw,24px)!important}#calendarDialog .cal-foot{max-height:32px!important;overflow:auto!important;flex:0 0 auto!important}#calendarDialog .cal-foot:has(details[open]){max-height:120px!important}#calendarDialog .cal-table-wrap{min-height:0!important;flex:1!important;overflow-y:auto!important}#calendarDialog .cal-body{min-height:0!important;flex:1!important}}
 
 @media(max-width:760px){#calendarDialog[open] .cal-body,#calendarDialog[open] .cal-table-wrap,#calendarDialog[open] .cx65-cal-cards{background:#f1f3f5!important}#calendarDialog[open] .cx65-cal-cards{padding:10px!important}#calendarDialog[open] article.cx65-cal-card{background:#fff!important;border:0!important;border-radius:12px!important;margin:0 0 12px!important;padding:12px!important}#calendarDialog[open] .v50-event-name{font-size:clamp(20px,5.5vw,26px)!important;line-height:1.2!important}#calendarDialog[open] .cx65-cal-values small{font-size:13px!important}#calendarDialog[open] .cx65-cal-values strong{font-size:clamp(18px,5vw,24px)!important}#calendarDialog[open] .cal-foot{max-height:44px!important;flex:none!important;overflow:auto!important}#calendarDialog[open] .cal-foot:has(details[open]){max-height:120px!important}#calendarDialog[open] .cal-body{min-height:0!important;flex:1 1 0!important;overflow:hidden!important}#calendarDialog[open] .cal-table-wrap{min-height:0!important;overflow:auto!important}}
+
+/* v57: mobile calendar only; preserve desktop and explicit filter/detail states. */
+@media(max-width:760px){
+#calendarDialog[open] .cal-head,#calendarDialog[open] .cal-next,#calendarDialog[open] .cal-controls,#calendarDialog[open] .cal-detail{display:none!important}
+#calendarDialog[open].cx66-filters-open .cal-controls:has(.cal-search){display:flex!important;flex:none;background:#fff;color:#101820;max-height:25dvh;overflow:auto}
+#calendarDialog[open].cx66-filters-open .cal-controls:has(.cal-search) .cal-search{display:none!important}
+#calendarDialog[open].cx66-detail-open .cal-detail{display:block!important;background:#fff!important;color:#101820!important}
+#calendarDialog[open] .cal-body{display:flex!important;flex:1 1 0!important;min-height:0!important;padding:0!important;overflow:hidden!important}
+#calendarDialog[open] .cal-table-wrap{flex:1 1 0!important;width:100%;min-height:0!important;overflow:auto!important;border:0!important}
+#calendarDialog[open] .cal-table-wrap:has(.cx65-cal-cards)>table{display:none!important}
+#calendarDialog[open] .cx66-cal-head,#calendarDialog[open] .cx66-cal-controls,#calendarDialog[open] .cx66-cal-bottom{flex:none}
+#calendarDialog[open] .cx66-cal-heading{margin-top:0}
+#calendarDialog[open] .cx65-cal-card{border:0!important;background:#fff!important;border-radius:12px!important}
+#calendarDialog[open] .cx65-cal-day{margin:0 0 10px!important;font-size:19px!important}
+#calendarDialog[open] .cal-foot{max-height:44px!important;flex:none!important}
+#calendarDialog[open] .cal-foot:has(details[open]){max-height:120px!important}
+#calendarDialog[open] .cx66-news[hidden]{display:none!important}
+}
+
+@media(max-width:760px){
+#calendarDialog[open] .cx66-cal-head{background:#000!important;padding:8px 10px!important}
+#calendarDialog[open] .cx66-cal-heading{margin:0!important}
+#calendarDialog[open] .cx66-cal-controls{background:#f1f3f5!important;padding:8px 10px!important}
+#calendarDialog[open] .cx65-cal-cards{padding:10px!important}
+#calendarDialog[open] article.cx65-cal-card{padding:10px 12px!important;margin:0 0 10px!important;min-height:0!important}
+#calendarDialog[open] .v50-event-name{font-size:clamp(20px,6vw,26px)!important;font-weight:800!important;line-height:1.15!important}
+#calendarDialog[open] .cx66-event-title{margin:3px 0 8px!important;gap:5px!important}
+#calendarDialog[open] .cx66-event-badges{margin:0!important;gap:4px!important}
+#calendarDialog[open] .cx65-cal-values strong{font-size:20px!important;line-height:1.2!important}
+#calendarDialog[open] .cx65-cal-values small{font-size:12px!important}
+#calendarDialog[open] .cx65-cal-values>div+div{border:0!important}
+#calendarDialog[open] .cx65-cal-day{background:#def3ef!important;padding:5px 8px!important}
+#calendarDialog[open] .cal-foot{background:#f1f3f5!important;max-height:48px!important;overflow:auto!important}
+#calendarDialog[open] .cal-foot:has(details[open]){max-height:120px!important}
+#calendarDialog[open] .cx66-cal-bottom{background:#000!important}
+}
