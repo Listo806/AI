@@ -4,7 +4,11 @@ const reference=(v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=1
 /** Only new exposure is gated here; existing position liquidation retains its execution snapshot. */
 export function approvedEntrySpec(row:any,leverage:number):Instrument {
  const s=row?.specification;
- if(row?.enabled!==true||s?.approved!==true||s.swapPolicy!=='none'||s.sessionPolicy!=='provider-confirmed'||s.commissionPerLotPerSide!==0)throw Error('Instrument settings not approved');
+ if(!row)throw Error('Instrument configuration missing');
+ if(row.enabled!==true)throw Error('Instrument disabled: activation pending');
+ if(s?.approved!==true)throw Error('Instrument contract approval missing');
+ if(s.sessionPolicy!=='provider-confirmed')throw Error('Instrument trading calendar approval missing');
+ if(s.swapPolicy!=='none'||s.commissionPerLotPerSide!==0)throw Error('Instrument cost settings not approved');
  if(!['forex','cfd','crypto'].includes(s.instrumentType)||s.marginModel!=='notional-leverage')throw Error('Unsupported instrument or margin model');
  if(!reference(s.specificationSource)||!reference(s.feedVerificationReference)||!reference(s.calendarSource)||!reference(s.approvalReference))throw Error('Instrument evidence missing');
  if(s.minVolume!==.01||s.maxVolume!==100||s.volumeStep!==.01)throw Error('Unsupported approved volume limits');
