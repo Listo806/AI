@@ -66,6 +66,8 @@
  window.addEventListener('cortexa-one-click-quote',syncPrices);
  syncPrices();
  volume.append(down,input,up);panel.append(sell,volume,buy,lotPopup);
+ window.addEventListener('cortexa-demo-selected',()=>{for(const b of [buy,sell]){b.disabled=false;b.title='Simulated trading';b.setAttribute('aria-label',b===buy?'Demo BUY':'Demo SELL');}});
+ for(const [b,side] of [[buy,'buy'],[sell,'sell']])b.addEventListener('click',async()=>{if(!window.CortexaPractice?.active)return;try{await window.CortexaPractice.order({action:'market',symbol:window.CortexaOneClickQuote?.()?.symbol,side,volume:Number(input.value)});}catch(e){const n=make('div','',e.message);n.setAttribute('role','status');Object.assign(n.style,{position:'fixed',bottom:'80px',left:'10%',right:'10%',background:'#203342',color:'#fff',padding:'12px',zIndex:99999});document.body.append(n);setTimeout(()=>n.remove(),5000);}});
  // Draft order details: intentionally never submit without a verified broker adapter.
  const orderDetails=make('section','cx-order-draft');orderDetails.hidden=true;
  const orderHeading=make('div','cx-order-draft-heading');
@@ -120,8 +122,10 @@
   const entryText=type==='market'?(Number.isFinite(market)&&market>0?market.toFixed(q?.digits??5):'Awaiting quote'):(entryInput.value.trim()||'Not set');
   preview.textContent=`Draft only · ${side} · ${orderType.options[orderType.selectedIndex].text} · Size ${normalize(input.value)} · Entry ${entryText} · SL ${levelInputs.sl.value.trim()||'—'} · TP ${levelInputs.tp.value.trim()||'—'}`;
   // A broker adapter must additionally validate tick size, stop distance and order permissions.
-  submit.disabled=true;
+  submit.disabled=!window.CortexaPractice?.active||!valid||Object.values(levelErrors).some(n=>n.textContent)||Number(input.value)<.01;
+  notice.textContent=window.CortexaPractice?.active?'Demo account · virtual funds only':'Broker connection unavailable. Order details are local drafts only; no order can be submitted.';
  }
+ submit.onclick=async()=>{const d=window.CortexaOrderDraft.getValues(),kind=d.type==='market'?'market':d.type.endsWith('limit')?'limit':'stop';try{await window.CortexaPractice.order({action:kind==='market'?'market':'pending',symbol:window.CortexaOneClickQuote?.()?.symbol,side:d.side.toLowerCase(),volume:d.volume,sl:d.stopLoss,tp:d.takeProfit,...(kind==='market'?{}:{kind,price:d.entry})});}catch(e){alert(e.message);}};
  const entryError=make('small','cx-order-error cx-order-entry-error');entryLabel.append(entryError);
  expand.onclick=()=>{levels.hidden=!levels.hidden;expand.setAttribute('aria-expanded',String(!levels.hidden));arrow.textContent=levels.hidden?'▾':'▴';validate();};
  orderSide.onchange=()=>{const side=orderSide.value;if(orderType.value!=='market')orderType.value=side+'-'+(orderType.value.endsWith('stop')?'stop':'limit');validate();};

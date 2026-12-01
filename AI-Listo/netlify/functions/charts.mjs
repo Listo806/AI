@@ -77,7 +77,7 @@ export default async function charts(request) {
   if (!identity) return reply('Charts sign-in required', 401);
 
   // Forward only explicit demo account endpoints; backend revalidates the session.
-  if (/^\/api\/demo\/accounts(?:\/[0-9a-f-]{36}(?:\/(?:history|valuation|funding|commands|timezone))?)?$/i.test(internalPath)) {
+  if ((internalPath === '/api/demo/profile' && method === 'GET') || /^\/api\/demo\/accounts(?:\/[0-9a-f-]{36}(?:\/(?:history|valuation|funding|commands|timezone))?)?$/i.test(internalPath)) {
     if (method === 'POST' && !ALLOWED_ORIGINS.has(request.headers.get('origin') || '')) return reply('Invalid origin', 403);
     if (method === 'HEAD') return reply('Method not allowed', 405);
     try {

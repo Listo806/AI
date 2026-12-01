@@ -18,6 +18,13 @@ export class ChartsController {
     if(write && !['https://cortexaaicrm.com','https://www.cortexaaicrm.com'].includes(String(req.headers.origin||''))) throw new ForbiddenException('Invalid Charts request origin');
     return this.validateChartsSession(req);
   }
+  @Get('demo/profile')
+  async demoProfile(@Req() req:any,@Res({passthrough:true}) res:any) {
+    res.setHeader('Cache-Control','no-store');
+    const user=await this.auth.validateUser(await this.demoUser(req));
+    if(!user) throw new UnauthorizedException();
+    return {name:user.name,email:user.email};
+  }
   @Get('demo/accounts')
   async demoAccounts(@Req() req:any,@Res({passthrough:true}) res:any) { res.setHeader('Cache-Control','no-store'); return this.demo.list(await this.demoUser(req)); }
   @Post('demo/accounts')

@@ -25,6 +25,7 @@ for(const name of ['mobile-workspace.js','mobile-workspace.css'])files['/'+name]
 for (const required of ['/drawing-tools.js', '/drawing-tools.css', '/mobile-workspace.js', '/mobile-workspace.css']) {
   if (!files[required]) throw new Error(`Private Charts worker missing asset mapping: ${required}`);
 }
+for(const name of ['demo-management.js','demo-management.css','demo-history.js'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
 const calendarSource=await readFile(new URL('../worker/calendar.js',import.meta.url),'utf8');
 const assets = {};
 for (const [path, [file, contentType]] of Object.entries(files)) assets[path] = { body: await readFile(new URL('../web/' + file, import.meta.url), contentType==='image/png'?'base64':'utf8'), contentType, binary: contentType==='image/png' };
