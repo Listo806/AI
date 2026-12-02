@@ -1,0 +1,100 @@
+/* Existing chart toolbar: no duplicate row. */
+.market-heading .actions .market-tools #drawingToolsButton{white-space:nowrap;flex:none;cursor:pointer}
+.charts-draw-bar{display:flex;align-items:center;gap:5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding:5px 8px;background:#10202a;border:1px solid #324957;position:relative;z-index:9}
+.charts-draw-bar[hidden]{display:none!important}
+.charts-draw-bar button{flex:none;background:#152635;color:#e6f0f2;border:1px solid #536877;border-radius:3px;padding:6px 9px;cursor:pointer;font-size:12px}
+.charts-draw-bar button[aria-pressed=true]{background:#31546b;border-color:#81c8d2}
+.canvas-wrap{position:relative}
+.charts-draw-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;touch-action:none}
+
+.market-heading .actions .market-tools #drawingToolsButton{display:inline-flex!important;visibility:visible!important;opacity:1!important;align-items:center;justify-content:center;position:relative;z-index:4}
+.market-heading .actions .market-tools{flex-wrap:nowrap!important}
+#chartDayCaptionLayer{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:hidden}
+#chartDayCaptionLayer .chart-day-caption{position:absolute;transform:translate(-100%,-50%);font:10px/1.3 system-ui,sans-serif;white-space:nowrap;padding:1px 4px;background:rgba(10,16,22,.72);text-shadow:0 1px 2px #080c12;pointer-events:none}
+
+/* Keep the single existing toolbar row visible and preserve the caption overlay. */
+.market-heading .actions > #drawingToolsButton{display:inline-flex!important;visibility:visible!important;opacity:1!important;white-space:nowrap;flex-shrink:0;align-items:center;padding:5px 7px;font-size:10px}
+#chartDayCaptionLayer{display:block!important;visibility:visible!important;opacity:1!important;z-index:30!important}
+#chartDayCaptionLayer .chart-day-caption{display:block!important;visibility:visible!important;opacity:1!important}
+
+/* Keep the single existing toolbar row visible and preserve the caption overlay. */
+.market-heading .actions > #drawingToolsButton{display:inline-flex!important;visibility:visible!important;opacity:1!important;white-space:nowrap;flex-shrink:0;align-items:center;padding:5px 7px;font-size:10px}
+#chartDayCaptionLayer{display:block!important;visibility:visible!important;opacity:1!important;z-index:30!important}
+#chartDayCaptionLayer .chart-day-caption{display:block!important;visibility:visible!important;opacity:1!important}
+/* Release 30: reference-style compact icon toolbar below the price chart. */
+.charts-draw-bar{min-height:40px;box-sizing:border-box;gap:4px;justify-content:center;background:#0c1921;border:1px solid #294454;padding:5px 8px;overflow-x:auto;position:relative;z-index:9}
+.charts-draw-bar button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 31px;width:31px;height:31px;padding:3px;background:#10232e;color:#d2e6f0;border:1px solid #456477;border-radius:3px}
+.charts-draw-bar button svg{width:22px;height:22px;display:block}
+.charts-draw-bar button[aria-pressed=true]{background:#214d57;border-color:#56d8ba;color:#fff}
+.charts-draw-bar .charts-draw-magnet{flex:0 0 auto;width:115px;justify-content:space-between;font-size:11px;padding:0 8px;color:#f0f7fa}
+.charts-draw-option{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-size:10px;color:#c6d8e3;flex:0 0 auto}
+.charts-draw-option input{width:12px;height:12px;margin:0}
+.charts-draw-bar .charts-draw-clear{flex:0 0 auto;width:auto;padding:0 8px;color:#ffb5c3;border-color:#814453;font-size:11px}
+
+/* Tools category picker; fixed layer avoids chart clipping. */
+.charts-tools-picker{position:fixed;z-index:99999;width:300px;max-height:min(480px,75vh);display:flex;flex-direction:column;background:#10212c;border:1px solid #456677;border-radius:7px;box-shadow:0 12px 35px #0009;color:#e4f1f5;font:12px/1.4 system-ui,sans-serif;overflow:hidden}
+.charts-tools-picker[hidden]{display:none!important}
+.charts-tools-picker-head{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid #365061}
+.charts-tools-picker-head button{background:transparent;color:#dcecf3;border:0;cursor:pointer;font-size:18px;padding: 0;}
+.charts-tools-picker>input{margin:5px 2px;padding:9px 10px;background:#091824;border:1px solid #56bcb3;color:#fff;border-radius:5px;outline:none}
+.charts-tools-picker-list{overflow:auto;padding:5px 7px;min-height:45px;scrollbar-width:thin}
+.charts-tools-picker-item{display:flex;align-items:center;min-height:31px;margin:3px 0;background:#192d3b;border:1px solid #395669;border-radius:4px}
+.charts-tools-picker-select{flex:1;text-align:left;background:none;border:0;color:#e7f2f5;padding:7px 10px;cursor:pointer;font:inherit}
+.charts-tools-picker-select:hover{color:#65e1cb}
+.charts-tools-picker-favorite{background:none;border:0;color:#d6e4ea;padding:6px 9px;cursor:pointer;font-size:16px}
+.charts-tools-picker-hint{padding:7px 9px;border-top:1px solid #345061;color:#c0d4dd;font-size:10px}
+.charts-tools-picker-empty{padding:12px 4px;color:#a9bdc7}
+#drawingToolsButton{white-space:nowrap!important}
+
+
+/* Fix 36: the tool shelf is closed on initial load and follows the Tools toggle. */
+.charts-draw-bar[hidden]{display:none!important}
+.charts-tools-picker-select{display:flex;align-items:center;gap:9px;width:100%}
+.charts-tools-item-icon{display:block;flex:0 0 20px;width:20px;height:20px;color:#8ce4d9}
+.charts-tools-picker-select span{flex:1}
+
+/* Reference popup: mint individual glyphs and compact selectable rows. */
+.charts-tools-picker-select .charts-tools-item-icon{width:21px;height:21px;flex:0 0 21px;color:#98e6da;stroke:#98e6da;stroke-width:1.7}
+.charts-tools-picker-select span{font-size:11px}
+.charts-tools-picker-item{min-height:30px;margin:3px 0}
+.charts-tools-picker-select{padding:5px 7px;gap:9px}
+.charts-tools-picker-favorite{font-size:15px}
+
+/* Reference interactions and native magnet selection */
+.charts-draw-bar button:hover,.charts-draw-bar button:focus-visible{background:#1d4551;border-color:#67d9c4;color:#fff;transition:background .12s,border-color .12s}
+.charts-draw-bar button[aria-pressed=true]{background:#12634f;border-color:#6ce8cb;color:#fff}
+.charts-draw-bar .charts-draw-magnet{box-sizing:border-box;flex:0 0 115px;width:115px;height:31px;background:#10232e;color:#e6f1f5;border:1px solid #456477;border-radius:3px;font-size:11px;padding:0 5px;cursor:pointer}
+.charts-draw-bar .charts-draw-magnet option{background:#122636;color:#f1f6f8}
+.charts-draw-confirm{display:flex;align-items:center;justify-content:center;gap:12px;padding:7px 10px;min-height:30px;background:#271c25;border:1px solid #694452;color:#f4e6e9;font:12px system-ui,sans-serif}
+.charts-draw-confirm[hidden]{display:none!important}
+.charts-draw-confirm button{background:#162c3a;color:#e9f3f7;border:1px solid #496274;border-radius:4px;padding:6px 11px;cursor:pointer}
+.charts-draw-confirm .confirm-clear{background:#b92f45;border-color:#b92f45;color:#fff}
+.charts-draw-confirm button:hover{filter:brightness(1.18)}
+
+/* Reference popup anchoring, search, active tool and position controls. */
+.charts-tools-picker{box-sizing:border-box;max-height:calc(100vh - 16px)}
+.charts-tools-picker>input{margin:5px 2px 6px;border:1px solid #50cbb7;box-shadow:0 0 0 1px #2da995;transition:border-color .12s,box-shadow .12s}
+.charts-tools-picker>input:focus{border-color:#7af9dd;box-shadow:0 0 0 2px #38d8bd;outline:none}
+.charts-draw-bar button[data-mode]:hover{background:#214b53;border-color:#65dcc4}
+.charts-draw-bar button.tool-current,.charts-draw-bar button[data-mode][aria-pressed=true]{background:#105b4a;border-color:#50e6c4;color:#f2fffd;box-shadow:inset 0 0 0 1px #168c73}
+.charts-position-editor{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:5px 9px;background:#0e202c;border-top:1px solid #365568;color:#dcecf3;font:11px system-ui}
+.charts-position-editor[hidden]{display:none!important}
+.charts-position-editor strong{font-size:11px}
+.charts-position-editor input{width:76px}
+.charts-position-editor input,.charts-position-editor select,.charts-position-editor button{background:#152b39;color:#e4f2f4;border:1px solid #456477;border-radius:4px;padding:5px;font:11px system-ui}
+.charts-position-editor button{cursor:pointer}
+.charts-position-editor button:hover{border-color:#50e6c4;background:#205061}
+
+/* Position editor: aligned with reference toolbar and responsive. */
+.charts-position-editor{min-height:35px;gap:6px;background:#0d1d29;border-top:1px solid #365365;border-bottom:1px solid #263f50}
+.charts-position-editor label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.charts-position-editor input{width:82px;font-variant-numeric:tabular-nums}
+.charts-position-editor select{min-width:62px}
+.charts-position-editor button:hover,.charts-position-editor button:focus-visible{border-color:#51e7c4;outline:1px solid #51e7c4}
+
+/* Fix 36: search ring is fully inside the picker; no cropped right corners. */
+.charts-tools-picker{box-sizing:border-box;padding-left:0;padding-right:0}
+.charts-tools-picker>input[type="search"]{display:block;box-sizing:border-box;min-width:0;width:calc(100% - 12px);max-width:calc(100% - 12px);margin:6px 6px 7px;outline:0;border:1px solid #50cbb7;box-shadow:0 0 0 1px #2da995}
+.charts-tools-picker>input[type="search"]:focus{border-color:#7af9dd;box-shadow:0 0 0 2px #38d8bd}
+
+.charts-position-editor{box-sizing:border-box;max-width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;min-height:36px}.charts-position-editor>*{flex:0 0 auto;white-space:nowrap}.charts-position-editor select{width:62px!important;min-width:62px!important;padding:5px!important}.charts-position-editor input{width:86px!important;padding:5px!important}.charts-position-editor label{flex:0 0 auto}.charts-position-editor button{padding:5px 7px}

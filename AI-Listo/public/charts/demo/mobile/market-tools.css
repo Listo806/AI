@@ -1,0 +1,836 @@
+.picker-veil{position:fixed;inset:0;background:#02060b70;z-index:50;backdrop-filter:blur(2px)}.market-picker{position:fixed;top:94px;right:14px;bottom:16px;width:450px;max-width:calc(100vw - 24px);z-index:66;display:flex;flex-direction:column;background:#111923;border:1px solid #3d5267;border-radius:12px;box-shadow:0 24px 90px #000a;overflow:hidden}.picker-head{display:flex;align-items:center;justify-content:space-between;padding:0 0 0 10px}.picker-head small{font-size:9px;letter-spacing:2px;color:#65c9ad}.picker-head h2{font-size:24px;color:#eff6ff;margin:5px 0 0;letter-spacing:-.6px}.picker-close{border:0;background:transparent;font-size:24px;padding:3px 8px;color:#9badbf}.picker-description{font-size:12px;color:#94a6bb;margin:0;padding:0 22px 18px}.market-picker .picker-search{width:calc(100% - 44px);margin:0 22px 15px;padding:11px 13px;background:#0a111a;border-color:#32475d;font-size:12px}.picker-slots{padding:0 22px 14px;display:flex;gap:5px;flex-wrap:wrap}.picker-slots small{width:100%;font-size:8px;letter-spacing:1.5px;color:#8ba0b5;margin-bottom:3px}.picker-slots button{font-size:10px;padding:6px 10px;background:#1b2533;color:#a7b7ca}.picker-slots button.selected{border-color:#69cbb1;background:#1e3c35;color:#aaf8de}.picker-tabs{display:flex;gap:5px;padding:0 22px 15px;flex-wrap:wrap;border-bottom:1px solid #283747}.picker-tabs button{font-size:10px;padding:6px 8px;border:0;background:transparent;color:#8fa5bb}.picker-tabs button.selected{background:#273a4b;color:#e2f7ff}.picker-list{overflow:auto;flex:1;padding:7px 12px 14px;scrollbar-width:thin;scrollbar-color:#3a5169 transparent}.picker-row{position:relative;display:flex;align-items:center;gap:12px;padding:12px 10px;border-bottom:1px solid #1e2c3b;min-height:65px;border-radius:6px}.picker-row[role=button]{cursor:pointer}.picker-row:hover{background:#1b2a3b}.market-symbol{display:grid;place-items:center;width:33px;height:33px;border:1px solid #3c5266;background:#1b2938;border-radius:8px;color:#8bd6c3;font-size:18px;flex-shrink:0}.row-name{flex:1;min-width:0}.row-name strong{display:block;font-size:12px;font-weight:600;color:#e2eaf5}.row-name small{display:block;margin-top:4px;font-size:10px;color:#8298b0}.row-added{font-size:9px;color:#6ad2af}.row-arrow{font-size:19px;color:#8fa8bf}.market-action{position:absolute;right:12px;top:9px;z-index:3;background:#233a4b;border:1px solid #5e829a;border-radius:7px;box-shadow:0 5px 20px #000a;padding:7px;min-width:170px}.market-action button{width:100%;text-align:left;border:0;background:#2b5262;color:#d2fff2;font-size:12px;padding:8px}.market-action small{display:block;font-size:9px;color:#a5bacb;padding:6px 3px 0}.picker-foot{padding:15px 22px;border-top:1px solid #2b3b4d;font-size:10px;line-height:1.5;color:#9aafc4;background:#101720}.catalog-note{display:block;color:#6f849b;font-size:9px;line-height:1.5;padding:17px 10px 0}.picker-section{font-size:9px;letter-spacing:1.7px;color:#7d97ad;margin:18px 10px 8px}.indicator-add,.indicator-added{font-size:10px;padding:6px 9px;white-space:nowrap}.indicator-added{color:#71d8b8;border-color:#366b59;background:#1a382f}.indicator-add{color:#d3e9f8;background:#24394c;border-color:#405e77}.picker-removed{display:none!important}.extra-toggle{display:flex;align-items:center;gap:6px;background:transparent;border:0;padding:5px 8px;font-size:10px}.extra-remove{padding:2px 5px;border:0;background:transparent;color:#8fa4bb;font-size:14px}.extra-pane{height:85px!important;flex-shrink:0;border-top:1px solid #344254}.preview-settings input[type=color]{min-height:42px}.legend{flex-wrap:wrap!important}.preview-settings{z-index:70}
+.market-tools{display:flex;gap:7px;align-items:center;margin-right:8px;flex-shrink:0}.market-heading .market-tool{font-size:10px;font-weight:600;padding:6px 9px;white-space:nowrap;background:#203043;border:1px solid #4c697c;color:#edf8ff;height:28px}.market-heading .market-tool:hover{background:#2a4559;border-color:#65d1b1}.market-picker{top:94px}.replacement-option{display:block;width:100%;margin:8px 0;text-align:left}.replacement-cancel{margin-top:12px}.preview-settings input[type=color]{min-height:42px}@media(max-width:760px){.market-tools{margin-right:4px;gap:4px}.market-heading .market-tool{padding:5px;font-size:9px}.market-picker{top:12px;right:12px;bottom:12px}}
+
+.market-heading .legend{min-width:0;flex:1;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:thin}.market-heading .legend>.indicator-box,.market-heading .legend>label{flex-shrink:0}.market-heading .actions{flex-shrink:0}.market-picker .picker-description{padding:0 22px 18px}.market-picker .picker-search{margin:0 22px 15px;width:calc(100% - 44px)}.market-picker .picker-slots{padding:0 22px 14px}.market-picker .picker-tabs{padding:0 22px 15px}.market-picker .picker-list{padding:7px 12px 14px}.extra-pane{max-height:85px}
+
+/* Slim, anchored indicator chooser. Market Watch retains its existing drawer. */
+.market-picker.indicator-dropdown{width:310px;max-width:calc(100vw - 16px);bottom:auto;max-height:calc(100dvh - 160px);border-radius:5px;box-shadow:0 12px 36px #0009;background:#141a21;backdrop-filter:none}
+.indicator-dropdown .picker-head h2{font-size:15px;margin:0;color:white;letter-spacing:0}.indicator-dropdown .picker-head small,.indicator-dropdown .picker-description{display:none}
+.indicator-dropdown .picker-close{font-size:19px}.indicator-dropdown .picker-search{width:calc(100% - 20px);margin:2px 10px 7px;padding:7px 8px;font-size:11px;border-radius:3px}
+.indicator-dropdown .picker-list{padding:0 10px;overflow:auto;min-height:0}.indicator-dropdown .picker-section{font-size:10px;letter-spacing:.6px;color:#aebac9;margin:11px 0 5px;padding:8px 0 0;border-top:1px solid #2b3542}
+.compact-indicator-row{display:flex;align-items:center;gap:3px;min-height:29px}.compact-indicator-name{flex:1;min-width:0;color:#e7edf5;font-size:11px}.indicator-row-action{border:0;background:transparent;color:#a9b7c8;padding:4px;font-size:13px;min-width:22px;line-height:1}.indicator-row-action:hover{color:white;background:#293749}
+.indicator-add-row{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;border:0;background:transparent;border-radius:2px;padding:8px 2px;color:#e0e9f3;text-align:left;font-size:11px}.indicator-add-row:hover{background:#243244}.indicator-destination{font-size:9px;color:#93a4b9;flex:none}.indicator-empty{font-size:10px;color:#8393a8;margin:7px 0}
+.indicator-dropdown .picker-foot{font-size:9px;line-height:1.5;padding:8px 10px;color:#98a9bd;border-top:1px solid #2b3542}
+.extra-pane-controls{display:flex;flex-shrink:0;min-height:27px;background:#111820;border-top:1px solid #344254;padding:3px 9px}.extra-pane-controls .indicator-box{display:flex;align-items:center;gap:4px}.extra-pane-controls button{padding:3px 6px;font-size:10px;background:transparent;border:0;color:#dce7f4}
+@media(max-width:760px){.market-picker.indicator-dropdown{max-height:calc(100dvh - 180px)}}
+
+.market-picker.market-watch-dropdown{width:330px}.market-watch-dropdown .picker-tabs{padding:4px 9px;gap:3px;display:flex;flex-wrap:wrap;border-bottom:1px solid #2b3542}.market-watch-dropdown .picker-tabs button{font-size:9px;padding:5px 6px;flex:none}
+.open-market-select{flex:1;min-width:0;text-align:left;padding:6px 2px;background:transparent;border:0;color:#e8eff8;font-size:11px}.open-market-select.selected{color:#83e6ce;font-weight:600}.market-open-label{font-size:9px;color:#86c8b5;margin-right:5px}
+
+/* Favorites are saved independently from open market cards. */
+.market-add-row{display:flex;align-items:center;gap:4px}.market-add-row>.indicator-add-row{flex:1;min-width:0}.market-watch-dropdown .market-favorite{font-size:19px;flex-shrink:0}.market-watch-dropdown .market-favorite.is-favorite{color:#e8c76b}
+
+.extra-pane[hidden]{display:none!important}
+.extra-pane-controls{align-items:center;gap:8px}
+.extra-pane-controls .lower-pane-toggle{width:25px;height:23px;min-width:25px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #52647c;border-radius:4px;background:#263344;color:#eaf2ff;font-size:16px;line-height:1}
+.extra-pane-controls .lower-pane-toggle:hover{background:#3b526e}
+
+.extra-pane{cursor:grab;touch-action:none}
+/* Familiar categories with explicit chart destinations. */
+.indicator-category{border:0;margin:3px 0 10px;padding:0}.indicator-category>summary{cursor:pointer;list-style:none;padding:8px 7px;background:#1b2b37;border:1px solid #314654;border-radius:3px;color:#a3e4d0;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}.indicator-category>summary::before{content:'▸';margin-right:8px}.indicator-category[open]>summary::before{content:'▾'}.indicator-category>summary::-webkit-details-marker{display:none}.indicator-category>.indicator-add-row{padding-left:10px}.indicator-location-note{font-size:10px;color:#9fb0bd;margin:0 7px 9px}.smoothing-target{display:block;width:calc(100% - 14px);margin:7px;border:1px solid #3b5261;background:#101d28;color:#d5e6ed;padding:7px;font-size:11px;border-radius:3px}.indicator-category .indicator-add-row{font-size:11px;white-space:normal;gap:8px}.indicator-category .indicator-destination{flex-shrink:0}html[data-theme=light] .indicator-category>summary{background:#e2f0ea;color:#25634f;border-color:#b7cec3}html[data-theme=light] .smoothing-target{background:#fff;color:#274355}
+
+/* ATR only: retain the separator above the header; remove the duplicate above its graph. */
+.extra-pane[aria-label="ATR chart"]{border-top:0}
+
+/* Crypto Market Watch: reference-matched layout; scoped to the market drawer. */
+.market-picker.market-watch-dropdown{padding:10px;width:410px;max-width:calc(100vw - 24px);bottom:auto;max-height:calc(100dvh - 115px);border-radius:7px;background:#121a23;border-color:#3c5365}
+.market-watch-dropdown .picker-head h2{font-size:17px;font-weight:700;letter-spacing:0;margin:0}
+.market-watch-dropdown .picker-head small,.market-watch-dropdown .picker-description{display:none}
+.market-watch-dropdown .picker-search{margin:3px 0 10px;width:calc(100% - 22px);padding:10px 11px;font-size:12px;border-radius:4px;background:#0e1720}
+.market-watch-dropdown .picker-tabs{scrollbar-width:thin;gap:2px;padding:3px 10px 8px;min-height:37px}
+.market-watch-dropdown .picker-tabs button{font-size:10px;padding:5px 7px;white-space:nowrap;border-radius:5px}
+.market-watch-dropdown .picker-tabs button.selected{background:#1d554e;color:#d9fff5;border-bottom:2px solid #51ddba}
+.market-watch-dropdown .picker-list{padding:4px 0 10px;min-height:0}
+.market-watch-dropdown .picker-section{font-size:11px;letter-spacing:.4px;color:#c5d4e1;margin:7px 0 5px;padding-bottom:5px;border-bottom:1px solid #2d3c4b}
+.crypto-market-row{display:flex;align-items:center;gap:10px;min-height:39px;padding:4px 5px;border-bottom:1px solid #253442}
+.crypto-market-row:hover{background:#1b2a35}
+.crypto-market-icon{width:25px;height:25px;flex:0 0 25px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:21px;line-height:1;color:white}
+.crypto-icon-btc,.crypto-icon-doge{border-radius:50%;font-size:20px;background:#f5a623}
+.crypto-icon-doge{background:#b79b43}
+.crypto-icon-eth{color:#9da7e9;font-size:27px}
+.crypto-icon-sol{color:#83e7d0;font-size:29px;transform:rotate(-12deg)}
+.crypto-icon-xrp{color:#f3f7fc;font-size:31px;font-weight:400}
+.crypto-icon-link{color:#376df6;font-size:29px}
+.crypto-market-identity{display:flex;flex:1;min-width:0;flex-direction:column;gap:1px}
+.crypto-market-name{font-size:12px;font-weight:650;color:#eef4fa;line-height:16px}
+.crypto-market-pair{font-size:10px;color:#a8b9ca;line-height:13px}
+.crypto-market-open{border:1px solid #54d6ba;border-radius:5px;background:#142a2b;color:#83f1d5;font-weight:700;font-size:11px;min-width:54px;height:25px;padding:2px 10px}
+.crypto-market-open:hover{background:#235148}
+.crypto-market-open:disabled{opacity:.6;cursor:wait}
+.crypto-market-row .market-favorite{font-size:22px;min-width:26px;color:#a8b7c8}
+.market-watch-dropdown .picker-foot{padding:10px 12px;font-size:10px}
+@media(max-width:480px){.market-picker.market-watch-dropdown{width:calc(100vw - 20px);right:10px;top:58px;max-height:calc(100dvh - 70px)}.market-watch-dropdown .picker-tabs button{font-size:10px}}
+.market-picker.indicator-dropdown{background:#fff!important;color:#263640!important;border:1px solid #d1d8dc!important;width:340px!important;max-width:calc(100vw - 16px)!important;box-shadow:0 8px 28px #0005!important}.market-picker.market-watch-dropdown{width:365px!important}.market-picker .picker-head{padding:12px!important;border-color:#e3e8eb!important}.market-picker .picker-head small,.market-picker .picker-description{display:none!important}.market-picker h2{color:#263640!important;font-size:16px!important}.market-picker .picker-search{background:#f1f4f6!important;color:#263640!important;border:1px solid #d4dce1!important;box-sizing:border-box!important;width:calc(100% - 20px)!important;margin:8px 10px!important}.market-picker .picker-tabs{background:white!important;flex-wrap:wrap!important;gap:2px!important;padding:4px 8px!important}.market-picker .picker-tabs button,.market-picker button{color:#34454e!important;background:transparent!important;border-color:transparent!important}.market-picker .picker-tabs button.selected,.cx-quote-row.selected{background:#e4f4ed!important}.market-picker .picker-list{background:#fff!important;color:#263640!important;padding:5px 8px!important}.market-picker .indicator-category summary{background:#edf0f2!important;color:#263640!important}.market-picker .indicator-add-row,.market-picker .compact-indicator-row{background:white!important;color:#263640!important;border-bottom:1px solid #e9ecee!important}.market-picker .compact-indicator-name{color:#263640!important}.market-picker .indicator-add-row{display:flex!important;justify-content:space-between!important}.market-picker .picker-foot{background:#f5f7f8!important;color:#63747e!important;border-color:#e3e8eb!important}.cx-quote-row{display:grid;grid-template-columns:minmax(0,1fr) 70px 70px 22px 22px;align-items:center;gap:3px;min-height:31px;border-bottom:1px solid #edf0f2;font-size:11px}.cx-quote-row button{min-width:0;padding:3px!important;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cx-quote-value{text-align:right;font-variant-numeric:tabular-nums}.cx-quote-head{color:#77858e;font-size:10px}.cx-quote-row button:disabled{opacity:.3}.rsi-header .indicator-box[hidden]{display:none!important}
+
+#chartIndicatorControls{box-sizing:border-box!important;width:100%!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-wrap:nowrap!important;gap:4px!important;overflow:visible!important;justify-content:space-between!important;align-items:center!important}
+.chart-header-collapsed>#chartIndicatorControls,.chart-embedded #chartIndicatorControls{display:none!important}
+#chartIndicatorControls .chart-navigation,#chartIndicatorControls .actions{display:flex!important;align-items:center;flex-wrap:nowrap!important;flex:0 0 auto!important;min-width:0!important;width:max-content!important;gap:3px!important;margin:0!important;white-space:nowrap}
+#chartIndicatorControls .actions button{padding:4px!important;font-size:11px!important;min-width:0!important;white-space:nowrap}
+#chartIndicatorControls .timeframes{flex-wrap:nowrap!important;gap:0!important}
+#chartIndicatorControls .timeframes button{padding:4px 3px!important;min-width:20px!important;font-size:11px!important}
+#chartIndicatorControls #cxActiveQuote{display:flex!important;flex-direction:column!important;align-items:flex-start!important;line-height:1.1!important;min-width:0!important;margin:0 3px!important;font-size:13px!important}
+#chartIndicatorControls #cxActiveQuote small{display:block!important;font-size:9px!important;font-weight:400!important}
+#chartIndicatorControls .chart-styles{display:flex!important;flex:0 0 auto!important;gap:2px!important;border:0!important;background:transparent!important;overflow:visible!important;width:auto!important}
+#chartIndicatorControls .chart-styles button{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:23px!important;height:26px!important;flex:0 0 23px!important;padding:2px!important;background:transparent!important;border:0!important;box-shadow:none!important;color:#aebcc6!important}
+#chartIndicatorControls .chart-styles button.active{color:#54d9bb!important}
+#chartIndicatorControls .chart-styles svg{display:block!important;width:19px!important;height:19px!important;flex:none!important;fill:none;stroke:currentColor;stroke-width:1.5;pointer-events:none}
+.cx43-menu{position:relative;flex:none;font:11px system-ui}.cx43-menu[hidden]{display:none!important}.cx43-menu summary{cursor:pointer;border:1px solid #34465a;border-radius:4px;background:#172532;color:#e4edf4;padding:6px;white-space:nowrap;list-style:none}.cx43-menu summary::-webkit-details-marker{display:none}.cx43-menu summary:after{content:' ▾'}
+#chartIndicatorControls .cx43-menu>div{position:absolute;top:calc(100% + 4px);left:0;z-index:100;background:#fff;color:#263640;border:1px solid #d3dce1;border-radius:5px;padding:5px;box-shadow:0 5px 14px #0008;width:max-content;max-width: min(280px,80vw);gap:4px!important}
+#chartIndicatorControls .cx43-menu:not([open])>div{display:none!important}
+#chartIndicatorControls .cx43-history[open]>.history-ranges{display:grid!important;grid-template-columns:repeat(4,1fr)}
+#chartIndicatorControls .cx43-history .history-ranges button{background:#fff!important;color:#263640!important;border:0!important;padding:8px!important}
+#chartIndicatorControls .cx43-history .history-ranges button:hover{background:#e5f2ed!important}
+#chartIndicatorControls .cx43-period>summary{display:none}
+#chartIndicatorControls .cx43-period>.timeframes{display:flex!important;position:static;background:none;border:0;box-shadow:none;padding:0;max-width:none}
+#chartIndicatorControls.cx43-compact .cx43-period>summary{display:block}
+#chartIndicatorControls.cx43-compact .cx43-period:not([open])>.timeframes{display:none!important}
+#chartIndicatorControls.cx43-compact .cx43-period[open]>.timeframes{position:absolute;flex-wrap:wrap!important;background:#172532}
+#chartIndicatorControls .cx43-more>div{left:auto;right:0;background:#14232e; border-color:#456477;flex-wrap:wrap!important}
+#chartIndicatorControls .cx43-more[open]>div{display:flex!important}
+@media(max-width:480px){#chartIndicatorControls{flex-wrap:wrap!important;justify-content:flex-start!important}}
+
+/* Toolbar44: preserve quick periods at desktop widths and keep icon geometry. */
+#chartIndicatorControls .cx43-period:not([open])>.timeframes{display:flex!important}
+#chartIndicatorControls.cx43-compact .cx43-period:not([open])>.timeframes{display:none!important}
+#chartIndicatorControls .chart-styles button svg{min-width:19px!important;max-width:19px!important;stroke:currentColor!important}
+#chartIndicatorControls .chart-styles button[aria-pressed="true"]{color:#54d9bb!important}
+#chartIndicatorControls .chart-styles button{min-width:23px!important}
+#chartIndicatorControls .cx43-more .cx43-panel{display:flex;align-items:center}
+#chartIndicatorControls .cx43-more:not([open])>.cx43-panel{display:none!important}
+#chartIndicatorControls .cx43-period[open]>.timeframes{z-index:101}
+
+/* Toolbar45: quick timeframes are outside native closed details on desktop. */
+#chartIndicatorControls .chart-navigation>.timeframes{display:flex!important;flex:0 0 auto!important;width:max-content!important;align-items:center!important;gap:0!important}
+#chartIndicatorControls .chart-navigation>.timeframes>button{display:inline-flex!important;flex:0 0 auto!important;align-items:center;justify-content:center;padding:4px 4px!important;min-width:22px!important}
+#chartIndicatorControls .cx43-period[hidden]{display:none!important}
+
+/* Mobile chart v46: desktop retains the v45 layout. */
+.cx-mobile-chrome,.cx-mobile-bottom,.cx-mobile-draw-more{display:none!important}
+@media(max-width:760px){
+html.cx-mobile-chart,html.cx-mobile-chart body{width:100%;height:100%;margin:0;overflow:hidden;background:#101010}
+html.cx-mobile-chart main{display:block;height:100dvh;min-height:0;padding:0;overflow:hidden}
+html.cx-mobile-chart article{display:flex!important;flex-direction:column;width:100%;height:100%;min-height:0;padding:env(safe-area-inset-top) 0 0!important;overflow:hidden;gap:0}
+html.cx-mobile-chart #chartTopControls{display:block!important;flex:none;margin:0!important;padding:6px 8px!important;min-height:0!important;height:auto!important;width:100%;overflow:hidden}
+html.cx-mobile-chart #markets{display:flex!important;grid-template-columns:none!important;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;width:100%;padding:0!important;touch-action:pan-x}
+html.cx-mobile-chart #markets .market-card{flex:0 0 calc((100% - 12px)/3);min-width:0;scroll-snap-align:start}
+html.cx-mobile-chart #markets .market-select{width:100%;min-width:0;min-height:54px!important;height:54px!important;padding:5px 6px!important;text-align:left;overflow:hidden}
+html.cx-mobile-chart .market-name{font-size:11px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html.cx-mobile-chart .market-price{font-size:15px!important}html.cx-mobile-chart .market-quote-status{font-size:9px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.cx-mobile-chart #chartIndicatorControls{display:none!important}html.cx-mobile-chart #chartHeaderToggle,html.cx-mobile-chart #chartAccountButton{display:none!important}
+html.cx-mobile-chart .cx-mobile-chrome{display:block!important;flex:none;background:#101010;z-index:12}
+.cx-mobile-tools,.cx-mobile-quote{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #343a3d;min-width:0;padding:2px 6px;gap:4px}
+.cx-mobile-button,.cx-mobile-menu>summary,.cx-mobile-frame,.cx-mobile-symbol{border:0;background:transparent;color:#e7edf0;min-width:0;padding:0;cursor:pointer;box-shadow:none}
+.cx-mobile-button{display:flex;align-items:center;justify-content:center;min-height:42px;flex:1;gap:3px}.cx-mobile-button svg{width:23px;height:23px;flex:none}.cx-mobile-frame{width:56px;height:42px;font-size:14px;color:white;background:#101010}.cx-mobile-menu{position:relative;flex:1}.cx-mobile-menu>summary{display:grid;place-items:center;height:42px;font-size:24px;list-style:none}.cx-mobile-menu-panel{position:absolute;top:100%;left:0;z-index:50;background:#17232b;border:1px solid #51636a;padding:5px;border-radius:6px;width:170px}.cx-mobile-menu-panel button{display:block;width:100%;min-height:40px;text-align:left}
+.cx-mobile-quote{min-height:40px;justify-content:flex-start;gap:9px}.cx-mobile-symbol{font-size:16px;font-weight:700;white-space:nowrap}.cx-mobile-price{font-size:19px;color:#00ddbb;white-space:nowrap}.cx-mobile-change{font-size:12px;color:#00ddbb;white-space:nowrap}.cx-mobile-quote.negative :is(.cx-mobile-price,.cx-mobile-change){color:#f36b81}.cx-mobile-quote .cx-mobile-button{flex:0 0 40px;margin-left:auto;color:#00ddbb;border:1px solid #00bda9;border-radius:7px;min-height:32px}
+html.cx-mobile-chart article>.chart-shell{display:flex;flex-direction:column;flex:1 1 0;min-height:0;height:auto!important;margin:0!important;overflow:auto!important;gap:0}
+html.cx-mobile-chart .chart-shell>.canvas-wrap{flex:1 1 0;min-height:100px;height:auto!important;width:100%;margin:0!important;position:relative}
+html.cx-mobile-chart #priceChart{width:100%!important;height:100%!important;touch-action:none}html.cx-mobile-chart #rsiChart{height:90px!important;flex:none;touch-action:none}html.cx-mobile-chart .chart-shell.osc-pane-collapsed #rsiChart{height:0!important}
+html.cx-mobile-chart .canvas-wrap>.legend{top:6px!important;left:5px!important;max-width:calc(100% - 115px)!important;margin:0!important}html.cx-mobile-chart .canvas-wrap>.chart-mtf-panel{top:6px!important;right:78px!important;width:30px!important}
+html.cx-mobile-chart .chart-shell>.rsi-header{flex:none;min-height:28px!important;height:auto!important}html.cx-mobile-chart .chart-shell>.charts-position-editor{order:10;flex:none;max-height:100px;overflow:auto}html.cx-mobile-chart .chart-shell>.charts-draw-bar{order:11;flex:none;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:2px;padding:2px 4px;min-height:42px;overflow:auto;max-width:100%}html.cx-mobile-chart .charts-draw-bar[hidden]{display:none!important}
+html.cx-mobile-chart .charts-draw-bar:not(.cx-mobile-expanded)>:not([data-mode="select"]):not([data-mode="trend"]):not([data-mode="horizontal"]):not([data-mode="rectangle"]):not([data-mode="position"]):not([data-mode="undo"]):not([data-mode="redo"]):not(.cx-mobile-draw-more){display:none!important}
+html.cx-mobile-chart .charts-draw-bar>button{flex:0 0 36px;min-height:36px;width:36px;padding:4px}html.cx-mobile-chart .charts-draw-bar .cx-mobile-draw-more{display:flex!important}html.cx-mobile-chart .charts-draw-bar.cx-mobile-expanded{flex-wrap:wrap;justify-content:flex-start;max-height:120px}
+html.cx-mobile-chart .cx-mobile-bottom{display:flex!important;background:#101010;border-top:1px solid #343a3d;flex:none;padding:4px 0 calc(4px + env(safe-area-inset-bottom));z-index:15;gap:1px}html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button{flex:1;flex-direction:column;font-size:9px;min-height:47px;white-space:nowrap}html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button[aria-current]{color:#00ddbb;background:#172521;border-radius:7px}
+html.cx-mobile-chart .market-picker.indicator-dropdown{position:fixed!important;left:8px!important;right:8px!important;top:110px!important;width:auto!important;max-width:none!important;max-height:calc(100dvh - 190px)!important;overflow:auto}html.cx-mobile-chart .cx-mobile-style{max-width:calc(100vw - 24px);background:#17232b;color:#fff;border:1px solid #527078;border-radius:8px}html.cx-mobile-chart .cx-mobile-style button{display:block;min-height:42px;width:100%;margin:4px 0}
+}
+
+/* Mobile47: keep quote content inside cards and trading strip above canvas. */
+@media(max-width:760px){
+html.cx-mobile-chart #chartTopControls{box-sizing:border-box!important;padding:8px 8px 4px!important;flex-shrink:0!important}
+html.cx-mobile-chart #markets{box-sizing:border-box!important;justify-content:flex-start!important;align-items:stretch!important;height:auto!important;min-height:76px!important;max-height:none!important;scroll-snap-type:x mandatory;scroll-padding-inline:0;overscroll-behavior-x:contain}
+html.cx-mobile-chart #markets .market-card{box-sizing:border-box!important;flex:0 0 max(112px,calc((100% - 12px)/3))!important;height:auto!important;min-height:76px!important;max-height:none!important}
+html.cx-mobile-chart #markets .market-select{box-sizing:border-box!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:flex-start!important;gap:2px!important;height:76px!important;min-height:76px!important;max-height:none!important;padding:6px 6px!important;margin:0!important}
+html.cx-mobile-chart #markets .market-name{display:block!important;flex:none!important;line-height:14px!important;margin:0!important;max-width:100%!important}
+html.cx-mobile-chart #markets .market-price{display:block!important;flex:none!important;line-height:21px!important;margin:0!important;white-space:nowrap;font-size:clamp(12px,3.7vw,16px)!important}
+html.cx-mobile-chart #markets .market-quote-status{display:block!important;flex:none!important;line-height:13px!important;margin:0!important;max-width:100%!important;font-size:8px!important;letter-spacing:-.15px!important}
+html.cx-mobile-chart article>.one-click-control-strip{order:0!important;flex:0 0 auto!important;min-height:30px!important;padding:0 6px!important;box-sizing:border-box!important}
+html.cx-mobile-chart article>.one-click-control-strip>.one-click-toggle{min-height:30px!important;padding:0 4px!important}
+html.cx-mobile-chart article{position:relative}
+html.cx-mobile-chart article>.one-click-panel{z-index:20;max-width:calc(100% - 16px)}
+html.cx-mobile-chart .cx-mobile-bottom{order:100!important}
+}
+
+/* Market Watch: direction of each live Bid/Ask tick, independent of daily change. */
+.market-picker .cx-quote-value{color:#34454e;font-weight:600}
+.market-picker .cx-quote-value.quote-up{color:#08783b!important}
+.market-picker .cx-quote-value.quote-down{color:#bb202a!important}
+.market-picker .cx-quote-row.selected .cx-quote-value.quote-up{color:#08783b!important}
+.market-picker .cx-quote-row.selected .cx-quote-value.quote-down{color:#bb202a!important}
+@media (min-width: 761px) {
+    html:not(.chart-embedded):not(.multi-chart-mode) #chartIndicatorControls #chartGapZoom.chart-gap-zoom {
+        position: absolute !important;
+        left: 40% !important;
+        top: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        margin: 0 !important;
+        z-index: 12 !important;
+    }
+}
+/* Mobile v48: reference-first compact standalone chart. Desktop unaffected. */
+@media(max-width:760px){
+ html.cx-mobile-chart #chartTopControls{display:none!important}
+ html.cx-mobile-chart article{padding-top:env(safe-area-inset-top)!important;background:#000!important}
+ html.cx-mobile-chart .cx-mobile-chrome{background:#000!important;display:flex!important;flex-direction:column}
+ html.cx-mobile-chart .cx-mobile-tools{order:0;display:flex;justify-content:space-between;gap:0;padding:0 3px;height:48px;min-height:48px;border-bottom:1px solid #434343;background:#000}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button,html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-menu{flex:1 1 0;min-width:0}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button{min-height:42px;border-right:1px solid #505050;border-radius:0;padding:0 3px}
+ html.cx-mobile-chart .cx-mobile-tools svg{width:22px;height:22px}
+ html.cx-mobile-chart .cx-mobile-frame{flex:0 0 57px;width:57px;min-width:0;font-size:13px;text-align:center;border-right:1px solid #505050}
+ html.cx-mobile-chart .cx-mobile-lightning{color:#fff;border:1px solid #9a9a9a!important;border-radius:5px!important;flex:0 0 34px!important;margin:3px 4px;min-height:35px!important}
+ html.cx-mobile-chart .cx-mobile-lightning[aria-pressed=true]{color:#00e6e2;border-color:#00e6e2!important;background:#062525}
+ html.cx-mobile-chart .cx-mobile-quote{order:2;min-height:42px;padding:3px 10px 0;gap:10px;background:#000;border-bottom:0;justify-content:flex-start}
+ html.cx-mobile-chart .cx-mobile-symbol{font-size:15px}.cx-mobile-price{font-variant-numeric:tabular-nums}
+ html.cx-mobile-chart .cx-mobile-price{font-size:19px;color:#00ded8}.cx-mobile-change{font-size:13px}
+ html.cx-mobile-chart .cx-mobile-bottom{background:#000!important;padding:8px 0 calc(9px + env(safe-area-inset-bottom))!important;border-top:1px solid #333!important}
+ html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button{min-height:57px!important;font-size:11px!important;gap:4px}
+ html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button svg{width:23px;height:23px}
+ html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button[aria-current]{background:transparent!important;border-radius:0!important;color:#00e6e2!important;position:relative}
+ html.cx-mobile-chart .cx-mobile-bottom .cx-mobile-button[aria-current]:after{content:'';position:absolute;bottom:0;left:22%;width:56%;height:3px;border-radius:3px;background:#00e6e2}
+ html.cx-mobile-chart article>.chart-shell{overflow:hidden!important;background:#000}
+ html.cx-mobile-chart .chart-shell>.canvas-wrap{min-height:140px!important}
+ html.cx-mobile-chart #rsiChart{height:clamp(100px,19dvh,150px)!important}
+ html.cx-mobile-chart .chart-shell>.rsi-header{min-height:24px!important}
+ html.cx-mobile-chart .chart-shell>.charts-draw-bar{display:none!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-control-strip{display:none!important}
+ html.cx-mobile-chart article>.one-click-panel{position:relative!important;order:1;top:auto!important;left:auto!important;right:auto!important;width:100%!important;max-width:100%!important;height:49px!important;margin:0!important;display:flex!important;gap:0!important;background:#080c0d;z-index:10}
+ html.cx-mobile-chart article>.one-click-panel[hidden]{display:none!important}
+ html.cx-mobile-chart .one-click-side{flex:1 1 0!important;width:50%!important;max-width:none!important;border-radius:0!important;padding:3px 8px!important;justify-content:space-between!important}
+ html.cx-mobile-chart .one-click-sell{background:#540d11!important;border-color:#7a1a1a!important}
+ html.cx-mobile-chart .one-click-buy{background:#00483e!important;border-color:#006e61!important}
+ html.cx-mobile-chart .one-click-price{font-size:19px!important;line-height:22px!important}
+ html.cx-mobile-chart .one-click-volume{top:0!important;left:50%!important;width:98px!important;height:49px!important;transform:translateX(-50%)!important;background:#080c0d!important;border:1px solid #333!important;border-radius:0!important;z-index:2}
+ html.cx-mobile-chart .one-click-volume input{width:50px!important}
+ html.cx-mobile-chart .one-click-volume button{min-height:40px!important}
+}
+
+@media(max-width:760px){html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel{position:relative!important;order:1!important;display:flex!important;width:100%!important;max-width:100%!important;height:49px!important;top:auto!important;left:auto!important;margin:0!important;gap:0!important;z-index:13}html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel[hidden]{display:none!important}}
+
+/* Mobile PWA reference v49 — scoped to standalone mobile; desktop unchanged. */
+@media (max-width:760px){
+ html.cx-mobile-chart,html.cx-mobile-chart body,html.cx-mobile-chart main,html.cx-mobile-chart article,html.cx-mobile-chart .chart-shell,html.cx-mobile-chart .canvas-wrap,html.cx-mobile-chart .rsi-header,html.cx-mobile-chart .cx-mobile-chrome,html.cx-mobile-chart .cx-mobile-tools,html.cx-mobile-chart .cx-mobile-quote,html.cx-mobile-chart .cx-mobile-bottom{background:#000!important}
+ html.cx-mobile-chart .cx-mobile-tools{border:0!important;border-bottom:0!important;box-shadow:none!important;padding:0 8px!important;gap:0!important;height:54px!important;min-height:54px!important}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button{border:0!important;border-radius:0!important;box-shadow:none!important;background:#000!important;min-height:46px!important;padding:0 5px!important}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-menu{border:0!important}
+ html.cx-mobile-chart .cx-mobile-menu>summary{border:0!important;background:#000!important}
+ html.cx-mobile-chart .cx-mobile-frame{border:0!important;background:#000!important;flex:0 0 58px!important;width:58px!important;color:#fff!important}
+ html.cx-mobile-chart .cx-mobile-lightning{border:1px solid #fff!important;border-radius:5px!important;min-height:35px!important;flex:0 0 34px!important;margin:4px 5px!important;color:#fff!important}
+ html.cx-mobile-chart .cx-mobile-lightning[aria-pressed=true]{color:#00e7e4!important;border-color:#00e7e4!important;background:#000!important}
+ html.cx-mobile-chart .cx-mobile-quote{order:2!important;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:1px!important;min-height:63px!important;padding:6px 12px 2px!important;border:0!important;box-shadow:none!important}
+ html.cx-mobile-chart .cx-mobile-symbol{font-size:17px!important;line-height:22px!important;color:#fff!important}
+ html.cx-mobile-chart .cx-mobile-quote-values{display:flex!important;align-items:baseline!important;gap:9px!important;white-space:nowrap}
+ html.cx-mobile-chart .cx-mobile-price{font-size:19px!important;line-height:23px!important;font-weight:700!important;color:#2df13f!important}
+ html.cx-mobile-chart .cx-mobile-change{font-size:17px!important;line-height:23px!important;color:#2df13f!important}
+ html.cx-mobile-chart .cx-mobile-quote.negative :is(.cx-mobile-price,.cx-mobile-change){color:#ff4040!important}
+ html.cx-mobile-chart .chart-shell>.rsi-header #oscPaneToggle,html.cx-mobile-chart #oscPaneToggle{display:none!important;visibility:hidden!important}
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #rsiChart{display:block!important;height:clamp(100px,19dvh,150px)!important}
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed .rsi-header{height:auto!important;min-height:24px!important}
+ html.cx-mobile-chart .chart-shell>.rsi-header{border-left:0!important;border-right:0!important;border-bottom:0!important;box-shadow:none!important}
+ html.cx-mobile-chart .cx-mobile-bottom{border-top:0!important;box-shadow:none!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel{background:#000!important;border:0!important;height:57px!important;min-height:57px!important;flex:none!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel[hidden]{display:none!important}
+ html.cx-mobile-chart .one-click-side{background:#000!important;box-shadow:none!important;border-radius:3px!important;padding:5px 8px!important}
+ html.cx-mobile-chart .one-click-sell{border:2px solid #f52222!important;color:#fff!important}
+ html.cx-mobile-chart .one-click-buy{border:2px solid #00e42d!important;color:#fff!important}
+ html.cx-mobile-chart .one-click-sell .one-click-price{color:#ff2828!important}
+ html.cx-mobile-chart .one-click-buy .one-click-price{color:#00f03b!important}
+ html.cx-mobile-chart .one-click-side-label{font-size:12px!important;color:#fff!important}
+ html.cx-mobile-chart .one-click-price{font-size:23px!important;line-height:25px!important}
+ html.cx-mobile-chart .one-click-volume{height:57px!important;top:0!important;width:31%!important;background:#000!important;border:0!important;border-top:1px solid #484848!important;border-bottom:1px solid #484848!important;border-radius:0!important}
+ html.cx-mobile-chart .one-click-volume input{background:#000!important;color:#fff!important;font-size:18px!important}
+ html.cx-mobile-chart .one-click-volume button{color:#fff!important;font-size:19px!important}
+}
+
+/* Mobile PWA quote controls: compact black buttons, full red/green outline. */
+@media (max-width:760px){
+ html.cx-mobile-chart .cx-mobile-chrome,html.cx-mobile-chart .cx-mobile-tools,html.cx-mobile-chart .cx-mobile-quote,html.cx-mobile-chart .one-click-panel,html.cx-mobile-chart .one-click-volume{background:#000!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel{height:44px!important;min-height:44px!important;max-height:44px!important;align-items:stretch!important;padding:0 3px!important;box-sizing:border-box!important;gap:0!important}
+ html.cx-mobile-chart .one-click-side{height:42px!important;min-height:42px!important;box-sizing:border-box!important;background:#000!important;border-radius:3px!important;padding:3px 6px!important;min-width:0!important}
+ html.cx-mobile-chart .one-click-sell{border:1.5px solid #f52222!important;background:#000!important}
+ html.cx-mobile-chart .one-click-buy{border:1.5px solid #00e42d!important;background:#000!important}
+ html.cx-mobile-chart .one-click-price{font-size:17px!important;line-height:19px!important}
+ html.cx-mobile-chart .one-click-side-label{font-size:10px!important;line-height:12px!important}
+ html.cx-mobile-chart .one-click-volume{height:42px!important;min-height:42px!important;width:29%!important;top:0!important;border:0!important;box-shadow:none!important}
+ html.cx-mobile-chart .one-click-volume input{font-size:14px!important;max-width:48px!important}
+ html.cx-mobile-chart .one-click-volume button{font-size:15px!important;min-height:32px!important}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button,html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-frame{box-shadow:none!important}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button[title="Drawing tools"]{color:#fff!important}
+}
+
+/* Mobile: compact bid/ask boxes with the current USD/JPY quotes inside. */
+@media (max-width:760px){
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel{
+  width:100%!important;max-width:100%!important;height:43px!important;min-height:43px!important;
+  padding:0 8px!important;gap:0!important;justify-content:space-between!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-side{
+  flex:0 0 35%!important;width:35%!important;max-width:35%!important;
+  height:41px!important;min-height:41px!important;padding:2px 7px!important;
+  border-radius:3px!important;overflow:hidden!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-volume{
+  width:29%!important;height:41px!important;min-height:41px!important;
+  border:0!important;background:#000!important;
+ }
+ html.cx-mobile-chart .one-click-side .one-click-price{
+  display:block!important;visibility:visible!important;opacity:1!important;
+  font-size:17px!important;line-height:19px!important;font-weight:700!important;
+  font-variant-numeric:tabular-nums!important;white-space:nowrap!important;
+ }
+ html.cx-mobile-chart .one-click-side:disabled{opacity:1!important}
+}
+
+/* Mobile-only shared time axis: after RSI, never between price and RSI. */
+.cx-mobile-rsi-time-axis{display:none}
+html.cx-mobile-chart .cx-mobile-rsi-time-axis:not([hidden]){display:block;position:relative;flex:none;order:0;height:27px;min-height:27px;background:#000;color:#dce2e8;border:0;border-top:1px solid #8b9095;margin:0;padding:0;font:12px system-ui,sans-serif;overflow:hidden}
+html.cx-mobile-chart .cx-mobile-rsi-time-axis span{position:absolute;top:5px;white-space:nowrap;transform:translateX(-50%);line-height:16px}
+
+/* Mobile reference: compact boxes, centered raised final quote digit, wide lot controls. */
+@media (max-width:760px){
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel{height:54px!important;min-height:54px!important;max-height:54px!important;padding:0 7px!important;align-items:center!important;background:#000!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-side{flex:0 0 29%!important;width:29%!important;max-width:29%!important;height:43px!important;min-height:43px!important;position:relative!important;padding:3px 7px!important;justify-content:flex-start!important;align-items:flex-start!important;text-align:left!important;overflow:visible!important;border-width:1.5px!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-volume{position:relative!important;left:auto!important;top:auto!important;transform:none!important;flex:1 1 auto!important;width:auto!important;min-width:0!important;height:43px!important;min-height:43px!important;display:flex!important;justify-content:space-between!important;padding:0 4px!important;border-top:1px solid #383838!important;border-bottom:1px solid #383838!important}
+ html.cx-mobile-chart .one-click-volume button{width:27px!important;flex:0 0 27px!important;font-size:22px!important;min-height:36px!important}
+ html.cx-mobile-chart .one-click-volume input{width:55px!important;max-width:65px!important;flex:1 1 auto!important;font-size:18px!important}
+ html.cx-mobile-chart .one-click-side .one-click-side-label{position:relative!important;font-size:11px!important;line-height:13px!important;align-self:flex-start!important}
+ html.cx-mobile-chart .one-click-side .one-click-price{align-self:center!important;text-align:center!important;position:relative!important;top:-2px!important;margin:auto 0 1px!important;font-size:20px!important;line-height:23px!important;letter-spacing:.15px!important;font-variant-numeric:tabular-nums!important}
+ html.cx-mobile-chart .one-click-price .cx-quote-last-digit{display:inline-block;font-size:.61em;line-height:1;vertical-align:super;position:relative;top:2px;margin-left:1px}
+ html.cx-mobile-chart .cx-mobile-quote{background:transparent!important}
+ html.cx-mobile-chart .chart-shell,html.cx-mobile-chart .canvas-wrap{background:#000!important}
+}
+
+/* Mobile UX consolidation: reference layout; no desktop selectors. */
+@media (max-width:760px) {
+ html.cx-mobile-chart,html.cx-mobile-chart body,
+ html.cx-mobile-chart main,html.cx-mobile-chart article,
+ html.cx-mobile-chart .cx-mobile-chrome,
+ html.cx-mobile-chart .cx-mobile-tools,
+ html.cx-mobile-chart .cx-mobile-quote,
+ html.cx-mobile-chart .cx-mobile-bottom,
+ html.cx-mobile-chart .chart-shell,
+ html.cx-mobile-chart .canvas-wrap,
+ html.cx-mobile-chart .rsi-header,
+ html.cx-mobile-chart #priceChart,
+ html.cx-mobile-chart #rsiChart {background-color:#000!important;}
+ html.cx-mobile-chart .cx-mobile-tools,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-frame,
+ html.cx-mobile-chart .cx-mobile-menu>summary {
+   background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button[aria-pressed=true] {background:#000!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel {
+   display:flex!important;flex-direction:row!important;align-items:center!important;
+   justify-content:space-between!important;gap:0!important;
+   padding:0 7px!important;height:54px!important;min-height:54px!important;
+   max-height:54px!important;width:100%!important;box-sizing:border-box!important;
+   background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel[hidden]{display:none!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-side {
+   order:0!important;flex:0 0 29%!important;width:29%!important;max-width:29%!important;
+   height:43px!important;min-height:43px!important;max-height:43px!important;
+   padding:3px 7px!important;background:#000!important;box-shadow:none!important;
+   display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+   justify-content:flex-start!important;position:relative!important;box-sizing:border-box!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell{order:0!important;border:1.5px solid #ff2020!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy{order:2!important;border:1.5px solid #00e52c!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-volume {
+   order:1!important;position:relative!important;top:auto!important;left:auto!important;
+   transform:none!important;flex:1 1 auto!important;width:auto!important;max-width:none!important;
+   height:43px!important;min-height:43px!important;display:flex!important;
+   justify-content:space-around!important;align-items:center!important;padding:0 3px!important;
+   background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .one-click-volume button{flex:0 0 27px!important;width:27px!important;min-height:34px!important;background:#000!important;}
+ html.cx-mobile-chart .one-click-volume input{flex:1 1 auto!important;min-width:35px!important;width:50px!important;max-width:68px!important;background:#000!important;border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .one-click-side-label{align-self:flex-start!important;position:static!important;text-align:left!important;font-size:11px!important;line-height:13px!important;}
+ html.cx-mobile-chart .one-click-price{align-self:center!important;text-align:center!important;margin:auto 0 0!important;top:-2px!important;position:relative!important;font-size:20px!important;line-height:23px!important;}
+ html.cx-mobile-chart .chart-shell{border:0!important;border-radius:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .chart-shell>.rsi-header{background:#000!important;border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .chart-shell>.chart-footer{background:#000!important;border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-bottom{border:0!important;box-shadow:none!important;}
+}
+
+/* Mobile PWA: unify all chart surfaces into true black. Desktop untouched. */
+@media(max-width:760px){
+ html.cx-mobile-chart,html.cx-mobile-chart body,html.cx-mobile-chart main,
+ html.cx-mobile-chart article,html.cx-mobile-chart .chart-shell,
+ html.cx-mobile-chart .canvas-wrap,html.cx-mobile-chart .rsi-header,
+ html.cx-mobile-chart #priceChart,html.cx-mobile-chart #rsiChart,
+ html.cx-mobile-chart .cx-mobile-rsi-time-axis,
+ html.cx-mobile-chart .cx-mobile-bottom,html.cx-mobile-chart .cx-mobile-chrome,
+ html.cx-mobile-chart .cx-mobile-tools,html.cx-mobile-chart .cx-mobile-quote {
+  background:#000!important;background-image:none!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .chart-shell,html.cx-mobile-chart .canvas-wrap,
+ html.cx-mobile-chart .rsi-header,html.cx-mobile-chart .cx-mobile-rsi-time-axis,
+ html.cx-mobile-chart .cx-mobile-bottom,html.cx-mobile-chart .cx-mobile-quote {
+  border:0!important;border-radius:0!important;outline:0!important;
+ }
+ html.cx-mobile-chart .rsi-header{border-top:0!important;border-bottom:0!important;}
+ html.cx-mobile-chart .cx-mobile-rsi-time-axis:not([hidden]){border:0!important;}
+ html.cx-mobile-chart .cx-mobile-bottom{border-top:0!important;}
+ html.cx-mobile-chart .chart-shell>.rsi-header label,
+ html.cx-mobile-chart .chart-shell>.rsi-header .indicator-box,
+ html.cx-mobile-chart .chart-shell>.rsi-header .aa-settings{background:#000!important;border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-frame,
+ html.cx-mobile-chart .cx-mobile-menu>summary{background:#000!important;box-shadow:none!important;}
+}
+
+/* Mobile reference restoration: show full MTF, oscillator and study names on unified black. */
+@media(max-width:760px){
+ html.cx-mobile-chart .chart-mtf-panel{display:block!important;visibility:visible!important;opacity:1!important;z-index:35!important;background:#000!important;border:0!important;box-shadow:none!important;overflow:visible!important;}
+ html.cx-mobile-chart #chartMTFGrid{display:table!important;visibility:visible!important;background:#000!important;}
+ html.cx-mobile-chart #chartMTFGrid tbody{display:table-row-group!important;}
+ html.cx-mobile-chart #chartMTFGrid tr{display:table-row!important;}
+ html.cx-mobile-chart #chartMTFGrid td{visibility:visible!important;}
+ html.cx-mobile-chart .chart-mtf-heading{background:#000!important;}
+ html.cx-mobile-chart #chartMTFToggle{display:none!important;}
+ html.cx-mobile-chart .canvas-wrap::before{content:'VWAP AA · TRAMA · Heisenberg';position:absolute;top:38px;left:12px;z-index:19;pointer-events:none;color:#e5e5e5;background:transparent;font-size:12px;font-weight:400;white-space:nowrap;max-width:calc(100% - 116px);overflow:hidden;text-overflow:ellipsis;}
+ html.cx-mobile-chart #rsiChart{display:block!important;visibility:visible!important;opacity:1!important;background:#000!important;}
+ html.cx-mobile-chart .rsi-header{background:#000!important;}
+ html.cx-mobile-chart .rsi-header #oscPaneToggle{display:none!important;}
+}
+
+
+/* Mobile regression correction: retain visible quotes, indicator legend and controls.
+   Scoped to mobile only; do not hide functional UI elements to achieve black background. */
+@media (max-width:760px) {
+ html.cx-mobile-chart,html.cx-mobile-chart body,html.cx-mobile-chart main,
+ html.cx-mobile-chart article,html.cx-mobile-chart .cx-mobile-chrome,
+ html.cx-mobile-chart .cx-mobile-tools,html.cx-mobile-chart .chart-shell,
+ html.cx-mobile-chart .canvas-wrap,html.cx-mobile-chart #priceChart,
+ html.cx-mobile-chart #rsiChart,html.cx-mobile-chart .rsi-header,
+ html.cx-mobile-chart .cx-mobile-bottom,html.cx-mobile-chart .cx-mobile-rsi-time-axis {
+  background-color:#000!important;background-image:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-tools {border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-tools :is(button,select,summary) {background-color:#000!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-lightning {border:1px solid #00dce7!important;color:#00e8ed!important;border-radius:5px!important;}
+ /* Keep the market name and live quote, unlike the previous broken display:none override. */
+ html.cx-mobile-chart .cx-mobile-quote {position:relative!important;order:2!important;display:flex!important;
+  flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;
+  width:100%!important;height:auto!important;min-height:57px!important;
+  padding:4px 12px 5px!important;top:auto!important;left:auto!important;right:auto!important;
+  background:#000!important;border:0!important;pointer-events:auto!important;z-index:12!important;}
+ html.cx-mobile-chart .cx-mobile-quote-values {display:flex!important;align-items:baseline!important;gap:9px!important;white-space:nowrap!important;}
+ html.cx-mobile-chart .cx-mobile-symbol {font-size:17px!important;font-weight:600!important;color:#fff!important;}
+ html.cx-mobile-chart .cx-mobile-price {font-size:19px!important;color:#2df13f!important;}
+ html.cx-mobile-chart .cx-mobile-change {font-size:17px!important;color:#2df13f!important;}
+ html.cx-mobile-chart .cx-mobile-quote.negative :is(.cx-mobile-price,.cx-mobile-change){color:#ff4040!important;}
+ /* Legend belongs above candles, not suppressed by a pseudo-element reset. */
+ html.cx-mobile-chart .canvas-wrap::before {content:'VWAP AA · TRAMA · Heisenberg';display:block!important;
+  position:absolute;top:36px;left:12px;z-index:19;pointer-events:none;
+  color:#e5e5e5;background:transparent;font-size:12px;font-weight:400;
+  max-width:calc(100% - 120px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+ html.cx-mobile-chart .canvas-wrap>.chart-mtf-panel {right:64px!important;top:5px!important;z-index:30!important;}
+ html.cx-mobile-chart .chart-mtf-panel:not(.cx-mobile-mtf-hidden) {display:block!important;visibility:visible!important;}
+ html.cx-mobile-chart .rsi-header {background:#000!important;}
+ html.cx-mobile-chart .cx-mobile-bottom {background:#000!important;}
+}
+
+
+/* Mobile reference v36: authoritative layout. Scoped strictly to mobile chart. */
+@media (max-width:760px) {
+ html.cx-mobile-chart,html.cx-mobile-chart body,
+ html.cx-mobile-chart main,html.cx-mobile-chart article,
+ html.cx-mobile-chart .cx-mobile-chrome,html.cx-mobile-chart .cx-mobile-tools,
+ html.cx-mobile-chart .chart-shell,html.cx-mobile-chart .canvas-wrap,
+ html.cx-mobile-chart .rsi-header,html.cx-mobile-chart .cx-mobile-bottom,
+ html.cx-mobile-chart .cx-mobile-rsi-time-axis,
+ html.cx-mobile-chart #priceChart,html.cx-mobile-chart #rsiChart {
+   background:#000!important;background-image:none!important;
+   box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome {
+   display:flex!important;flex-direction:column!important;flex:0 0 auto!important;
+   position:relative!important;order:0!important;width:100%!important;
+   margin:0!important;padding:0!important;
+ }
+ html.cx-mobile-chart .cx-mobile-tools {
+   order:0!important;display:flex!important;flex:0 0 54px!important;
+   height:54px!important;min-height:54px!important;width:100%!important;
+   padding:0 7px!important;align-items:center!important;
+   justify-content:space-between!important;gap:0!important;
+   border:0!important;outline:0!important;
+ }
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-frame,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-mtf-button,
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-menu {
+   background:transparent!important;border:0!important;box-shadow:none!important;
+   outline:0!important;min-width:0!important;
+ }
+ html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-button {
+   padding:0 3px!important;flex:0 1 auto!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel:not([hidden]) {
+   display:flex!important;position:relative!important;order:1!important;
+   top:auto!important;left:auto!important;right:auto!important;transform:none!important;
+   width:100%!important;max-width:100%!important;height:58px!important;
+   min-height:58px!important;max-height:58px!important;
+   padding:2px 8px!important;box-sizing:border-box!important;
+   margin:0!important;align-items:center!important;justify-content:space-between!important;
+   gap:0!important;background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel[hidden] {display:none!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-side {
+   flex:0 0 29%!important;width:29%!important;max-width:29%!important;
+   height:49px!important;min-height:49px!important;max-height:49px!important;
+   padding:4px 8px!important;display:flex!important;flex-direction:column!important;
+   align-items:flex-start!important;justify-content:flex-start!important;
+   border:0!important;border-radius:3px!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell {
+   order:0!important;background:#e90000!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy {
+   order:2!important;background:#087a0a!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .one-click-side .one-click-side-label {
+   position:static!important;align-self:flex-start!important;
+   color:#fff!important;font-size:12px!important;line-height:14px!important;
+ }
+ html.cx-mobile-chart .one-click-side .one-click-price,
+ html.cx-mobile-chart .one-click-sell .one-click-price,
+ html.cx-mobile-chart .one-click-buy .one-click-price {
+   position:relative!important;top:-1px!important;align-self:center!important;
+   margin:auto 0 0!important;text-align:center!important;color:#fff!important;
+   font-size:22px!important;line-height:24px!important;font-weight:750!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-volume {
+   order:1!important;position:relative!important;top:auto!important;left:auto!important;
+   transform:none!important;display:flex!important;flex:1 1 auto!important;
+   width:auto!important;min-width:0!important;height:49px!important;
+   min-height:49px!important;max-height:49px!important;
+   align-items:center!important;justify-content:space-around!important;
+   padding:0 4px!important;background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .one-click-volume button {background:#000!important;color:#fff!important;}
+ html.cx-mobile-chart .one-click-volume input {
+   background:#000!important;color:#fff!important;border:0!important;
+   font-size:18px!important;max-width:65px!important;
+ }
+ html.cx-mobile-chart article>.chart-shell {
+   order:1!important;display:flex!important;flex-direction:column!important;
+   flex:1 1 0!important;min-height:0!important;overflow:hidden!important;
+   border:0!important;border-radius:0!important;margin:0!important;padding:0!important;
+ }
+ html.cx-mobile-chart .chart-shell>.canvas-wrap {
+   position:relative!important;flex:1 1 0!important;min-height:130px!important;
+   width:100%!important;margin:0!important;padding:0!important;
+   overflow:hidden!important;border:0!important;
+ }
+ /* Symbol is an overlay, not a separate row that shrinks or displaces the chart. */
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote {
+   position:absolute!important;display:flex!important;flex-direction:column!important;
+   left:13px!important;top:12px!important;right:auto!important;bottom:auto!important;
+   width:auto!important;max-width:55%!important;height:auto!important;
+   min-height:0!important;padding:0!important;margin:0!important;
+   background:transparent!important;border:0!important;box-shadow:none!important;
+   z-index:22!important;pointer-events:none!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote .cx-mobile-symbol {
+   pointer-events:auto!important;background:transparent!important;
+   border:0!important;padding:0!important;color:#fff!important;
+   font-size:15px!important;line-height:21px!important;font-weight:650!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote .cx-mobile-quote-values {
+   display:none!important;
+ }
+ html.cx-mobile-chart .canvas-wrap::before {content:none!important;display:none!important}
+ /* Reference has MTF access on toolbar, not a large permanent overlay over candles. */
+ html.cx-mobile-chart .chart-mtf-panel {display:none!important;}
+ html.cx-mobile-chart .chart-mtf-panel:not(.cx-mobile-mtf-hidden) {
+   display:none!important;
+ }
+ html.cx-mobile-chart .chart-mtf-panel.cx-mobile-mtf-expanded {
+   display:block!important;
+ }
+ html.cx-mobile-chart .rsi-header {
+   background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-bottom {
+   order:100!important;position:relative!important;flex:0 0 auto!important;
+   margin:0!important;padding:7px 0 calc(9px + env(safe-area-inset-bottom))!important;
+   background:#000!important;border:0!important;box-shadow:none!important;
+ }
+ html.cx-mobile-chart .cx-mobile-rsi-time-axis:not([hidden]) {
+   background:#000!important;border:0!important;
+ }
+}
+
+/* Mobile items 3–6: scoped overrides; desktop and market data code unchanged. */
+@media (max-width:760px) {
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-indicator-arrow {
+  position:absolute!important;top:48px!important;left:12px!important;z-index:36!important;
+  display:flex!important;align-items:center;justify-content:flex-start;
+  width:28px;height:24px;padding:0!important;margin:0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  color:#fff!important;font-size:19px;line-height:1;cursor:pointer;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote {left:0!important;padding-left:12px!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote .cx-mobile-symbol {padding-left:0!important;margin-left:0!important;background:transparent!important;border:0!important;}
+ html.cx-mobile-chart #cxMobileRsiDivider:not([hidden]) {
+  display:block!important;position:relative!important;flex:0 0 1px!important;
+  width:100%;height:1px!important;min-height:1px!important;
+  background:rgba(255,255,255,.78)!important;border:0!important;
+  z-index:50;touch-action:none!important;cursor:ns-resize;
+ }
+ html.cx-mobile-chart #cxMobileRsiDivider:not([hidden])::before {
+  content:'';position:absolute;left:0;right:0;top:-14px;bottom:-14px;background:transparent;
+ }
+ html.cx-mobile-chart .chart-shell:not(.osc-pane-collapsed):not(.osc-pane-absent) #rsiChart {
+  display:block!important;visibility:visible!important;opacity:1!important;
+  height:var(--cx-rsi-pane-height,130px)!important;min-height:75px!important;
+  flex:0 0 var(--cx-rsi-pane-height,130px)!important;
+ }
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #rsiChart,
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed .rsi-header .indicator-box {
+  display:none!important;height:0!important;min-height:0!important;flex-basis:0!important;
+ }
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed>.rsi-header {
+  display:none!important;height:0!important;min-height:0!important;padding:0!important;
+ }
+ html.cx-mobile-chart .chart-shell>.rsi-header #oscPaneToggle,
+ html.cx-mobile-chart .rsi-header #oscPaneToggle {
+  display:inline-flex!important;visibility:visible!important;position:relative;
+  width:22px!important;min-width:22px!important;height:23px!important;
+  padding:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>#cxMobileRsiRestore:not([hidden]) {
+  display:flex!important;position:absolute;bottom:3px;left:10px;z-index:40;
+  width:28px;height:25px;align-items:center;justify-content:center;
+  background:#000!important;border:0!important;color:#fff!important;font-size:19px;
+ }
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed>.canvas-wrap {flex:1 1 0!important;min-height:0!important;}
+ html.cx-mobile-chart #priceChart,html.cx-mobile-chart #rsiChart {touch-action:none!important;}
+}
+
+/* Feedback correction: reuse the EXISTING active-indicator toggle under USD/JPY.
+   No duplicate arrow and no indicator catalog action. */
+@media(max-width:760px){
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-indicator-arrow{display:none!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote{left:12px!important;top:10px!important;padding:0!important;align-items:flex-start!important;max-width:60%!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote .cx-mobile-symbol{display:block!important;position:relative!important;margin:0!important;padding:0!important;min-height:21px!important;line-height:21px!important;white-space:nowrap!important;pointer-events:auto!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote #chartLegendToggle{display:flex!important;position:relative!important;left:0!important;top:0!important;transform:none!important;align-items:center!important;justify-content:flex-start!important;width:25px!important;height:22px!important;min-height:22px!important;margin:0!important;padding:0!important;background:transparent!important;background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#fff!important;font-size:18px!important;line-height:1!important;pointer-events:auto!important;}
+ /* Reinstate the approved 390px trading-row proportions, without grey arrow boxes. */
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel:not([hidden]){display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:stretch!important;gap:0!important;width:100%!important;height:10.5vw!important;min-height:10.5vw!important;max-height:10.5vw!important;margin:0!important;padding:0!important;background:#000!important;border:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-side{flex:0 0 28.4%!important;width:28.4%!important;max-width:28.4%!important;height:100%!important;min-height:0!important;max-height:100%!important;margin:0!important;padding:2px 5px 3px!important;border:0!important;border-radius:2px!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell{order:0!important;background:#e90000!important;color:#fff!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy{order:2!important;background:#087a0a!important;color:#fff!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-volume{order:1!important;position:relative!important;left:auto!important;top:auto!important;transform:none!important;flex:0 0 43.2%!important;width:43.2%!important;max-width:43.2%!important;height:100%!important;min-height:0!important;max-height:100%!important;margin:0!important;padding:0 3px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:0!important;background:#000!important;border:0!important;border-top:1px solid rgba(255,255,255,.2)!important;border-bottom:1px solid rgba(255,255,255,.2)!important;border-radius:0!important;box-shadow:none!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-volume>button{flex:0 0 26px!important;width:26px!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:transparent!important;background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#fff!important;display:flex!important;align-items:center!important;justify-content:center!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-volume>input{flex:1 1 auto!important;min-width:0!important;max-width:none!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#fff!important;text-align:center!important;font-size:18px!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-price{position:relative!important;top:-1px!important;align-self:center!important;margin:auto 0 2px!important;font-size:20px!important;line-height:21px!important;color:#fff!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .cx-quote-last-digit{display:inline-block!important;font-size:.62em!important;vertical-align:super!important;position:relative!important;top:1px!important;}
+}
+
+/* Mobile active-study toggle: keep the original working button visible and tappable. */
+@media (max-width:760px) {
+ html.cx-mobile-chart .canvas-wrap > .cx-mobile-quote {
+   pointer-events:auto!important;overflow:visible!important;
+ }
+ html.cx-mobile-chart .canvas-wrap > .cx-mobile-quote > #chartLegendToggle {
+   display:flex!important;visibility:visible!important;opacity:1!important;
+   pointer-events:auto!important;position:relative!important;z-index:45!important;
+   flex:0 0 25px!important;align-items:center!important;justify-content:flex-start!important;
+   width:25px!important;min-width:25px!important;height:25px!important;min-height:25px!important;
+   margin:0!important;padding:0!important;transform:none!important;
+   background:transparent!important;border:0!important;box-shadow:none!important;
+   color:#fff!important;font-size:19px!important;cursor:pointer!important;
+   -webkit-tap-highlight-color:transparent;
+ }
+ html.cx-mobile-chart .canvas-wrap > .legend > #chartLegendToggle {display:none!important;}
+}
+
+/* Mobile indicator controls: one vertical, tappable stack; no overlapping legend overlay. */
+@media(max-width:760px){
+ html.cx-mobile-chart .canvas-wrap>.legend{display:none!important;pointer-events:none!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote{
+  left:12px!important;top:10px!important;right:auto!important;
+  display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+  width:max-content!important;max-width:calc(100% - 115px)!important;
+  min-height:0!important;height:auto!important;padding:0!important;margin:0!important;
+  overflow:visible!important;pointer-events:auto!important;z-index:42!important;
+  background:transparent!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>.cx-mobile-symbol{
+  display:block!important;position:relative!important;flex:none!important;
+  height:22px!important;min-height:22px!important;line-height:22px!important;
+  margin:0!important;padding:0!important;white-space:nowrap!important;
+  background:transparent!important;pointer-events:auto!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>#chartLegendToggle{
+  display:flex!important;visibility:visible!important;opacity:1!important;
+  position:relative!important;flex:none!important;align-items:center!important;justify-content:flex-start!important;
+  width:34px!important;height:27px!important;min-height:27px!important;
+  margin:0!important;padding:0!important;left:0!important;top:0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  color:#fff!important;z-index:45!important;pointer-events:auto!important;
+  touch-action:manipulation!important;cursor:pointer!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>#chartIndicatorList{
+  position:relative!important;display:flex!important;flex-direction:column!important;
+  align-items:flex-start!important;gap:2px!important;flex:none!important;
+  max-width:100%!important;max-height:min(36vh,190px)!important;overflow-y:auto!important;
+  padding:0!important;margin:0!important;border:0!important;background:transparent!important;
+  z-index:44!important;pointer-events:auto!important;
+ }
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>#chartIndicatorList[hidden]{display:none!important;}
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>#chartIndicatorList>label,
+ html.cx-mobile-chart .canvas-wrap>.cx-mobile-quote>#chartIndicatorList>.indicator-box{
+  display:flex!important;position:relative!important;align-items:center!important;
+  width:max-content!important;max-width:100%!important;min-height:21px!important;
+  margin:0!important;padding:0!important;line-height:21px!important;
+  font-size:11px!important;white-space:nowrap!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  pointer-events:auto!important;
+ }
+}
+
+/* Mobile RSI/MA live legend: values from the plotted oscillator series. */
+@media(max-width:760px){
+ html.cx-mobile-chart .chart-shell>.rsi-header .indicator-box{display:none!important;}
+ html.cx-mobile-chart .chart-shell>.rsi-header #cxMobileOscCaption{
+  display:inline-block!important;flex:1 1 auto;min-width:0;
+  color:#fff!important;background:transparent!important;border:0!important;
+  font:12px/22px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;pointer-events:none;
+ }
+}
+html:not(.cx-mobile-chart) #cxMobileOscCaption{display:none!important;}
+
+/* Mobile feedback 41: RSI closes by dragging its divider to the bottom.
+   Keep the separator available when closed so the same gesture restores it. */
+@media(max-width:760px){
+ html.cx-mobile-chart .chart-shell>.rsi-header #oscPaneToggle{display:none!important;}
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #cxMobileRsiDivider:not([hidden]){display:block!important;}
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #rsiChart,
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed>.rsi-header{display:none!important;height:0!important;min-height:0!important;flex:0 0 0!important;}
+ html.cx-mobile-chart .canvas-wrap>#cxMobileRsiRestore{display:none!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy{background:#087a0a!important;}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{background:#e90000!important;}
+}
+
+/* Mobile crosshair is opt-in; selected state stays visible. */
+@media(max-width:760px){html.cx-mobile-chart .cx-mobile-tools .cx-crosshair-active{color:#24e2ed!important;outline:1px solid rgba(36,226,237,.65)!important;outline-offset:-2px!important;border-radius:4px!important;}
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy{background:#259b39!important;}
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell,html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{background:#f04444!important;}}
+
+/* Mobile feedback 43: slightly softer synchronized bid/ask movement colors. */
+@media(max-width:760px){
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy{background:#59c975!important;}
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell,html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{background:#ff7b7e!important;}
+}
+
+/* v48: fixed BUY/SELL colors independent of market direction. */
+@media(max-width:767px){
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell,
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell{background:#FF4149!important;border-color:#FF4149!important;color:#fff!important}
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy,
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy,
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{background:#28C76F!important;border-color:#28C76F!important;color:#fff!important}
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell .one-click-price,
+html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy .one-click-price{color:#fff!important}
+}
+
+/* Mobile feedback 2026-11-25: fixed BUY/SELL palette and drag-only RSI.
+   This final override supersedes earlier market-direction color rules. */
+@media(max-width:767px){
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell{
+  background:#FF4149!important;background-image:none!important;border-color:#FF4149!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{
+  background:#28C76F!important;background-image:none!important;border-color:#28C76F!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .chart-shell>#cxMobileRsiDivider:not([hidden]){
+  display:block!important;flex:0 0 1px!important;height:1px!important;min-height:1px!important;
+  background:rgba(255,255,255,.65)!important;touch-action:none!important;cursor:ns-resize;
+  z-index:60!important;
+ }
+ html.cx-mobile-chart .chart-shell>#cxMobileRsiDivider:not([hidden])::before{
+  content:'';position:absolute;inset:-16px 0;background:transparent;touch-action:none;
+ }
+ html.cx-mobile-chart .chart-shell>.rsi-header{
+  flex:0 0 24px!important;height:24px!important;min-height:24px!important;
+  padding:0 7px!important;align-items:center!important;
+ }
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed>.rsi-header{
+  display:none!important;height:0!important;min-height:0!important;flex:0 0 0!important;
+ }
+ html.cx-mobile-chart .chart-shell:not(.osc-pane-collapsed) #rsiChart{
+  height:var(--cx-rsi-pane-height,130px)!important;
+  min-height:75px!important;flex:0 0 var(--cx-rsi-pane-height,130px)!important;
+ }
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #rsiChart{
+  display:none!important;height:0!important;min-height:0!important;flex:0 0 0!important;
+ }
+ html.cx-mobile-chart .chart-shell>.rsi-header #oscPaneToggle,
+ html.cx-mobile-chart .canvas-wrap>#cxMobileRsiRestore{display:none!important;}
+ html.cx-mobile-chart .cx-mobile-rsi-time-axis:not([hidden]){
+  border-top:1px solid rgba(255,255,255,.55)!important;
+ }
+}
+
+/* Mobile timeframe controls: replace toolbar in place, never change chart height. */
+html.cx-mobile-chart .cx-mobile-tools{position:relative}
+html.cx-mobile-chart .cx-mobile-timeframe-gear{border:0;background:#000;color:#dce5e8;font-size:19px;min-width:28px;padding:0 2px}
+html.cx-mobile-chart .cx-mobile-tools.cx-quick-open > :not(.cx-mobile-quick-timeframes){display:none!important}
+html.cx-mobile-chart .cx-mobile-quick-timeframes:not([hidden]){display:flex!important;align-items:center;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;width:100%;height:100%;gap:5px;touch-action:pan-x}
+html.cx-mobile-chart .cx-mobile-quick-timeframes button{flex:0 0 auto;background:#000;color:#fff;border:1px solid #424a50;border-radius:5px;padding:7px 10px;font-size:13px}
+html.cx-mobile-chart .cx-mobile-quick-timeframes button.active{background:#22d3cf;color:#00191a}
+.cx-mobile-timeframe-picker{background:#101010;color:#fff;border:1px solid #555;border-radius:16px;padding:18px;width:min(90vw,370px);max-height:75dvh;overflow:auto}
+.cx-mobile-timeframe-picker::backdrop{background:rgba(0,0,0,.65)}
+.cx-tf-heading{display:flex;justify-content:space-between;align-items:center;font-size:20px}
+.cx-tf-heading button{background:none;color:white;border:0;font-size:28px}
+.cx-mobile-timeframe-picker h3{font-size:15px;margin:18px 0 8px}
+.cx-tf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.cx-tf-grid button{min-height:40px;border:1px solid #555;border-radius:6px;color:#fff;background:#080808}
+.cx-tf-grid button.favorite{border-color:#00c9c9}
+.cx-tf-grid button.active{background:#15d0ce;color:#001719}
+.cx-tf-note{color:#aaa;font-size:12px;text-align:center;margin:18px 0 0}
+
+/* Mobile: RSI top edge is the 100 line; bottom/zero stays fixed. */
+@media(max-width:760px){
+ html.cx-mobile-chart{--cx-sell:#FF4149;--cx-buy:#28C76F}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell{background:var(--cx-sell)!important;background-image:none!important;border-color:var(--cx-sell)!important;color:#fff!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{background:var(--cx-buy)!important;background-image:none!important;border-color:var(--cx-buy)!important;color:#fff!important}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-price,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-side-label{color:#fff!important}
+ html.cx-mobile-chart .chart-shell>.rsi-header{display:none!important;height:0!important;min-height:0!important;flex:0 0 0!important;padding:0!important;border:0!important}
+ html.cx-mobile-chart .chart-shell>#cxMobileRsiDivider:not([hidden]){position:relative!important;flex:0 0 1px!important;height:1px!important;min-height:1px!important;background:#b9bfc4!important;border:0!important;z-index:65!important}
+ html.cx-mobile-chart #cxMobileRsiDivider #cxMobileOscCaption{display:block!important;position:absolute;left:7px;top:3px;color:#fff!important;background:transparent!important;font:12px/17px system-ui,sans-serif;white-space:nowrap;pointer-events:none;z-index:2}
+ html.cx-mobile-chart .chart-shell:not(.osc-pane-collapsed) #rsiChart{height:var(--cx-rsi-pane-height,130px)!important;min-height:0!important;flex:0 0 var(--cx-rsi-pane-height,130px)!important}
+ html.cx-mobile-chart .chart-shell.osc-pane-collapsed #cxMobileOscCaption{display:none!important}
+}
+
+/* v66: customer-approved desktop-matched, fixed One Click Trading palette (mobile only).
+   Override both normal and market-direction classes without affecting desktop. */
+@media (max-width:767px){
+ html.cx-mobile-chart{--cx-sell:#D8757E;--cx-buy:#65B58E}
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell{
+  background:#D8757E!important;background-image:none!important;border-color:#D8757E!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{
+  background:#65B58E!important;background-image:none!important;border-color:#65B58E!important;color:#fff!important;
+ }
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-price,
+ html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-side-label{color:#fff!important}
+}
