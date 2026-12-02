@@ -74,7 +74,12 @@ function actions(p){const d=panel('Position actions');d.classList.add('cx75-acti
 function bulk75(){const d=panel('Close Positions');d.classList.add('cx75-actions');d.append(make('h2','','Close Positions'));for(const [label,filter] of [['Close All Positions',()=>true],['Close Profitable Positions',p=>p.profit>0],['Close Losing Positions',p=>p.profit<0]])d.append(btn(label,()=>{const x=panel(label);x.append(make('h2','',label));positions.filter(filter).forEach(p=>x.append(summary(p)));x.append(btn('Confirm',()=>previewConfirm(x),'cx65-red'));},'cx65-action'));}
 function renderAccount(){
  const id=readId,api=window.CortexaPractice,total=make('strong','cx75-total','—');
- header('Account',false,[total,btn('+',()=>{const d=panel('Market Execution');renderExecution(d,null);},'cx75-plus')]);
+ const settings=btn('',()=>window.CortexaPractice?.open(),'cx69-demo-settings');
+ settings.setAttribute('aria-label','Manage Demo Account');settings.title='Manage Demo Account';
+ const gear=document.createElementNS('http://www.w3.org/2000/svg','svg');gear.setAttribute('viewBox','0 0 24 24');gear.setAttribute('aria-hidden','true');
+ const outline=document.createElementNS(gear.namespaceURI,'path');outline.setAttribute('d','M10 2h4l.6 2.6 2 .9 2.3-1.4 2.8 2.8-1.4 2.3.9 2L24 12l-2.8 1-.9 2 1.4 2.3-2.8 2.8-2.3-1.4-2 .9L14 22h-4l-.6-2.4-2-.9-2.3 1.4-2.8-2.8 1.4-2.3-.9-2L0 12l2.8-.8.9-2-1.4-2.3 2.8-2.8 2.3 1.4 2-.9L10 2Z');
+ const center=document.createElementNS(gear.namespaceURI,'circle');center.setAttribute('cx','12');center.setAttribute('cy','12');center.setAttribute('r','3.2');gear.append(outline,center);settings.append(gear);
+ header('Account',false,[total,btn('+',()=>{const d=panel('Market Execution');renderExecution(d,null);},'cx75-plus'),settings]);
  const target=make('div','cx58-account-data');page.append(target);let running=false,snapshot=null,submitting=false;
  const fmt=v=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  const signed=v=>fmt(v)==='—'?'—':money(Number(v));
