@@ -44,3 +44,16 @@
 #calendarDialog[open] .cal-foot:has(details[open]){max-height:120px!important}
 #calendarDialog[open] .cx66-cal-bottom{background:#000!important}
 }
+/* v74: mobile Calendar palette only; no layout or data changes. */
+@media(max-width:760px){
+html body #calendarDialog[open]{background:#000!important;color:#f5f5f5!important;color-scheme:dark!important;forced-color-adjust:none}
+html body #calendarDialog[open] :is(.cal-body,.cal-table-wrap,.cx65-cal-cards,.cx66-cal-controls,.cal-controls,.cal-detail,.cal-foot,.cx66-news,.cx66-cal-head,.cx66-cal-bottom,.cx65-cal-card,.cx69-cal-search,.cx66-week,.cx66-cal-filterrow,.cal-next){background:#000!important;color:#f5f5f5!important;border-color:#414141!important}
+html body #calendarDialog[open] :is(button,select,input,option){background:#000!important;color:#f5f5f5!important;border-color:#555!important;color-scheme:dark!important;opacity:1;filter:none}
+html body #calendarDialog[open] :is(.v50-event-name,.cx65-cal-values strong,.cx66-week strong){color:#fff!important}
+html body #calendarDialog[open] :is(small,.cal-sub,.cal-foot,.cx66-event-title,.cx66-event-badges .impact,.cx66-event-badges span.impact.high,.cx66-event-badges span.impact.medium,.cal-detail p,.cal-detail small,.cal-message){color:#c4c4c4!important}
+html body #calendarDialog[open] .cx65-cal-day{background:#000!important;color:#59d9c7!important}
+html body #calendarDialog[open] :is(a,.cx65-cal-actions button,.cx66-week button:last-child,.v51-source-notes summary){color:#59d9c7!important;background:#000!important}
+html body #calendarDialog[open] :is(button[aria-pressed=true],.cx66-cal-bottom button.active){color:#42e1d1!important;background:#002c28!important;border-color:#42e1d1!important}
+html body #calendarDialog[open] input::placeholder{color:#aaa!important}
+html body #calendarDialog[open] .evidence{background:#222!important;color:#ddd!important}
+}
