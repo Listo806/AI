@@ -18,4 +18,12 @@
   }
  }
  window.PreviewFullscreen={active,available,toggle};
+ function mount(){
+  if(window.parent!==window||!available())return;
+  const b=document.createElement('button');b.type='button';b.className='preview-fullscreen-control';
+  const sync=()=>{b.textContent=active()?'Exit fullscreen':'Enter fullscreen';b.setAttribute('aria-label',b.textContent);};
+  b.addEventListener('click',toggle);for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
+  sync();document.body.append(b);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else if(document.body)mount();
 })();

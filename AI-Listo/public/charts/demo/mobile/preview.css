@@ -7,3 +7,5 @@
  html.cx-mobile-chart main{height:100vh;height:100dvh;max-height:100dvh;min-height:0}
  html.cx-mobile-chart article{box-sizing:border-box;min-height:0}
 }
+
+.preview-fullscreen-control{position:fixed;z-index:1000;right:calc(8px + env(safe-area-inset-right,0px));top:calc(48px + env(safe-area-inset-top,0px));font:11px system-ui;background:#17232d;color:#fff;border:1px solid #53616c;border-radius:5px;padding:5px 8px;min-height:26px}
