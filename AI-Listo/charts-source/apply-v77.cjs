@@ -1,0 +1,1 @@
+const fs=require('fs');const p='web/index.html';let html=fs.readFileSync(p,'utf8');const next=html.replace(/demo-management\.js(?:\?v=\d+)?/g,'demo-management.js?v=77');if(next===html&&!html.includes('demo-management.js?v=77'))throw Error('Demo script not found');fs.writeFileSync(p,next);console.log('Run node scripts/prepare-worker.mjs to rebuild current worker');

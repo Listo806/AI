@@ -13,3 +13,24 @@
 
 /* Manage Accounts: approved black design, independent of phone theme. */
 .cx47-demo.cx71-manage,.cx47-demo.cx71-manage header,.cx47-demo.cx71-manage main{background:#000!important;color:#fff!important;color-scheme:only light!important;filter:none!important}.cx71-manage header{position:relative!important}.cx71-manage .cx71-add-menu{justify-self:end;width:max-content;max-width:100%;background:#101010!important;border:1px solid #777;border-radius:9px;overflow:hidden}.cx71-manage .cx71-add-menu button{display:flex!important;width:100%;align-items:center;gap:10px;background:#101010!important;color:#fff!important;border:0!important;border-radius:0!important;min-height:44px;text-align:left}.cx71-manage .cx71-add-menu button+button{border-top:1px solid #555!important}.cx71-manage .cx71-actions button{white-space:nowrap;font-size:clamp(10px,2.8vw,14px);padding:4px 2px}.cx71-manage .cx71-account{background:#000!important}.cx71-manage .cx71-account.selected{border-color:#00d6bf!important}.cx71-manage .cx71-metrics small{color:#ccc!important}.cx71-manage .cx71-account button.primary{background:#00d6bf!important;color:#001512!important}.cx71-manage .cx71-account button.cx71-start{background:#000!important;color:#00d6bf!important;border:1px solid #00d6bf!important}
+
+/* v77 mobile inline account actions; desktop and other screens unchanged. */
+@media(max-width:760px){
+.cx71-manage .cx71-account{color:#fff!important;background:#000!important;color-scheme:only light!important;gap:10px}
+.cx71-manage .cx71-actions{padding:0;align-items:stretch}
+.cx71-manage .cx71-actions button{white-space:normal;min-height:48px;border-bottom:2px solid transparent!important;color:#fff!important}
+.cx71-manage .cx71-actions button.cx77-active{color:#00d6bf!important;border-bottom-color:#00d6bf!important}
+.cx71-manage .cx77-panel{display:grid;gap:12px;background:#000!important;color:#fff!important;padding:6px 0 16px;border-bottom:1px solid #555;min-width:0}
+.cx71-manage .cx77-panel h3{margin:0;font-size:17px;color:#fff!important}
+.cx71-manage .cx77-panel p{margin:0;color:#ccc!important;font-size:14px;line-height:1.5}
+.cx71-manage .cx77-panel .cx47-presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cx71-manage .cx77-panel button{background:#333!important;color:#fff!important;border:1px solid #444!important;min-height:44px;padding:8px 4px;font-size:14px;filter:none!important}
+.cx71-manage .cx77-panel button.chosen{background:#003b35!important;color:#00d6bf!important;border-color:#00d6bf!important}
+.cx71-manage .cx77-panel button.primary{background:#009b89!important;color:#fff!important;border-color:#009b89!important}
+.cx71-manage .cx77-detail{display:flex;align-items:center;gap:8px;border-bottom:1px solid #333;padding:7px 0;font-size:13px;min-width:0}
+.cx71-manage .cx77-detail span{color:#bbb;flex:none}.cx71-manage .cx77-detail strong{margin-left:auto;text-align:right;overflow-wrap:anywhere;min-width:0;color:#fff;font-weight:600}
+.cx71-manage .cx77-detail button{min-height:32px;font-size:12px;flex:none}
+.cx71-manage .cx77-confirm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cx71-manage .cx77-confirm button.cx77-reset{background:#ef535b!important;border-color:#ef535b!important;color:#fff!important}
+.cx71-manage .cx77-feedback{color:#42d7a0!important;font-size:13px;margin:0}
+}
