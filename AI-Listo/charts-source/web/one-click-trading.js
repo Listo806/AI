@@ -146,7 +146,7 @@
  function applyMobilePalette(){
   const mobile=document.documentElement.classList.contains('cx-mobile-chart');
   for(const [button,color] of [[sell,'#D8757E'],[buy,'#65B58E']]){
-   for(const [prop,value] of [['background',color],['border-color',color],['color','#fff'],['opacity','1'],['filter','none']]){
+   for(const [prop,value] of [['background',color],['border-color',color],['color','#fff'],['opacity','1'],['filter','none'],['color-scheme','only light'],['background-image','none'],['mix-blend-mode','normal']]){
     if(mobile)button.style.setProperty(prop,value,'important');else button.style.removeProperty(prop);
    }
    for(const child of button.querySelectorAll('.one-click-price,.one-click-side-label,.cx-quote-last-digit')){
@@ -161,7 +161,7 @@
   const strip=article?.querySelector('.one-click-control-strip');
   if(!article||!strip)return;
   const parentRect=article.getBoundingClientRect(),stripRect=strip.getBoundingClientRect();
-  if(document.documentElement.classList.contains('cx-mobile-chart')){const chrome=document.querySelector('.cx-mobile-chrome');if(chrome&&panel.parentNode!==chrome){const tools=chrome.querySelector('.cx-mobile-tools');if(tools)tools.after(panel);else chrome.prepend(panel);}panel.style.top='';panel.style.left='';return;}if(panel.parentNode!==article)article.append(panel);panel.style.top=Math.max(0,stripRect.bottom-parentRect.top+3)+'px';
+  if(document.documentElement.classList.contains('cx-mobile-chart')){const chrome=document.querySelector('.cx-mobile-chrome');if(chrome&&panel.parentNode!==chrome){const tools=chrome.querySelector('#cxMobileMTFStrip')||chrome.querySelector('.cx-mobile-tools');if(tools)tools.after(panel);else chrome.prepend(panel);}panel.style.top='';panel.style.left='';return;}if(panel.parentNode!==article)article.append(panel);panel.style.top=Math.max(0,stripRect.bottom-parentRect.top+3)+'px';
   panel.style.left=Math.max(0,stripRect.left-parentRect.left+8)+'px';
  }
  function setOpen(value){closeLotPopup();opened=Boolean(value);panel.hidden=!opened;document.documentElement.classList.toggle('cx-mobile-trading-open',opened);wrap.classList.toggle('one-click-open',opened);updateToggle(localToggle,opened);const lightning=document.querySelector('.cx-mobile-lightning');if(lightning){lightning.setAttribute('aria-pressed',String(opened));lightning.setAttribute('aria-expanded',String(opened));}positionPanel();if(embedded)parent.ChartOneClick?.syncHost();}
