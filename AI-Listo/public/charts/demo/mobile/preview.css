@@ -1,1 +1,9 @@
 .preview-panel{background:#101722;color:#fff;border:1px solid #35404e;border-radius:14px;padding:22px;width:min(90vw,380px)}.preview-panel button{padding:10px 20px}.preview-panel::backdrop{background:#0009}
+
+/* App-like viewport only for this public mobile preview. Existing safe-area
+   padding in the chart, navigation and sheets remains authoritative. */
+@media(max-width:760px){
+ html.cx-mobile-chart,html.cx-mobile-chart body{height:100%;overscroll-behavior:none;overflow:hidden}
+ html.cx-mobile-chart main{height:100vh;height:100dvh;max-height:100dvh;min-height:0}
+ html.cx-mobile-chart article{box-sizing:border-box;min-height:0}
+}
