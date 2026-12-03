@@ -517,6 +517,8 @@ if(visible.length){
  }}
  if(!mobileAxis){for(let i=0;i<5;i++){const index=Math.min(visible.length-1,Math.round((visible.length-1)*i/4));top.ctx.fillStyle='#738ba2';top.ctx.font='10px system-ui';top.ctx.fillText(['1day','1week','1month'].includes(frame)?visible[index].date.slice(0,10):new Date(visible[index].time).toISOString().slice(11,16),Math.min(x(index),top.width-right-45),top.height-8);}}
 }
+// Confirmed server positions only; never draw a draft or pending order.
+if(mobileOpeningView()&&window.CortexaPositionLines){const c=top.ctx,rows=window.CortexaPositionLines(markets[selected].symbol);c.save();c.beginPath();c.rect(left,15,top.width-right-left,top.height-15-priceBottomInset());c.clip();for(const p of rows){const py=y(p.price);if(!Number.isFinite(py)||py<15||py>top.height-priceBottomInset())continue;const color=p.side==='buy'?'#65cf88':'#ef7880';c.strokeStyle=color;c.fillStyle=color;c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(left,py);c.lineTo(top.width-right,py);c.stroke();c.setLineDash([]);c.font='600 11px system-ui';c.fillText(p.side.toUpperCase()+' '+p.volume.toFixed(2)+' lots',left+3,py-4);}c.restore();}
 const displayedCrosshair=mobileCrosshairEnabled&&document.documentElement.classList.contains('cx-mobile-chart')?mobileCrosshairPosition:crosshair;
 if(displayedCrosshair&&!dragging&&!mobilePinchActive){const chart=displayedCrosshair.pane==='rsi'?bottom:top;
  const minimum=displayedCrosshair.pane==='rsi'?verticalScales.rsi.center-50/verticalScales.rsi.factor:low;

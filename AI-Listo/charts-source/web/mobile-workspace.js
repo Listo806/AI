@@ -77,8 +77,7 @@ function renderAccount(){
  const settings=btn('',()=>window.CortexaPractice?.open(),'cx69-demo-settings');
  settings.setAttribute('aria-label','Manage Demo Account');settings.title='Manage Demo Account';
  const gear=document.createElementNS('http://www.w3.org/2000/svg','svg');gear.setAttribute('viewBox','0 0 24 24');gear.setAttribute('aria-hidden','true');
- const outline=document.createElementNS(gear.namespaceURI,'path');outline.setAttribute('d','M10 2h4l.6 2.6 2 .9 2.3-1.4 2.8 2.8-1.4 2.3.9 2L24 12l-2.8 1-.9 2 1.4 2.3-2.8 2.8-2.3-1.4-2 .9L14 22h-4l-.6-2.4-2-.9-2.3 1.4-2.8-2.8 1.4-2.3-.9-2L0 12l2.8-.8.9-2-1.4-2.3 2.8-2.8 2.3 1.4 2-.9L10 2Z');
- const center=document.createElementNS(gear.namespaceURI,'circle');center.setAttribute('cx','12');center.setAttribute('cy','12');center.setAttribute('r','3.2');gear.append(outline,center);settings.append(gear);
+ const outline=document.createElementNS(gear.namespaceURI,'path');outline.setAttribute('d','M7 6V3h15v13h-3M2 8h17v13H2zM12 12h4m-4 4h4M5 18c0-3 5-3 5 0M7.5 14a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3');gear.append(outline);settings.append(gear);
  header('Account',false,[total,btn('+',()=>{const d=panel('Market Execution');renderExecution(d,null);},'cx75-plus'),settings]);
  const target=make('div','cx58-account-data');page.append(target);let running=false,snapshot=null,submitting=false;
  const fmt=v=>v==null||v===''||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
