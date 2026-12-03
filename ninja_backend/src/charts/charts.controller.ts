@@ -1,3 +1,4 @@
+import { ChartsChallengePaymentService } from './charts-challenge-payment.service';
 import { ChartsDemoTradingService } from './charts-demo-trading.service';
 import { ChartsDemoAccountService } from './charts-demo-account.service';
 import { Controller, Get, Post, Body, Req, Res, Param, Query, ParseUUIDPipe, UseGuards, ForbiddenException, ServiceUnavailableException, UnauthorizedException, BadRequestException } from '@nestjs/common';
@@ -13,7 +14,7 @@ const CHARTS_SESSION_SECONDS = 30 * 24 * 60 * 60;
 
 @Controller('charts')
 export class ChartsController {
-  constructor(private readonly security: SecurityService, private readonly auth: AuthService, private readonly chartsAi: ChartsAiService, private readonly subscriptions: ChartsSubscriptionService, private readonly demo: ChartsDemoAccountService, private readonly trading: ChartsDemoTradingService) {}
+  constructor(private readonly security: SecurityService, private readonly auth: AuthService, private readonly chartsAi: ChartsAiService, private readonly subscriptions: ChartsSubscriptionService, private readonly demo: ChartsDemoAccountService, private readonly trading: ChartsDemoTradingService, private readonly challengePayments: ChartsChallengePaymentService) {}
   private async demoUser(req:any, write=false) {
     if(write && !['https://cortexaaicrm.com','https://www.cortexaaicrm.com'].includes(String(req.headers.origin||''))) throw new ForbiddenException('Invalid Charts request origin');
     return this.validateChartsSession(req);
@@ -41,6 +42,9 @@ export class ChartsController {
   async demoFunding(@Req() req:any,@Param('id',ParseUUIDPipe) id:string,@Body() body:any) { return this.demo.funding(await this.demoUser(req,true),id,body); }
   @Post('demo/accounts/:id/commands')
   async demoCommand(@Req() req:any,@Param('id',ParseUUIDPipe) id:string,@Body() body:any) { return this.trading.command(await this.demoUser(req,true),id,body); }
+  @Get('demo/challenge/status') async challengeStatus(@Req() req:any,@Res({passthrough:true}) res:any){res.setHeader('Cache-Control','no-store');return this.challengePayments.status(await this.demoUser(req));}
+  @Post('demo/challenge/checkout') async challengeCheckout(@Req() req:any,@Body() b:any){return this.challengePayments.checkout(await this.demoUser(req,true),b?.plan);}
+  @Post('demo/challenge/payments/:id/receipt') async challengeReceipt(@Req() req:any,@Param('id',ParseUUIDPipe) id:string,@Body() b:any){return this.challengePayments.receipt(await this.demoUser(req,true),id,b);}
   private secret() {
     const secret = process.env.CHARTS_SESSION_SECRET;
     if (!secret || secret.length < 32) throw new ServiceUnavailableException('Charts session secret is not configured');

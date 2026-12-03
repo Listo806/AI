@@ -1,4 +1,3 @@
-import { challengeRules, Plan } from './charts-demo-challenge';
 import { Injectable, BadRequestException, NotFoundException, ConflictException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
@@ -33,22 +32,10 @@ export class ChartsDemoAccountService {
       return existing;
     });
   }
-  private async createChallenge(user:string, body:any) {
-    if (process.env.CHARTS_DEMO_CHALLENGE_ENROLLMENT_ENABLED !== 'true') throw new BadRequestException('Challenge enrollment disabled');
-    const key=body?.requestKey;
-    if(typeof key!=='string'||! /^[A-Za-z0-9_-]{16,100}$/.test(key)) throw new BadRequestException('Invalid requestKey');
-    if(!['foundation','momentum','apex'].includes(body.plan)) throw new BadRequestException('Invalid challenge plan');
-    const rules=challengeRules(body.plan as Plan);
-    const balance=rules.starting/100;
-    if((body.currency!==undefined&&body.currency!=='USD')||(body.leverage!==undefined&&body.leverage!==100)||(body.startingBalance!==undefined&&body.startingBalance!==balance)) throw new BadRequestException('Challenge rules are fixed');
-    return this.db.transaction(async c=>{
-      const a=(await c.query(`INSERT INTO charts_demo_accounts(user_id,account_type,currency,timezone,starting_balance,balance,creation_key,leverage,rules,challenge_status,challenge_threshold)
-        VALUES($1,'challenge','USD','America/New_York',$2,$2,$3,100,$4::jsonb,'in_progress',$5) ON CONFLICT(user_id,creation_key) DO NOTHING RETURNING *`,[user,balance,key,JSON.stringify({...rules,version:1,moneyUnit:'USD-cent'}),rules.initialThreshold/100])).rows[0];
-      if(a){await c.query("INSERT INTO charts_demo_ledger(account_id,event_key,kind,amount) VALUES($1,'initial-deposit','deposit',$2)",[a.id,balance]);return a;}
-      const old=(await c.query('SELECT * FROM charts_demo_accounts WHERE user_id=$1 AND creation_key=$2',[user,key])).rows[0];
-      if(!old||old.account_type!=='challenge'||old.rules?.plan!==body.plan) throw new ConflictException('Request key already used');
-      return old;
-    });
+  private async createChallenge(_user:string, _body:any) {
+    // Public account creation cannot establish payment entitlement.
+    // Keep disabled until a verified payment provisioning transaction exists.
+    throw new BadRequestException('Challenge payment verification required');
   }
   async funding(user:string,id:string,b:any) {
     if(typeof b?.requestKey!=='string'||! /^[A-Za-z0-9_-]{16,100}$/.test(b.requestKey)) throw new BadRequestException('Invalid request key');
