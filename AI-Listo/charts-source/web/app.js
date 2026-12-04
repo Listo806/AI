@@ -449,7 +449,20 @@ if(sessionBars.length){
 // Keep it independent of the enabled indicator plots and of day-high/day-low levels.
 const latestLiveQuote=liveQuotes.get(markets[selected].symbol);
 const liveValue=Number(latestLiveQuote?.price);
-if(Number.isFinite(liveValue)&&liveValue>0){
+const mobileSpread=mobileOpeningView()&&Number.isFinite(latestLiveQuote?.bid)&&Number.isFinite(latestLiveQuote?.ask)&&latestLiveQuote.bid>0&&latestLiveQuote.ask>=latestLiveQuote.bid;
+let paintMobileSpread=null;
+if(mobileSpread){paintMobileSpread=()=>{
+ const c=top.ctx,edge=top.width-right,lo=15,hi=top.height-priceBottomInset(),h=18;
+ const rows=[{label:'ASK',value:latestLiveQuote.ask,color:'#D8757E'},{label:'BID',value:latestLiveQuote.bid,color:'#42D7A0'}].map(r=>({...r,py:y(r.value)})).filter(r=>r.py>=lo&&r.py<=hi);
+ if(hi-lo>=h*2){
+ rows.forEach(r=>r.tag=Math.max(lo+h/2,Math.min(hi-h/2,r.py)));
+ if(rows.length===2&&rows[1].tag-rows[0].tag<h+2){const mid=(rows[0].tag+rows[1].tag)/2;rows[0].tag=Math.max(lo+h/2,Math.min(hi-h*1.5-2,mid-(h+2)/2));rows[1].tag=rows[0].tag+h+2;}
+ c.save();c.font='bold 10px system-ui';c.textAlign='right';c.textBaseline='middle';
+ const digits=markets[selected].category==='FOREIGN EXCHANGE'&&!markets[selected].symbol.endsWith('JPY')?5:3;
+ for(const r of rows){c.strokeStyle=r.color;c.lineWidth=1;c.setLineDash([]);c.beginPath();c.moveTo(left,r.py);c.lineTo(edge,r.py);c.lineTo(edge+3,r.tag);c.stroke();c.fillStyle=r.color;c.fillRect(edge+3,r.tag-h/2,right-3,h);c.fillStyle='#fff';const label=r.label+' '+r.value.toFixed(digits);c.fillText(label,top.width-2,r.tag,right-7);mobileAxisReserved.push(r.tag);}
+ c.restore();
+ }
+};}else if(Number.isFinite(liveValue)&&liveValue>0){
  const liveColor=latestLiveQuote.direction<0?'#ef5366':'#36c99a';
  const liveY=y(liveValue);
  if(liveY>=15&&liveY<=top.height-priceBottomInset()){
@@ -458,13 +471,14 @@ if(Number.isFinite(liveValue)&&liveValue>0){
   c.beginPath();c.moveTo(left,Math.round(liveY)+.5);c.lineTo(top.width-right,Math.round(liveY)+.5);c.stroke();c.restore();
   const precision=markets[selected].category==='FOREIGN EXCHANGE'&&!markets[selected].symbol.endsWith('JPY')?5:3;
   c.save();c.fillStyle=liveColor;c.fillRect(top.width-right+1,liveY-10,right-2,20);
-  c.fillStyle='#071820';c.font='bold 11px system-ui';c.textAlign='right';
+  c.fillStyle=mobileOpeningView()?'#fff':'#071820';c.font='bold 11px system-ui';c.textAlign='right';
   c.fillText(liveValue.toFixed(precision),top.width-7,liveY+4);c.restore();
  }
 }
 if(visible.length){const last=end-1;const tags=[...(!latestLiveQuote?[[data[last].close,colors[selected%colors.length]]]:[]),...($('engineOn').checked&&EngineSettings.style.labels?EngineSettings.plots(engine).filter(p=>p.show).map(p=>[p.values[last],p[engine.bias[last]==='Bullish'?'bull':engine.bias[last]==='Bearish'?'bear':'neutral'],EngineSettings.style.precision]):[]),...($('bbOn').checked&&BBSettings.settings.labels?bbPlots.filter(p=>p.show).map(p=>[p.values[last],p.color,BBSettings.settings.precision]):[]),...($('tramaOn').checked&&TramaSettings.settings.show&&TramaSettings.settings.labels?[[tramaPlot[last],TramaSettings.settings.color]]:[]),...($('vwapOn').checked&&VwapAA.settings.labels?aaPlots.filter(p=>p.show).map(p=>[p.values[last],p.color]):[])];tags.forEach(([value,color,precision])=>{if(!Number.isFinite(value))return;const py=y(value);mobileAxisReserved.push(py);top.ctx.fillStyle='#17202b';top.ctx.fillRect(top.width-right+1,py-10,right-3,20);top.ctx.strokeStyle=color;top.ctx.lineWidth=1;top.ctx.strokeRect(top.width-right+1,py-10,right-3,20);top.ctx.fillStyle='#ffffff';top.ctx.font='bold 12px system-ui';top.ctx.fillText(value.toFixed(precision!==undefined?(precision==='default'?3:Number(precision)):color===TramaSettings.settings.color?(TramaSettings.settings.precision==='default'?3:Number(TramaSettings.settings.precision)):(VwapAA.settings.precision==='default'?3:Number(VwapAA.settings.precision))),top.width-right+5,py+4);});}
 
 
+if(paintMobileSpread)paintMobileSpread();
 // Mobile-only price labels: render after session/live/indicator tags and leave
 // occupied label rows clear. This never changes the candle or vertical scale.
 if(document.documentElement.classList.contains('cx-mobile-chart') && high>low){
@@ -524,7 +538,7 @@ if(visible.length){
  if(!mobileAxis){for(let i=0;i<5;i++){const index=Math.min(visible.length-1,Math.round((visible.length-1)*i/4));top.ctx.fillStyle='#738ba2';top.ctx.font='10px system-ui';top.ctx.fillText(['1day','1week','1month'].includes(frame)?visible[index].date.slice(0,10):new Date(visible[index].time).toISOString().slice(11,16),Math.min(x(index),top.width-right-45),top.height-8);}}
 }
 // Confirmed server positions only; never draw a draft or pending order.
-if(mobileOpeningView()&&window.CortexaPositionLines){const c=top.ctx,rows=window.CortexaPositionLines(markets[selected].symbol);c.save();c.beginPath();c.rect(left,15,top.width-right-left,top.height-15-priceBottomInset());c.clip();for(const p of rows){const py=y(p.price);if(!Number.isFinite(py)||py<15||py>top.height-priceBottomInset())continue;const color=p.side==='buy'?'#65cf88':'#ef7880';c.strokeStyle=color;c.fillStyle=color;c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(left,py);c.lineTo(top.width-right,py);c.stroke();c.setLineDash([]);c.font='600 11px system-ui';c.fillText(p.side.toUpperCase()+' '+p.volume.toFixed(2)+' lots',left+3,py-4);}c.restore();}
+if(mobileOpeningView()&&window.CortexaPositionLines){const c=top.ctx,rows=window.CortexaPositionLines(markets[selected].symbol);c.save();c.beginPath();c.rect(left,15,top.width-right-left,top.height-15-priceBottomInset());c.clip();for(const p of rows){const py=y(p.price);if(!Number.isFinite(py)||py<15||py>top.height-priceBottomInset())continue;const color=p.side==='buy'?'#42D7A0':'#D8757E';c.strokeStyle=color;c.fillStyle=color;c.lineWidth=1;c.setLineDash([3,3]);c.beginPath();c.moveTo(left,py);c.lineTo(top.width-right,py);c.stroke();c.setLineDash([]);c.font='600 11px system-ui';c.textAlign='left';c.textBaseline='alphabetic';const label=p.side.toUpperCase()+' ';c.fillText(label,left+3,py-4);let tx=left+3+c.measureText(label).width;c.fillStyle='#fff';const size=p.volume.toFixed(2)+' ';c.fillText(size,tx,py-4);tx+=c.measureText(size).width;if(p.pnl!=null){c.fillStyle=p.pnl>=0?'#42D7A0':'#D8757E';const amount=(p.pnl<0?'-':'+')+(p.currency==='USD'?'$':p.currency?p.currency+' ':'')+Math.abs(p.pnl).toFixed(2);c.fillText(amount,tx,py-4);}}c.restore();}
 const displayedCrosshair=mobileCrosshairEnabled&&document.documentElement.classList.contains('cx-mobile-chart')?mobileCrosshairPosition:crosshair;
 if(displayedCrosshair&&!dragging&&!mobilePinchActive){const chart=displayedCrosshair.pane==='rsi'?bottom:top;
  const minimum=displayedCrosshair.pane==='rsi'?verticalScales.rsi.center-50/verticalScales.rsi.factor:low;
