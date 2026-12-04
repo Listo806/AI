@@ -844,7 +844,10 @@ html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bearish"]
 html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-mtf-button[aria-pressed="true"]{color:#00cfc5!important}
 html.cx-mobile-chart .cx-mobile-chrome>#oneClickPanel[hidden]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}
 
-/* v78: mobile navigation only, independent of phone theme. */
-html.cx-mobile-chart body .cx-mobile-bottom .cx-mobile-button{appearance:none;-webkit-appearance:none;background:#000!important;background-image:none!important;color:#d5dbe0!important;border:0!important;box-shadow:none!important;opacity:1!important;filter:none!important;color-scheme:only light!important}
-html.cx-mobile-chart body .cx-mobile-bottom .cx-mobile-button[aria-current]{background:#000!important;color:#00e6e2!important}
+/* v80: explicit mobile navigation surfaces; no blanket button overrides. */
+html.cx-mobile-chart body .cx-mobile-bottom{background:#000!important;background-image:none!important;color-scheme:only light!important;filter:none!important;opacity:1!important;box-shadow:none!important}
+html.cx-mobile-chart body .cx-mobile-bottom>button.cx-mobile-button{appearance:none;-webkit-appearance:none;background:#000!important;background-image:none!important;color:#d5dbe0!important;border:0!important;box-shadow:none!important;opacity:1!important;filter:none!important;color-scheme:only light!important}
+html.cx-mobile-chart body .cx-mobile-bottom>button.cx-mobile-button[aria-current]{background:#000!important;color:#00e6e2!important}
+html.cx-mobile-chart body .cx-mobile-bottom>button.cx-mobile-button>span{color:inherit!important;background:transparent!important}
+html.cx-mobile-chart body .cx-mobile-bottom>button.cx-mobile-button>svg{color:inherit!important;stroke:currentColor!important;background:transparent!important}
 html.cx-mobile-chart .cx-mobile-chrome,html.cx-mobile-chart #oneClickPanel,html.cx-mobile-chart #cxMobileMTFStrip{color-scheme:only light!important;filter:none!important;opacity:1!important;mix-blend-mode:normal!important}
