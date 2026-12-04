@@ -192,3 +192,9 @@ body .cx64-page .period .h86-menu button>div{min-width:0;display:flex;flex-direc
  body .cx64-page[data-view=account] > .cx64-head .cx69-demo-settings svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;overflow:visible;}
  body .cx64-page[data-view=account] > .cx64-head .cx69-demo-settings:focus-visible{outline:2px solid currentColor;outline-offset:-2px;}
 }
+
+@media(max-width:760px){
+.cx64-page .cx66-execution .cx66-ex-actions button.cx65-red{color:#D8757E!important;color-scheme:only light!important;filter:none!important;opacity:1!important}
+.cx64-page .cx66-execution .cx66-ex-actions button.cx65-green{color:#42D7A0!important;color-scheme:only light!important;filter:none!important;opacity:1!important}
+.cx64-page .cx66-execution .cx66-ex-actions button :is(strong,small){color:inherit!important}
+}

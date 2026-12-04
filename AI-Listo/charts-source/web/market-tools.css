@@ -820,7 +820,7 @@ html.cx-mobile-chart .cx-mobile-quick-timeframes button.active{background:#22d3c
 /* v66: customer-approved desktop-matched, fixed One Click Trading palette (mobile only).
    Override both normal and market-direction classes without affecting desktop. */
 @media (max-width:767px){
- html.cx-mobile-chart{--cx-sell:#D8757E;--cx-buy:#65B58E}
+ html.cx-mobile-chart{--cx-sell:#D8757E;--cx-buy:#42D7A0}
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-sell,
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-sell,
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-sell{
@@ -829,7 +829,7 @@ html.cx-mobile-chart .cx-mobile-quick-timeframes button.active{background:#22d3c
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel>.one-click-buy,
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-up>.one-click-buy,
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel.cx-market-down>.one-click-buy{
-  background:#65B58E!important;background-image:none!important;border-color:#65B58E!important;color:#fff!important;
+  background:#42D7A0!important;background-image:none!important;border-color:#42D7A0!important;color:#fff!important;
  }
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-price,
  html.cx-mobile-chart .cx-mobile-chrome>.one-click-panel .one-click-side-label{color:#fff!important}
@@ -843,3 +843,8 @@ html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bullish"]
 html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bearish"]{background:#D8757E!important;color:#101820!important}
 html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-mtf-button[aria-pressed="true"]{color:#00cfc5!important}
 html.cx-mobile-chart .cx-mobile-chrome>#oneClickPanel[hidden]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}
+
+/* v78: mobile navigation only, independent of phone theme. */
+html.cx-mobile-chart body .cx-mobile-bottom .cx-mobile-button{appearance:none;-webkit-appearance:none;background:#000!important;background-image:none!important;color:#d5dbe0!important;border:0!important;box-shadow:none!important;opacity:1!important;filter:none!important;color-scheme:only light!important}
+html.cx-mobile-chart body .cx-mobile-bottom .cx-mobile-button[aria-current]{background:#000!important;color:#00e6e2!important}
+html.cx-mobile-chart .cx-mobile-chrome,html.cx-mobile-chart #oneClickPanel,html.cx-mobile-chart #cxMobileMTFStrip{color-scheme:only light!important;filter:none!important;opacity:1!important;mix-blend-mode:normal!important}
