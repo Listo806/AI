@@ -839,8 +839,8 @@ html.cx-mobile-chart .canvas-wrap>.chart-mtf-panel{display:none!important;visibi
 html.cx-mobile-chart .cx-mobile-chrome>#cxMobileMTFStrip{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;order:0!important;flex:0 0 auto!important;align-self:center;width:74%;max-width:440px;min-width:0;margin:0 auto 7px!important;padding:0!important;position:static!important;opacity:1!important;filter:none!important;color-scheme:only light}
 html.cx-mobile-chart .cx-mobile-chrome>#cxMobileMTFStrip[hidden]{display:none!important;margin:0!important;padding:0!important}
 html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell{display:flex;align-items:center;justify-content:center;min-width:0;height:20px;padding:0 1px;font-size:clamp(9px,2.5vw,13px);font-weight:700;line-height:1;white-space:nowrap;background:#aab3bb!important;color:#101820!important;opacity:1!important;filter:none!important;mix-blend-mode:normal;color-scheme:only light;text-shadow:none!important}
-html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bullish"]{background:#42D7A0!important;color:#101820!important}
-html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bearish"]{background:#D8757E!important;color:#101820!important}
+html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bullish"]{background:#65B58E!important;color:#fff!important}
+html.cx-mobile-chart #cxMobileMTFStrip>.cx-mobile-mtf-cell[data-trend="bearish"]{background:#D8757E!important;color:#fff!important}
 html.cx-mobile-chart .cx-mobile-tools>.cx-mobile-mtf-button[aria-pressed="true"]{color:#00cfc5!important}
 html.cx-mobile-chart .cx-mobile-chrome>#oneClickPanel[hidden]{display:none!important;margin:0!important;padding:0!important;min-height:0!important;height:0!important}
 
