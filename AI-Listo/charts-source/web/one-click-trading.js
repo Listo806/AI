@@ -145,12 +145,12 @@
  function updateToggle(button,on){button.setAttribute('aria-expanded',String(on));button.setAttribute('aria-pressed',String(on));button.setAttribute('aria-label',on?'Hide One Click Trading':'Show One Click Trading');button.title=on?'Hide One Click Trading':'Show One Click Trading';button.querySelector('.one-click-words').hidden=on;button.classList.toggle('active',on);}
  function applyMobilePalette(){
   const mobile=document.documentElement.classList.contains('cx-mobile-chart');
-  for(const [button,color] of [[sell,'#D8757E'],[buy,'#65B58E']]){
-   for(const [prop,value] of [['background',color],['border-color',color],['color','#fff'],['opacity','1'],['filter','none'],['color-scheme','only light'],['background-image','none'],['mix-blend-mode','normal']]){
+  for(const [button,color] of [[sell,'#D8757E'],[buy,'#42D7A0']]){
+   for(const [prop,value] of [['background',color],['border-color',color],['color','#101820'],['opacity','1'],['filter','none'],['color-scheme','only light'],['background-image',`linear-gradient(${color},${color})`],['mix-blend-mode','normal']]){
     if(mobile)button.style.setProperty(prop,value,'important');else button.style.removeProperty(prop);
    }
    for(const child of button.querySelectorAll('.one-click-price,.one-click-side-label,.cx-quote-last-digit')){
-    if(mobile)child.style.setProperty('color','#fff','important');else child.style.removeProperty('color');
+    if(mobile)child.style.setProperty('color','#101820','important');else child.style.removeProperty('color');
    }
   }
  }

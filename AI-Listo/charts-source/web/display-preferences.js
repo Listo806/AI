@@ -67,7 +67,7 @@
   return value;
  }
  const palette={'#101010':'#ffffff','#0f161f':'#ffffff','#0c1118':'#f4f7fa','#17202b':'#edf2f7','#263342':'#e7edf4','#202c39':'#e0e6ee','#1c2834':'#edf1f5','#29323e':'#d8e0e9','#303144':'#d1dae5','#465367':'#a8b7c8','#ffffff':'#18283a','#fff':'#18283a','#f3f6ff':'#203247','#e4edff':'#27394f','#dce6ef':'#24364b','#cbd7e7':'#344b64','#9cb0c6':'#546b83','#738ba2':'#687d92','#879ab1':'#657a90','#8191a6':'#708399','#64c3a5':'#198c68','#e07982':'#c94559','#ffbc66':'#b16b12','#ffe638':'#a88a00','#d8e4ed':'#274963','#aebdce':'#657c95'};
- function applyRoot(){document.documentElement.dataset.theme=settings.theme;document.documentElement.lang=settings.language;document.documentElement.style.colorScheme=settings.theme;}
+ function applyRoot(){document.documentElement.dataset.theme=settings.theme;document.documentElement.lang=settings.language;document.documentElement.style.colorScheme=matchMedia('(max-width:760px)').matches&&!document.documentElement.classList.contains('chart-embedded')?'only light':settings.theme;}
  applyRoot();
  // Adapt chart surfaces, grids and axis lettering; indicator/candle signal colors remain semantic.
  if(typeof CanvasRenderingContext2D!=='undefined')for(const property of ['fillStyle','strokeStyle']){const descriptor=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,property);if(descriptor?.set&&descriptor?.get)Object.defineProperty(CanvasRenderingContext2D.prototype,property,{configurable:true,enumerable:descriptor.enumerable,get:descriptor.get,set(value){descriptor.set.call(this,settings.theme==='light'&&typeof value==='string'?(palette[value.toLowerCase()]||value):value);}});}
