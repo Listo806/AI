@@ -3,7 +3,7 @@ const D=Decimal.of;
 /** Pure execution primitives. No broker calls or client-supplied execution prices. */
 export type Side = 'buy' | 'sell';
 export type Quote = {symbol:string; bid:number; ask:number; timestamp:number; stale?:boolean; marketState?:string};
-export type Instrument = {symbol:string; enabled:boolean; contractSize:number; tickSize:number; tickValue:number; minVolume:number; maxVolume:number; volumeStep:number; leverage:number; commissionPerLotPerSide:number; quoteCurrency:string; baseCurrency?:string; maxQuoteAgeMs:number; pricePrecision:number};
+export type Instrument = {symbol:string; enabled:boolean; contractSize:number; tickSize:number; tickValue:number; minVolume:number; maxVolume:number; volumeStep:number; leverage:number; commissionPerLotPerSide:number; quoteCurrency:string; baseCurrency?:string; maxQuoteAgeMs:number; pricePrecision:number; demoConversionPolicy?:string; sessionPolicy?:string};
 function requireValid(ok:boolean, message:string): asserts ok { if(!ok) throw new Error(message); }
 const positive=(n:number)=>Number.isFinite(n)&&n>0;
 const aligned=(n:number,step:number)=>Math.abs(n/step-Math.round(n/step))<1e-7;
@@ -13,11 +13,12 @@ export function validateInstrument(s:Instrument) {
  requireValid(s.minVolume<=s.maxVolume&&aligned(s.minVolume,s.volumeStep)&&aligned(s.maxVolume,s.volumeStep),'Invalid volume configuration');
  requireValid(Number.isInteger(s.pricePrecision)&&s.pricePrecision>=0&&s.pricePrecision<=8&&aligned(s.tickSize,10**-s.pricePrecision),'Invalid price precision');
  requireValid(Number.isFinite(s.commissionPerLotPerSide)&&s.commissionPerLotPerSide>=0,'Missing commission configuration');
- requireValid(['USD','JPY'].includes(s.quoteCurrency),'Currency conversion not configured');
+ requireValid((['USD','JPY'].includes(s.quoteCurrency)||(s.symbol==='BTCUSDT'&&s.quoteCurrency==='USDT'&&s.sessionPolicy==='practice-provider-state-pilot'&&s.demoConversionPolicy==='fixed-usdt-usd-parity')),'Currency conversion not configured');
  requireValid(Math.abs(s.tickValue-s.contractSize*s.tickSize)<1e-8,'Unsupported tick value model');
 }
 export function validateQuote(q:Quote,s:Instrument,now:number,sessionOpen:boolean,openStates:readonly string[]) {
  validateInstrument(s);
+ requireValid(q.marketState!=='closed','Market closed');
  requireValid(sessionOpen&&openStates.length>0&&typeof q.marketState==='string'&&openStates.includes(q.marketState),'Trading session unavailable');
  requireValid(q.symbol===s.symbol&&positive(q.bid)&&positive(q.ask)&&q.ask>=q.bid&&aligned(q.bid,s.tickSize)&&aligned(q.ask,s.tickSize),'Invalid bid/ask');
  requireValid(q.stale===false&&Number.isFinite(q.timestamp)&&q.timestamp<=now&&now-q.timestamp<=s.maxQuoteAgeMs,'Stale or unverified quote');
