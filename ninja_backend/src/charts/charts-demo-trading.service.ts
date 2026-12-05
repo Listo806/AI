@@ -1,7 +1,7 @@
 import { Decimal } from './charts-demo-decimal';
 import { Injectable, BadRequestException, NotFoundException, ConflictException, ServiceUnavailableException, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
-import { fetchDemoQuotes } from './charts-demo-feed';
+import { fetchDemoQuotes, fetchValuationQuote } from './charts-demo-feed';
 import { validateQuote, validateVolume, validateProtection, executionPrice, accountValues, grossProfit, margin, Instrument, Quote, Conversion, pendingTriggered, protectionTriggered } from './charts-demo-execution';
 import { PoolClient } from 'pg';
 import { practiceLiveSpec, executionSessionOpen, isPracticePilot, validatePilotSnapshot } from './charts-demo-practice-live';
@@ -21,7 +21,7 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
   return {...row.specification,symbol:row.symbol,enabled:true,leverage,minVolume:0.01,maxVolume:100,volumeStep:0.01,maxQuoteAgeMs:10000};
  }
  private async quote(s:Instrument):Promise<Quote>{
-  try {const row=(await this.db.query('SELECT symbol,enabled,specification FROM charts_demo_instruments WHERE symbol=$1',[s.symbol])).rows[0]; if(isPracticePilot(s)){validatePilotSnapshot(row,s);}else{if(!row?.enabled || row.specification?.approved!==true || row.specification?.sessionPolicy!=='provider-confirmed') throw new Error('Instrument unavailable'); (s as any).calendar=row.specification.calendar; (s as any).openStates=row.specification.openStates;} const q=(await fetchDemoQuotes([s.symbol]))[0]; validateQuote(q,s,Date.now(),executionSessionOpen(s,Date.now()),(s as any).openStates??[]);return q;} catch {throw new ServiceUnavailableException('Executable quote unavailable');}
+  try {const row=(await this.db.query('SELECT symbol,enabled,specification FROM charts_demo_instruments WHERE symbol=$1',[s.symbol])).rows[0]; if(isPracticePilot(s)){validatePilotSnapshot(row,s);}else{if(!row?.enabled || row.specification?.approved!==true || row.specification?.sessionPolicy!=='provider-confirmed') throw new Error('Instrument unavailable'); (s as any).calendar=row.specification.calendar; (s as any).openStates=row.specification.openStates;} const q=(await fetchDemoQuotes([s.symbol]))[0]; validateQuote(q,s,Date.now(),executionSessionOpen(s,Date.now()),(s as any).openStates??[]);return q;} catch(e) {const reason=e instanceof Error?e.message:'Unknown quote error';this.logger.warn(`Demo quote ${s.symbol}: ${reason}`);throw new ServiceUnavailableException(reason==='Trading session unavailable'?'Trading session unavailable':reason==='Stale or unverified quote'?'Stale or unverified quote':'Executable quote unavailable');}
  }
  private async conversion(s:Instrument):Promise<Conversion>{
   if(s.quoteCurrency!=='JPY')return {};
@@ -33,6 +33,24 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
   const now=Date.now();for(const p of positions)validateQuote(p.quote,p.instrument,now,executionSessionOpen(p.instrument,now),(p.instrument as any).openStates??[]);const totals=accountValues(Number(a.balance),positions,now);
   const positionValues=positions.map((p,i)=>({id:rows[i].id,currentPrice:executionPrice(p.side,p.quote,true),unrealizedProfit:grossProfit(p.side,p.entry,executionPrice(p.side,p.quote,true),p.volume,p.instrument,p.conversion,now),usedMargin:margin((p.quote.bid+p.quote.ask)/2,p.volume,p.instrument,p.conversion,now),quoteTimestamp:new Date(p.quote.timestamp).toISOString()}));
   return {...totals,positionValues};
+ }
+ // Read-only indicative valuation. Never used for orders, margin checks or stop-out.
+ private async indicativeValues(rows:any[],balance:number){
+  const positionValues=await Promise.all(rows.map(async p=>{
+   try{const s=p.execution_spec as Instrument,q=await fetchValuationQuote(s.symbol),conversion:Conversion=s.quoteCurrency==='JPY'?{usdJpy:s.symbol==='USDJPY'?q:await fetchValuationQuote('USDJPY')}:{};
+    const rate=conversion.usdJpy;
+    // The conversion primitive checks freshness relative to its observation time.
+    // Both observations were independently age-checked by fetchValuationQuote.
+    const at=rate?.timestamp??q.timestamp;
+    const displayConversion=rate?{usdJpy:{...rate,stale:false}}:conversion;
+    const currentPrice=executionPrice(p.side,q,true),volume=Number(p.volume);
+    return {id:p.id,currentPrice,unrealizedProfit:grossProfit(p.side,Number(p.entry_price),currentPrice,volume,s,displayConversion,at),usedMargin:margin((q.bid+q.ask)/2,volume,s,displayConversion,at),quoteTimestamp:new Date(q.timestamp).toISOString(),conversionTimestamp:rate?new Date(rate.timestamp).toISOString():null,indicative:true};
+   }catch{return null;}
+  }));
+  const available=positionValues.filter((p):p is NonNullable<typeof p>=>p!==null);
+  const complete=available.length===rows.length;
+  const profit=available.reduce((sum,p)=>sum+p.unrealizedProfit,0),used=available.reduce((sum,p)=>sum+p.usedMargin,0);
+  return {positionValues:available,indicativeValuation:complete?{equity:balance+profit,unrealizedProfit:profit,usedMargin:used,freeMargin:balance+profit-used}:null};
  }
  async command(user:string,id:string,b:any){
   if(process.env.CHARTS_DEMO_EXECUTION_ENABLED!=='true')throw new ServiceUnavailableException('Simulation disabled');
@@ -116,7 +134,7 @@ export class ChartsDemoTradingService implements OnModuleInit, OnModuleDestroy {
    const instruments=await Promise.all((await c.query('SELECT * FROM charts_demo_instruments ORDER BY symbol')).rows.map(async row=>{try{const spec=this.spec(row,a);await this.quote(spec);await this.conversion(spec);return {symbol:row.symbol,available:true};}catch(e){return {symbol:row.symbol,available:false,reason:(e as Error).message};}}));
    const base={account,positions,pendingOrders,instruments,executionEnabled:a.account_type==='practice'&&process.env.CHARTS_DEMO_EXECUTION_ENABLED==='true'&&process.env.CHARTS_DEMO_BACKGROUND_ENABLED==='true'};
    try{const v=await this.values(c,a);return {...base,...v,margin:v.usedMargin,valuationAvailable:true,stopoutActive:a.stopout_active||(v.marginLevel!==null&&v.marginLevel<=50),marginWarning:v.marginLevel!==null&&v.marginLevel<=100};}
-   catch{return {...base,balance:Number(a.balance),equity:null,usedMargin:null,margin:null,freeMargin:null,marginLevel:null,unrealizedProfit:null,positionValues:[],valuationAvailable:false,stopoutActive:a.stopout_active,marginWarning:null};}
+   catch{const indicative=await this.indicativeValues(positions,Number(a.balance));return {...base,balance:Number(a.balance),equity:null,usedMargin:null,margin:null,freeMargin:null,marginLevel:null,unrealizedProfit:null,...indicative,valuationAvailable:false,stopoutActive:a.stopout_active,marginWarning:null};}
   });
  }
 

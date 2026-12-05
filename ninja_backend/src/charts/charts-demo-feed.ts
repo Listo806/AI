@@ -13,6 +13,14 @@ async function fetchProviderQuotes(symbols:string[]):Promise<Quote[]> {
 
 // Coalesce concurrent requests without extending quote lifetime or fabricating missing symbols.
 type Waiter={symbols:string[];resolve:(q:Quote[])=>void;reject:(e:unknown)=>void};
+const lastQuotes=new Map<string,Quote>();
+// Display only: never used by the execution feed.
+export async function fetchValuationQuote(symbol:string):Promise<Quote>{
+ try{await fetchDemoQuotes([symbol]);}catch{/* use last provider observation if available */}
+ const q=lastQuotes.get(symbol),now=Date.now();
+ if(!q||q.timestamp>now||now-q.timestamp>7*86400000)throw Error('No recent provider valuation quote');
+ return {...q};
+}
 let queued:Waiter[]=[];
 let scheduled=false;
 export function fetchDemoQuotes(symbols:string[]):Promise<Quote[]> {
@@ -27,6 +35,9 @@ async function flush(){
  const symbols=[...new Set(batch.flatMap(w=>w.symbols))];
  const chunks:string[][]=[];for(let i=0;i<symbols.length;i+=10)chunks.push(symbols.slice(i,i+10));
  const results=await Promise.allSettled(chunks.map(fetchProviderQuotes));
+ for(const r of results)if(r.status==='fulfilled')for(const q of r.value){
+  if(q.timestamp<=Date.now()&&q.timestamp>=(lastQuotes.get(q.symbol)?.timestamp??0))lastQuotes.set(q.symbol,q);
+ }
  for(const w of batch){
   const relevant=results.filter((_,i)=>chunks[i].some(s=>w.symbols.includes(s)));
   const failure=relevant.find(r=>r.status==='rejected');
