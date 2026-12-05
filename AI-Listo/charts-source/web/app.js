@@ -26,7 +26,7 @@ window.CortexaOneClickQuote = () => {
  if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) return null;
  const bid = Number.isFinite(quote.bid) && quote.bid > 0 ? quote.bid : quote.price;
  const ask = Number.isFinite(quote.ask) && quote.ask > 0 ? quote.ask : quote.price;
- return { symbol: market.symbol, bid, ask, digits: market.symbol.includes('JPY') ? 3 : undefined };
+ return { symbol: market.symbol, bid, ask, digits: market.category==='FOREIGN EXCHANGE'&&!market.symbol.endsWith('JPY')?5:3 };
 };
 function notifyOneClickQuote(){ window.dispatchEvent(new Event('cortexa-one-click-quote')); }
 
@@ -459,7 +459,7 @@ if(mobileSpread){paintMobileSpread=()=>{
  if(rows.length===2&&rows[1].tag-rows[0].tag<h+2){const mid=(rows[0].tag+rows[1].tag)/2;rows[0].tag=Math.max(lo+h/2,Math.min(hi-h*1.5-2,mid-(h+2)/2));rows[1].tag=rows[0].tag+h+2;}
  c.save();c.font='bold 10px system-ui';c.textAlign='right';c.textBaseline='middle';
  const digits=markets[selected].category==='FOREIGN EXCHANGE'&&!markets[selected].symbol.endsWith('JPY')?5:3;
- for(const r of rows){c.strokeStyle=r.color;c.lineWidth=1;c.setLineDash([]);c.beginPath();c.moveTo(left,r.py);c.lineTo(edge,r.py);c.lineTo(edge+3,r.tag);c.stroke();c.fillStyle=r.color;c.fillRect(edge+3,r.tag-h/2,right-3,h);c.fillStyle='#fff';const label=r.value.toFixed(digits);c.fillText(label,top.width-2,r.tag,right-7);mobileAxisReserved.push(r.tag);}
+ for(const r of rows){c.strokeStyle=r.color;c.lineWidth=1;c.setLineDash([]);c.beginPath();c.moveTo(left,r.py);c.lineTo(edge,r.py);c.stroke();c.beginPath();c.moveTo(edge,r.py);c.lineTo(edge+3,r.tag);c.stroke();c.fillStyle=r.color;c.fillRect(edge+3,r.tag-h/2,right-3,h);c.fillStyle='#fff';const label=r.value.toFixed(digits);c.fillText(label,top.width-2,r.tag,right-7);mobileAxisReserved.push(r.tag);}
  c.restore();
  }
 };}else if(Number.isFinite(liveValue)&&liveValue>0){
