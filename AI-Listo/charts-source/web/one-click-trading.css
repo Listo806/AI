@@ -26,7 +26,7 @@
 @media(max-width:600px){.one-click-panel .cx-order-draft{width:min(350px,calc(100vw - 24px));max-height:min(65dvh,550px);overscroll-behavior:contain}}
 
 /* Final mobile palette: independent of panel placement and quote direction. */
-html.cx-mobile-chart body #oneClickPanel.one-click-panel > button.one-click-sell{background:#D8757E!important;border-color:#D8757E!important;color:#fff!important;opacity:1!important;filter:none!important;background-image:none!important}
-html.cx-mobile-chart body #oneClickPanel.one-click-panel > button.one-click-buy{background:#42D7A0!important;border-color:#42D7A0!important;color:#fff!important;opacity:1!important;filter:none!important;background-image:none!important}
+html.cx-mobile-chart body #oneClickPanel.one-click-panel > button.one-click-sell{background:#D8757E!important;border-color:#D8757E!important;color:#101820!important;opacity:1!important;filter:none!important;background-image:none!important}
+html.cx-mobile-chart body #oneClickPanel.one-click-panel > button.one-click-buy{background:#42D7A0!important;border-color:#42D7A0!important;color:#101820!important;opacity:1!important;filter:none!important;background-image:none!important}
 html.cx-mobile-chart body #oneClickPanel.one-click-panel > button.one-click-side :is(.one-click-price,.one-click-side-label,.cx-quote-last-digit){color:inherit!important;opacity:1!important}
 html.cx-mobile-chart #oneClickPanel.one-click-panel > button.one-click-side{color-scheme:only light!important;mix-blend-mode:normal!important;filter:none!important;opacity:1!important;text-shadow:none!important}
