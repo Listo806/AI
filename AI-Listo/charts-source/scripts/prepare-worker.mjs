@@ -27,6 +27,7 @@ for (const required of ['/drawing-tools.js', '/drawing-tools.css', '/mobile-work
 }
 for(const name of ['demo-management.js','demo-management.css','demo-history.js'])files['/'+name]=[name,name.endsWith('.css')?'text/css':'text/javascript'];
 const calendarSource=await readFile(new URL('../worker/calendar.js',import.meta.url),'utf8');
+files['/charts-color-diagnostic.html']=['charts-color-diagnostic.html','text/html'];
 const assets = {};
 for (const [path, [file, contentType]] of Object.entries(files)) assets[path] = { body: await readFile(new URL('../web/' + file, import.meta.url), contentType==='image/png'?'base64':'utf8'), contentType, binary: contentType==='image/png' };
 const quoteSource = (await readFile(new URL('../worker/quotes.js', import.meta.url), 'utf8')).replace('export async function quoteResponse', 'async function quoteResponse');
