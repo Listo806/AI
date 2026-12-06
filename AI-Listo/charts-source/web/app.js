@@ -316,6 +316,7 @@ function mobilePriceTicks(minimum,maximum,plotHeight){
  for(let i=first;i*spacing<=maximum+1e-8&&ticks.length<150;i++)ticks.push(i*spacing);
  return ticks;
 }
+function desktopWhite(){return !mobileOpeningView()&&document.documentElement.dataset.theme==='light';}
 function grid(chart,minimum,maximum,steps){
  const {ctx,width,height}=chart, mobile=document.documentElement.classList.contains('cx-mobile-chart');
  const jpy=markets[selected].symbol.endsWith('JPY'), span=maximum-minimum;
@@ -327,24 +328,25 @@ function grid(chart,minimum,maximum,steps){
  if(mobile){
   ticks=mobilePriceTicks(minimum,maximum,plotHeight);
  }else if(jpy){
-  const raw=Math.max(.001,span/Math.max(1,Math.floor((height-43)/46)));
+  const raw=Math.max(.001,span/Math.max(1,Math.floor((height-43)/25)));
   const power=10**Math.floor(Math.log10(raw));
   const spacing=Math.max(.001,([1,2,2.5,5,10].find(n=>n*power>=raw)||10)*power);
   for(let i=Math.ceil(minimum/spacing-1e-9);i<=Math.floor(maximum/spacing+1e-9)&&ticks.length<200;i++)ticks.push(i*spacing);
- }else for(let i=0;i<=steps;i++)ticks.push(maximum-span*i/steps);
- ctx.strokeStyle=mobile?'#454B54':'#202c39';ctx.lineWidth=mobile?1:.6;
+ }else {const n=Math.max(2,Math.floor(plotHeight/26));const raw=span/n,power=10**Math.floor(Math.log10(raw)),spacing=([1,2,2.5,5,10].find(v=>v*power>=raw)||10)*power;for(let i=Math.ceil(minimum/spacing);i*spacing<=maximum&&ticks.length<200;i++)ticks.push(i*spacing); }
+ ctx.strokeStyle=mobile?'#454B54':document.documentElement.dataset.theme==='light'?'#D5DDE5':'#202c39';ctx.lineWidth=mobile?1:.6;
  if(mobile)ctx.setLineDash([4,4]);
  let previousLabel=-Infinity;
- for(const value of ticks){
+ for(const value of [...ticks].reverse()){
   const y=15+plotHeight*(maximum-value)/span;
   if(y<15||y>height-priceBottomInset())continue;
   ctx.beginPath();ctx.moveTo(left,Math.round(y)+.5);ctx.lineTo(width-right,Math.round(y)+.5);ctx.stroke();
   if(mobile)continue; // Mobile axis labels are drawn last, above overlays, with collision avoidance.
   if(y-previousLabel<19)continue;
-  previousLabel=y;ctx.fillStyle='#ffffff';
+  previousLabel=y;ctx.fillStyle=desktopWhite()?'#263442':'#ffffff';
   ctx.fillText(data.length?value.toFixed(decimals):'—',width-right+5,Math.min(height-30,Math.max(24,y+4)));
  }
- const columns=mobile?11:5;
+ if(desktopWhite()){ctx.strokeStyle="#E7ECF1";for(let i=1;i<ticks.length;i++){const py=15+plotHeight*(maximum-(ticks[i]+ticks[i-1])/2)/span;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(width-right,py);ctx.stroke();}}
+ const columns=mobile?11:desktopWhite()?18:5;
  for(let i=0;i<columns;i++){
   const x=Math.round(left+plotWidth*i/(columns-1))+.5;
   ctx.beginPath();ctx.moveTo(x,15);ctx.lineTo(x,mobileOscClosed()?height-.5:height-28);ctx.stroke();
@@ -409,16 +411,16 @@ if(sessionBars.length){
   if(!Number.isFinite(rawY))continue;
   const py=Math.max(plotTop+12,Math.min(plotBottom-12,rawY));
   c.save();
-  c.strokeStyle=level.lineColor;c.lineWidth=1;c.setLineDash([3,5]);
+  c.strokeStyle=desktopWhite()?'#9aa4ad':level.lineColor;c.lineWidth=1;c.setLineDash([3,5]);
   c.beginPath();c.moveTo(left,Math.round(py)+.5);c.lineTo(plotRight,Math.round(py)+.5);c.stroke();c.setLineDash([]);
   // Session prices are essential: keep their axis tags even if the caption
   // has to move to avoid the MTF overlay.
   const priceText=level.value.toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
   c.font='bold 11px system-ui';c.textAlign='left';
   const tagX=plotRight+2,tagH=17,tagW=Math.max(right-4,c.measureText(priceText).width+12);
-  c.fillStyle='#18232e';c.fillRect(tagX,py-tagH/2,tagW,tagH);
-  c.strokeStyle=level.lineColor;c.strokeRect(tagX+.5,py-tagH/2+.5,tagW-1,tagH-1);
-  c.fillStyle='#e4edf4';c.fillText(priceText,tagX+5,py+4);
+  c.fillStyle=desktopWhite()?'#edf2f7':'#18232e';c.fillRect(tagX,py-tagH/2,tagW,tagH);
+  c.strokeStyle=desktopWhite()?'#9aa4ad':level.lineColor;c.strokeRect(tagX+.5,py-tagH/2+.5,tagW-1,tagH-1);
+  c.fillStyle=desktopWhite()?'#263442':'#e4edf4';c.fillText(priceText,tagX+5,py+4);
   c.restore();
   mobileAxisReserved.push(py);
   rendered.push({py,caption:level.caption,textColor:level.textColor});
@@ -437,7 +439,7 @@ if(sessionBars.length){
   if(i&&labelY<rendered[i-1].labelY+16)labelY=rendered[i-1].labelY+16;
   item.labelY=Math.min(plotBottom-10,labelY);
   const label=document.createElement('span');label.className='chart-day-caption';label.textContent=item.caption;
-  label.style.color=item.textColor;label.style.left=captionX+'px';label.style.top=(item.labelY*scaleY+canvasRect.top-wrapRect.top)+'px';captionLayer.append(label);
+  label.style.color=desktopWhite()?'#263442':item.textColor;label.style.left=captionX+'px';label.style.top=(item.labelY*scaleY+canvasRect.top-wrapRect.top)+'px';captionLayer.append(label);
  }
  const note=document.getElementById('chartDayLevelsStatus');
  if(note)note.textContent=todayBars.length?(completeStart?'UTC session high/low from available feed':'UTC high/low · partial session history'):'Latest available UTC session (not current day)';
@@ -466,7 +468,7 @@ if(mobileSpread){paintMobileSpread=()=>{
  c.restore();
  }
 };}else if(Number.isFinite(liveValue)&&liveValue>0){
- const liveColor=latestLiveQuote.direction<0?'#ef5366':'#36c99a';
+ const liveColor=desktopWhite()?'#36c99a':latestLiveQuote.direction<0?'#ef5366':'#36c99a';
  const liveY=y(liveValue);
  if(liveY>=15&&liveY<=top.height-priceBottomInset()){
   mobileAxisReserved.push(liveY);
@@ -566,10 +568,10 @@ function crosshairTimeLabel(data,view,pointerX,width){
 function drawCrosshair(chart,point,minimum,maximum,digits,timeLabel){
  const {ctx,width,height}=chart,left=15,right=width-78,top=15,bottom=height-28;
  if(point.x<left||point.x>right||point.y<top||point.y>bottom)return;
- ctx.save();ctx.strokeStyle='rgba(255,255,255,0.55)';ctx.lineWidth=.75;ctx.lineCap='butt';ctx.setLineDash([5,4]);
+ ctx.save();ctx.strokeStyle=desktopWhite()?'#87929d':'rgba(255,255,255,0.55)';ctx.lineWidth=.75;ctx.lineCap='butt';ctx.setLineDash([5,4]);
  ctx.beginPath();ctx.moveTo(point.x,top);ctx.lineTo(point.x,bottom);ctx.moveTo(left,point.y);ctx.lineTo(right,point.y);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
  const value=maximum-(point.y-top)/(bottom-top)*(maximum-minimum),labelY=Math.max(top+10,Math.min(bottom-10,point.y));
- ctx.fillStyle='#263342';ctx.fillRect(right+1,labelY-10,76,20);ctx.strokeStyle='#ffffff';ctx.lineWidth=1;ctx.strokeRect(right+1,labelY-10,76,20);ctx.fillStyle='#ffffff';ctx.font='bold 12px system-ui';ctx.fillText(value.toFixed(digits),right+5,labelY+4);
+ ctx.fillStyle='#263342';ctx.fillRect(right+1,labelY-10,76,20);ctx.strokeStyle=desktopWhite()?'#87929d':'#ffffff';ctx.lineWidth=1;ctx.strokeRect(right+1,labelY-10,76,20);ctx.fillStyle='#ffffff';ctx.font='bold 12px system-ui';ctx.fillText(value.toFixed(digits),right+5,labelY+4);
  if(timeLabel){
   ctx.font='600 11px system-ui';
   const labelWidth=Math.min(right-left,ctx.measureText(timeLabel).width+18),labelHeight=22;
