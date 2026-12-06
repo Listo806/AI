@@ -5,6 +5,7 @@ const markets = [{name:'USD/JPY',symbol:'USD/JPY',category:'FOREIGN EXCHANGE'},{
 try{const slots=JSON.parse(ChartStorage.getItem('market-watch-open-v2')||ChartStorage.getItem('market-watch-slots-v1')||'null');if(Array.isArray(slots)&&slots.length>=1&&slots.length<=10&&new Set(slots).size===slots.length&&slots.every(symbol=>MarketCatalog.some(m=>m.symbol===symbol))){markets.splice(0,markets.length,...slots.map(symbol=>({...MarketCatalog.find(m=>m.symbol===symbol)})));}}catch{}
 if(window.ChartEmbed){markets.splice(0,markets.length,...MarketCatalog.map(m=>({...m})));}
 const colors = ['#47d7ad','#99bfff','#ba91f3','#efc555','#68cbdd','#ed9cc7','#9ad881','#dcac73','#9eacf3','#e1cf8c'];
+function desktopWhite(){return !mobileOpeningView()&&document.documentElement.dataset.theme==='light';}
 function mobileOpeningView(){return !window.ChartEmbed && !document.documentElement.classList.contains('chart-embedded') && matchMedia('(max-width: 760px)').matches;}
 function defaultCandleCount(){if(!mobileOpeningView())return 170;const width=document.getElementById('priceChart')?.getBoundingClientRect().width||window.innerWidth;return Math.max(24,Math.min(110,Math.floor((width-79)/5)));}
 let selected = 0, frame = '1min', apiKey = '', count = defaultCandleCount(), offset = -Math.round(count*.05), hover = -1, requestId = 0;
@@ -316,7 +317,6 @@ function mobilePriceTicks(minimum,maximum,plotHeight){
  for(let i=first;i*spacing<=maximum+1e-8&&ticks.length<150;i++)ticks.push(i*spacing);
  return ticks;
 }
-function desktopWhite(){return !mobileOpeningView()&&document.documentElement.dataset.theme==='light';}
 function grid(chart,minimum,maximum,steps){
  const {ctx,width,height}=chart, mobile=document.documentElement.classList.contains('cx-mobile-chart');
  const jpy=markets[selected].symbol.endsWith('JPY'), span=maximum-minimum;
