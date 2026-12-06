@@ -118,7 +118,7 @@ function updateMTF(engine) {
     tf.scope='row';tf.textContent=chartTimeframeLabel(timeframe);
     trend.textContent='';trend.className=state.toLowerCase();trend.setAttribute('aria-label',tf.textContent+' '+state);
     trend.title=state==='Unavailable'?'Needs candles and volume for this timeframe':tf.textContent+' · '+state;
-    row.append(tf,trend);body.append(row);
+    row.dataset.trend=trend.className;row.append(tf,trend);body.append(row);
   });
   syncMobileMTFStrip();
   $('tramaLabel').textContent=[TramaSettings.settings.inputs?TramaSettings.settings.length+' · '+TramaSettings.settings.source:'',TramaSettings.settings.values?(()=>{const v=TramaSettings.series(bars()).at(-1);return Number.isFinite(v)?v.toFixed(TramaSettings.settings.precision==='default'?3:Number(TramaSettings.settings.precision)):'';})():''].filter(Boolean).join(' · ');
