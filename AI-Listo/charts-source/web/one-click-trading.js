@@ -55,7 +55,7 @@
   panel.classList.toggle('cx-market-down',marketDirection<0);
   for(const [button,value] of [[sell,quote?.bid],[buy,quote?.ask]]){
    const display=button.querySelector('.one-click-price');
-   const formatted=Number.isFinite(value)?value.toFixed(quote?.digits??(value>=100?3:5)):'—';
+   const formatted=Number.isFinite(value)?(matchMedia('(min-width:761px)').matches?value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):value.toFixed(quote?.digits??(value>=100?3:5))):'—';
    // On mobile, raise only the final fractional digit, as in the supplied PWA reference.
    if(document.documentElement.classList.contains('cx-mobile-chart') && formatted!=='—' && formatted.includes('.')){
     display.replaceChildren(document.createTextNode(formatted.slice(0,-1)),make('span','cx-quote-last-digit',formatted.slice(-1)));
@@ -165,7 +165,7 @@
   panel.style.left=Math.max(0,stripRect.left-parentRect.left+8)+'px';
  }
  function setOpen(value){closeLotPopup();opened=Boolean(value);panel.hidden=!opened;document.documentElement.classList.toggle('cx-mobile-trading-open',opened);wrap.classList.toggle('one-click-open',opened);updateToggle(localToggle,opened);const lightning=document.querySelector('.cx-mobile-lightning');if(lightning){lightning.setAttribute('aria-pressed',String(opened));lightning.setAttribute('aria-expanded',String(opened));}positionPanel();if(embedded)parent.ChartOneClick?.syncHost();}
- if(!embedded){window.addEventListener('resize',positionPanel,{passive:true});document.addEventListener('scroll',positionPanel,true);}
+ if(!embedded){window.addEventListener('resize',syncPrices);window.addEventListener('resize',positionPanel,{passive:true});document.addEventListener('scroll',positionPanel,true);}
  window.OneClickPanel={toggle(){setOpen(!opened);},reposition:positionPanel,get opened(){return opened;}};
  panel.addEventListener('pointerdown',e=>e.stopPropagation());panel.addEventListener('wheel',e=>e.stopPropagation());
  if(embedded){
