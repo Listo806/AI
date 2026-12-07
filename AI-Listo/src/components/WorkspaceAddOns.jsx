@@ -3,7 +3,7 @@ import { Check, Lock, RefreshCw } from "lucide-react";
 import workspaceApi from "../api/workspaceApi";
 
 // Billing surface for paid Workspace add-ons. Each additional Workspace is
-// $97/month through Nuvei. This list never opens Paddle; paid purchases continue
+// $67/month through Nuvei. This list never opens Paddle; paid purchases continue
 // through the WorkspaceGate on the workspace route, while included credits can
 // still be claimed server-side without payment.
 export default function WorkspaceAddOns() {
@@ -101,7 +101,7 @@ export default function WorkspaceAddOns() {
         <div>
           <h2 style={ST.h2}>Workspace Add-Ons</h2>
           <p style={ST.sub}>
-            Each workspace is its own ${catalog?.monthlyPrice || 97}/month add-on. Buy,
+            Each workspace is its own ${catalog?.monthlyPrice || 67}/month add-on. Buy,
             cancel, or manage each one on its own without touching your base plan.
           </p>
         </div>
@@ -123,7 +123,7 @@ export default function WorkspaceAddOns() {
             {includedCredits} free workspace{includedCredits > 1 ? "s" : ""}
           </b>{" "}
           — choose any one below to activate it at no extra cost. Additional
-          workspaces are ${catalog?.monthlyPrice || 97}/month each.
+          workspaces are ${catalog?.monthlyPrice || 67}/month each.
         </div>
       )}
 
@@ -155,13 +155,13 @@ export default function WorkspaceAddOns() {
                   {canInclude ? (
                     <>
                       <span style={ST.priceStrike}>
-                        ${catalog?.monthlyPrice || 97}
+                        ${catalog?.monthlyPrice || 67}
                       </span>
                       <span style={ST.priceIncluded}>Included</span>
                     </>
                   ) : (
                     <>
-                      <span style={ST.priceAmt}>${catalog?.monthlyPrice || 97}</span>
+                      <span style={ST.priceAmt}>${catalog?.monthlyPrice || 67}</span>
                       <span style={ST.pricePer}>/mo</span>
                     </>
                   )}

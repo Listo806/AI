@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from "../../workspaces/workspace-context";
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { CreateDealDto } from './dto/create-deal.dto';
@@ -33,33 +34,20 @@ export class DealsService {
     }
   }
 
-  private async validateLeadForDeal(leadId: string, dealTeamId: string, userId: string): Promise<void> {
-    const { rows } = await this.db.query(
-      `SELECT id, team_id, created_by FROM leads WHERE id = $1`,
-      [leadId],
-    );
-    if (rows.length === 0) {
-      throw new BadRequestException('Lead not found');
-    }
-    const lead = rows[0];
-    const sameTeam = lead.team_id && lead.team_id === dealTeamId;
-    const createdByUser = lead.created_by === userId;
-    if (!sameTeam && !createdByUser) {
-      throw new BadRequestException('Lead must belong to the same team as the deal or be created by you');
-    }
+  private async singleWorkspace(teamId: string, userId: string): Promise<string> {
+    return resolveWorkspaceContext(this.db, teamId, userId, false);
   }
 
-  private async ensureAssignedToIsTeamMember(assignedTo: string, teamId: string): Promise<void> {
-    const { rows } = await this.db.query(
-      `SELECT 1 FROM users WHERE id = $1 AND (team_id = $2 OR id = (SELECT owner_id FROM teams WHERE id = $2))`,
-      [assignedTo, teamId],
-    );
-    if (rows.length === 0) {
-      throw new BadRequestException('Assigned user must be a member of the team or the team owner');
-    }
+  private async validateLeadForDeal(leadId: string, teamId: string, workspaceId: string): Promise<void> {
+    const { rows } = await this.db.query('SELECT 1 FROM leads WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3', [leadId, teamId, workspaceId]);
+    if (!rows.length) throw new BadRequestException('Lead must belong to the same workspace');
   }
 
-  private selectColumns = `id, team_id AS "teamId", name, value, stage, position, lead_id AS "leadId",
+  private async ensureAssignedToIsTeamMember(assignedTo: string, teamId: string, workspaceId: string): Promise<void> {
+    await assertWorkspaceAssignee(this.db, teamId, workspaceId, assignedTo, assignedTo);
+  }
+
+  private selectColumns = `id, team_id AS "teamId", workspace_instance_id AS "workspaceInstanceId", name, value, stage, position, lead_id AS "leadId",
     created_by AS "createdBy", assigned_to AS "assignedTo", notes, created_at AS "createdAt", updated_at AS "updatedAt"`;
 
   async findAll(
@@ -83,9 +71,14 @@ export class DealsService {
       teamIds = accessible;
     }
 
-    const placeholders = teamIds.map((_, i) => `$${i + 1}`).join(', ');
-    let sql = `SELECT ${this.selectColumns} FROM deals WHERE team_id IN (${placeholders})`;
-    const params: any[] = [...teamIds];
+    const params: any[] = [];
+    const scopes: string[] = [];
+    for (const teamId of teamIds) {
+      const workspaceId = await this.singleWorkspace(teamId, userId);
+      params.push(teamId, workspaceId);
+      scopes.push(`(team_id=$${params.length - 1} AND workspace_instance_id=$${params.length})`);
+    }
+    let sql = `SELECT ${this.selectColumns} FROM deals WHERE (${scopes.join(' OR ')})`;
     if (assignedToMe) {
       params.push(userId);
       sql += ` AND assigned_to = $${params.length}`;
@@ -98,13 +91,14 @@ export class DealsService {
 
   async findOne(id: string, userId: string, userTeamId: string | null, role: string): Promise<any> {
     const accessible = await this.getAccessibleTeamIds(userId, userTeamId, role);
-    if (accessible.length === 0) return null; //throw new ForbiddenException('User must be part of a team to manage deals');
-
-    const placeholders = accessible.map((_, i) => `$${i + 2}`).join(', ');
-    const { rows } = await this.db.query(
-      `SELECT ${this.selectColumns} FROM deals WHERE id = $1 AND team_id IN (${placeholders})`,
-      [id, ...accessible],
-    );
+    if (!accessible.length) throw new NotFoundException('Deal not found');
+    const params: any[] = [id];
+    const scopes: string[] = [];
+    for (const teamId of accessible) {
+      params.push(teamId, await this.singleWorkspace(teamId, userId));
+      scopes.push(`(team_id=$${params.length - 1} AND workspace_instance_id=$${params.length})`);
+    }
+    const { rows } = await this.db.query(`SELECT ${this.selectColumns} FROM deals WHERE id=$1 AND (${scopes.join(' OR ')})`, params);
     if (rows.length === 0) throw new NotFoundException('Deal not found');
     return rows[0];
   }
@@ -115,19 +109,20 @@ export class DealsService {
       throw new ForbiddenException('User must be part of a team to create deals');
     }
 
-    const teamId = dto.teamId && accessible.includes(dto.teamId) ? dto.teamId : userTeamId || accessible[0];
+    const teamId = dto.teamId || userTeamId || accessible[0];
     await this.ensureCanAccessTeam(teamId, accessible);
 
-    if (dto.leadId) await this.validateLeadForDeal(dto.leadId, teamId, userId);
-    if (dto.assignedTo) await this.ensureAssignedToIsTeamMember(dto.assignedTo, teamId);
+    const workspaceId = await this.singleWorkspace(teamId, userId);
+    if (dto.leadId) await this.validateLeadForDeal(dto.leadId, teamId, workspaceId);
+    if (dto.assignedTo) await this.ensureAssignedToIsTeamMember(dto.assignedTo, teamId, workspaceId);
 
     const stage = dto.stage && STAGES.includes(dto.stage as any) ? dto.stage : 'new';
     const position = typeof dto.position === 'number' && dto.position >= 0 ? dto.position : 0;
     const value = typeof dto.value === 'number' && dto.value >= 0 ? dto.value : 0;
 
     const { rows } = await this.db.query(
-      `INSERT INTO deals (team_id, name, value, stage, position, lead_id, created_by, assigned_to, notes, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+      `INSERT INTO deals (team_id, name, value, stage, position, lead_id, created_by, assigned_to, notes, workspace_instance_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
        RETURNING ${this.selectColumns}`,
       [
         teamId,
@@ -139,6 +134,7 @@ export class DealsService {
         userId,
         dto.assignedTo || null,
         dto.notes || null,
+        workspaceId,
       ],
     );
     return rows[0];
@@ -153,12 +149,13 @@ export class DealsService {
   ): Promise<any> {
     const deal = await this.findOne(id, userId, userTeamId, role);
     const teamId = deal.teamId;
+    const workspaceId = deal.workspaceInstanceId;
 
     if (dto.leadId !== undefined && dto.leadId != null) {
-      await this.validateLeadForDeal(dto.leadId, teamId, userId);
+      await this.validateLeadForDeal(dto.leadId, teamId, workspaceId);
     }
     if (dto.assignedTo !== undefined && dto.assignedTo != null) {
-      await this.ensureAssignedToIsTeamMember(dto.assignedTo, teamId);
+      await this.ensureAssignedToIsTeamMember(dto.assignedTo, teamId, workspaceId);
     }
 
     const updates: string[] = [];
@@ -194,11 +191,12 @@ export class DealsService {
     }
     if (updates.length === 0) return this.findOne(id, userId, userTeamId, role);
     updates.push(`updated_at = NOW()`);
-    values.push(id, teamId);
-    const idParam = values.length - 1;
-    const teamParam = values.length;
+    values.push(id, teamId, workspaceId);
+    const idParam = values.length - 2;
+    const teamParam = values.length - 1;
+    const workspaceParam = values.length;
     const { rows } = await this.db.query(
-      `UPDATE deals SET ${updates.join(', ')} WHERE id = $${idParam} AND team_id = $${teamParam}
+      `UPDATE deals SET ${updates.join(', ')} WHERE id = $${idParam} AND team_id = $${teamParam} AND workspace_instance_id = $${workspaceParam}
        RETURNING ${this.selectColumns}`,
       values,
     );
@@ -221,6 +219,6 @@ export class DealsService {
 
   async remove(id: string, userId: string, userTeamId: string | null, role: string): Promise<void> {
     const deal = await this.findOne(id, userId, userTeamId, role);
-    await this.db.query('DELETE FROM deals WHERE id = $1 AND team_id = $2', [id, deal.teamId]);
+    await this.db.query('DELETE FROM deals WHERE id = $1 AND team_id = $2 AND workspace_instance_id = $3', [id, deal.teamId, deal.workspaceInstanceId]);
   }
 }

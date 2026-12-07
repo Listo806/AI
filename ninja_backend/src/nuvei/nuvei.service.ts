@@ -60,11 +60,11 @@ export type SubStatus =
 
 const APPROVED_STATUS_DETAIL = 3;
 
-// Paid Workspace add-on: each additional Workspace is $97/month, billed as its
+// Paid Workspace add-on: each additional Workspace is $67/month, billed as its
 // own Nuvei add-on (nuvei_workspace_addons), never through nuvei_subscriptions
 // (that table holds exactly one base CRM plan per customer). Server-side
 // price; NUVEI_WORKSPACE_ADDON_CENTS can override it per environment.
-const WORKSPACE_ADDON_MONTHLY_CENTS = 9700;
+const WORKSPACE_ADDON_MONTHLY_CENTS = 6700;
 
 export type AddonStatus =
   | 'pending'
@@ -100,6 +100,11 @@ export interface WorkspaceAddonResult {
   message?: string;
   nextBillingDate?: string | null;
   cancelAtPeriodEnd?: boolean;
+  purchaseEnabled?: boolean;
+  amountDueToday?: number | null;
+  recurringAmount?: number;
+  prorationStatus?: string;
+  workspaceName?: string;
 }
 
 @Injectable()
@@ -160,7 +165,7 @@ export class NuveiService {
 
   private plan(key: string): NuveiPlan {
     const k = String(key || '').trim().toLowerCase() as NuveiPlanKey;
-    if (k === 'solo-paid') return { key: k, provisionPlan: 'solo', label: 'Agentic CRM', activation: 127, monthly: 127, trialDays: 0 };
+    if (k === 'solo-paid') return { key: k, provisionPlan: 'solo', label: 'Agentic CRM', activation: 157, monthly: 157, trialDays: 0 };
     if (k === 'listoqasa') {
       // ListoQasa single-price Agentic CRM: first month paid upfront, no trial or setup fee.
       return { key: 'listoqasa', provisionPlan: 'solo', label: 'ListoQasa Agentic CRM', activation: 127, monthly: 127, trialDays: 0 };
@@ -1045,7 +1050,7 @@ export class NuveiService {
     // Nuvei's documented staging cards for 3DS require a specific order
     // description + amount ("3DS Challenge" 151 / "3DS FrictionLess" >=150).
     // Honored ONLY on the staging gateway so the challenge screen can be tested.
-    let activationAmount = plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 127) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.activation;
+    let activationAmount = plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 157) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.activation;
     let activationDescription = plan.key === 'solo-paid' ? `Cortexa Agentic CRM ${billingCycle} subscription` : plan.key === 'listoqasa' ? `ListoQasa Agentic CRM first ${billingCycle} payment` : plan.key === 'ecommerce' ? `Cortexa ${plan.label} ${billingCycle} subscription` : `Cortexa ${plan.label} activation`;
     const scenario = String(input.testScenario || '').trim().toLowerCase();
     if (scenario && this.client.environment() === 'staging') {
@@ -1156,7 +1161,7 @@ export class NuveiService {
         productKey,
         plan.provisionPlan,
         activationAmount,
-        plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 127) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.monthly,
+        plan.key === 'solo-paid' ? (billingCycle === 'annual' ? 804 : 157) : productKey === 'ecommerce' && billingCycle === 'annual' ? 3804 : plan.key === 'listoqasa' && billingCycle === 'annual' ? 1219.20 : plan.monthly,
         cardId,
         dev_reference,
         input.consentIp || null,
@@ -1833,7 +1838,7 @@ export class NuveiService {
 
   /** Active paid team seats are billed by Nuvei together with the base plan.
    * The base plan amount remains immutable; each active seat history row adds
-   * exactly $97 to the next recurring debit. */
+   * exactly $67 to the next recurring debit. */
   private async recurringSeatAddonAmount(teamId: string | null): Promise<number> {
     if (!teamId) return 0;
     try {
@@ -1842,7 +1847,7 @@ export class NuveiService {
           WHERE team_id = $1 AND addon_key = 'seat' AND disabled_at IS NULL`,
         [teamId],
       );
-      return Number(rows[0]?.n || 0) * 97;
+      return Number(rows[0]?.n || 0) * 67;
     } catch {
       return 0;
     }
@@ -2583,7 +2588,7 @@ export class NuveiService {
     );
     const txRow = txRowRes.rows[0] || null;
 
-    // Workspace add-on charges ($97/month) belong to nuvei_workspace_addons,
+    // Workspace add-on charges ($67/month) belong to nuvei_workspace_addons,
     // never to a plan subscription: settle them before any plan logic runs.
     // (An unknown reference falls through and is acknowledged as no-match.)
     if (txRow && ADDON_KINDS.includes(String(txRow.kind))) {
@@ -3829,7 +3834,7 @@ export class NuveiService {
     };
   }
 
-  // ---- workspace add-ons ($97/month per additional Workspace) ----------
+  // ---- workspace add-ons ($67/month per additional Workspace) ----------
   //
   // Each additional Workspace is its OWN Nuvei add-on: a customer-present first
   // charge (3DS) on the purchasing user's saved card, then a monthly stored-
@@ -3869,7 +3874,7 @@ export class NuveiService {
       )
     `);
     // One open (payable) add-on per account and Workspace, enforced by the
-    // database: two tabs can never start two $97 subscriptions for it.
+    // database: two tabs can never start two $67 subscriptions for it.
     await this.db.query(
       `CREATE UNIQUE INDEX IF NOT EXISTS nuvei_ws_addon_one_open_uidx
          ON nuvei_workspace_addons (team_id, workspace_id)
@@ -4041,7 +4046,7 @@ export class NuveiService {
   }
 
   /**
-   * Buy an additional Workspace ($97/month) on the purchasing user's saved
+   * Buy an additional Workspace ($67/month) on the purchasing user's saved
    * card, with 3DS. With `quote: true` it only validates and answers what would
    * be charged and to which card (status 'confirm'); nothing is charged.
    *
@@ -4050,6 +4055,10 @@ export class NuveiService {
    * already-entitled account is never charged; a promotional included-workspace
    * credit comps it for free. Only then is the card charged.
    */
+  private assertWorkspaceInstancePurchaseReady(): void {
+    throw new ForbiddenException({ code: 'workspace_isolation_pending', message: 'Adding new workspaces is temporarily unavailable while workspace data isolation is being completed.' });
+  }
+
   async startWorkspaceAddon(input: {
     user: any;
     workspaceId: string;
@@ -4063,6 +4072,7 @@ export class NuveiService {
     this.assertEnabled();
     await this.ensureAddonSchema();
     const ws = getWorkspace(input.workspaceId);
+    if (ws && ['lead-generator', 'marketing', 'projects'].includes(ws.id)) throw new BadRequestException('This workspace is no longer available for purchase.');
     if (!ws) throw new BadRequestException(`Unknown workspace: ${input.workspaceId}`);
     const amount = this.addonAmount();
     const base = this.addonBase(ws, ws.id, amount);
@@ -4090,6 +4100,27 @@ export class NuveiService {
     if (await this.workspaceEntitlements.hasActiveEntitlement(teamId, ws.id)) {
       return { ...base, status: 'active', alreadyEntitled: true };
     }
+    // Preview only: no entitlement claim, payment reconciliation or charge.
+    // The gateway has not supplied a prorated quote, so never invent one.
+    if (input.quote === true) {
+      const card = await this.addonCard(user.id, input.cardId);
+      return {
+        ...base,
+        status: 'confirm',
+        workspaceName: ws.name,
+        purchaseEnabled: false,
+        recurringAmount: WORKSPACE_ADDON_MONTHLY_CENTS / 100,
+        amountDueToday: null,
+        nextBillingDate: null,
+        prorationStatus: 'provider_quote_unavailable',
+        card: card ? { id: card.id, last4: card.last4, brand: card.brand } : null,
+        code: 'workspace_isolation_pending',
+        message: 'Preview only. Provider quote and workspace isolation must be verified before purchase.',
+      };
+    }
+    // Until all CRM readers and writers enforce instance scope, no new
+    // entitlement or charge may be created by this legacy endpoint.
+    this.assertWorkspaceInstancePurchaseReady();
     // Every CRM plan includes ONE Workspace. If this account has not used it
     // yet (same rule as onboarding: any active Workspace other than a paid
     // Nuvei add-on counts as the included one; Lead Generator is never the

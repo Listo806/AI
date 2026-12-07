@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from '../workspaces/workspace-context';
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
@@ -46,9 +47,12 @@ export class CrmPropertiesService {
     if (params.teamId) {
       conditions.push(`p.team_id = $${paramIndex++}`);
       queryParams.push(params.teamId);
+      conditions.push(`p.workspace_instance_id = $${paramIndex++}`);
+      queryParams.push(await resolveWorkspaceContext(this.db, params.teamId, params.userId, false));
     } else {
       conditions.push(`p.created_by = $${paramIndex++}`);
       queryParams.push(params.userId);
+      conditions.push(`p.team_id IS NULL`);
     }
 
     if (params.projectId) {
@@ -116,12 +120,14 @@ export class CrmPropertiesService {
     userId: string,
     teamId: string | null,
   ): Promise<{ ok: boolean }> {
-    const property = await this.getPropertyForUpdate(propertyId, userId, teamId);
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const property = await this.getPropertyForUpdate(propertyId, userId, teamId, workspace);
     if (!property) throw new NotFoundException('Property not found');
 
+    await assertWorkspaceAssignee(this.db, teamId, workspace, agentId, userId);
     await this.db.query(
-      `UPDATE properties SET assigned_agent_id = $1, updated_at = NOW() WHERE id = $2`,
-      [agentId, propertyId],
+      `UPDATE properties SET assigned_agent_id = $1, updated_at = NOW() WHERE id = $2 AND team_id IS NOT DISTINCT FROM $3::uuid AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid AND ($3::uuid IS NOT NULL OR created_by=$5)`,
+      [agentId, propertyId, teamId, workspace, userId],
     );
     return { ok: true };
   }
@@ -135,7 +141,8 @@ export class CrmPropertiesService {
     userId: string,
     teamId: string | null,
   ): Promise<{ ok: boolean }> {
-    const property = await this.getPropertyForUpdate(propertyId, userId, teamId);
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const property = await this.getPropertyForUpdate(propertyId, userId, teamId, workspace);
     if (!property) throw new NotFoundException('Property not found');
 
     const dbStatus = API_TO_DB_STATUS[status];
@@ -144,18 +151,18 @@ export class CrmPropertiesService {
     const now = new Date();
     if (status === 'reserved') {
       await this.db.query(
-        `UPDATE properties SET status = $1, reserved_at = $2, updated_at = $2 WHERE id = $3`,
-        [dbStatus, now, propertyId],
+        `UPDATE properties SET status = $1, reserved_at = $2, updated_at = $2 WHERE id = $3 AND team_id IS NOT DISTINCT FROM $4::uuid AND workspace_instance_id IS NOT DISTINCT FROM $5::uuid AND ($4::uuid IS NOT NULL OR created_by=$6)`,
+        [dbStatus, now, propertyId, teamId, workspace, userId],
       );
     } else if (status === 'sold') {
       await this.db.query(
-        `UPDATE properties SET status = $1, sold_at = $2, updated_at = $2 WHERE id = $3`,
-        [dbStatus, now, propertyId],
+        `UPDATE properties SET status = $1, sold_at = $2, updated_at = $2 WHERE id = $3 AND team_id IS NOT DISTINCT FROM $4::uuid AND workspace_instance_id IS NOT DISTINCT FROM $5::uuid AND ($4::uuid IS NOT NULL OR created_by=$6)`,
+        [dbStatus, now, propertyId, teamId, workspace, userId],
       );
     } else {
       await this.db.query(
-        `UPDATE properties SET status = $1, updated_at = $2 WHERE id = $3`,
-        [dbStatus, now, propertyId],
+        `UPDATE properties SET status = $1, updated_at = $2 WHERE id = $3 AND team_id IS NOT DISTINCT FROM $4::uuid AND workspace_instance_id IS NOT DISTINCT FROM $5::uuid AND ($4::uuid IS NOT NULL OR created_by=$6)`,
+        [dbStatus, now, propertyId, teamId, workspace, userId],
       );
     }
     return { ok: true };
@@ -169,16 +176,15 @@ export class CrmPropertiesService {
     propertyId: string,
     userId: string,
     teamId: string | null,
+    workspace: string | null,
   ): Promise<{ id: string } | null> {
     const { rows } = await this.db.query(
       `SELECT p.id FROM properties p
        WHERE p.id = $1
-         AND (
-           p.created_by = $2
-           OR ($3::uuid IS NOT NULL AND p.team_id = $3)
-           OR (p.team_id IS NOT NULL AND EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND t.owner_id = $2))
-         )`,
-      [propertyId, userId, teamId],
+         AND p.team_id IS NOT DISTINCT FROM $3::uuid
+         AND p.workspace_instance_id IS NOT DISTINCT FROM $4::uuid
+         AND ($3::uuid IS NOT NULL OR p.created_by=$2)`,
+      [propertyId, userId, teamId, workspace],
     );
     return rows[0] || null;
   }

@@ -1,3 +1,5 @@
+import { resolvePublicLeadScope } from "../../workspaces/public-lead-scope";
+import { assertWorkspaceAssignee } from "../../workspaces/workspace-context";
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '../../config/config.service';
 import { DatabaseService } from '../../database/database.service';
@@ -71,9 +73,11 @@ export class WhatsAppLeadService {
 
     // Resolve lead assignment
     const assignment = await this.resolveAssignment(dto.propertyId);
+    const workspaceId = await resolvePublicLeadScope(this.db, assignment.teamId, dto.propertyId);
+    if (assignment.teamId && assignment.assignedTo) await assertWorkspaceAssignee(this.db, assignment.teamId, workspaceId, assignment.assignedTo, assignment.assignedTo);
 
     // Link buyer if phone/email matches
-    const buyerId = await this.buyerLinker.findOrCreateBuyer(
+    const buyerId = assignment.teamId ? null : await this.buyerLinker.findOrCreateBuyer(
       normalizedPhone,
       dto.email || null,
     );
@@ -81,7 +85,7 @@ export class WhatsAppLeadService {
     // Check if lead already exists (by phone + property)
     const existingLead = await this.findExistingLead(
       normalizedPhone,
-      dto.propertyId,
+      dto.propertyId, assignment.teamId, workspaceId,
     );
 
     let leadId: string;
@@ -101,6 +105,7 @@ export class WhatsAppLeadService {
       // Update source but keep first_source immutable
       await this.updateLead(leadId, {
         source: dto.source,
+        teamId: assignment.teamId, workspaceId,
         assignedTo: assignment.assignedTo,
         buyerId,
         leadMetadata,
@@ -112,6 +117,7 @@ export class WhatsAppLeadService {
         phone: normalizedPhone,
         assignedTo: assignment.assignedTo,
         teamId: assignment.teamId,
+        workspaceId,
         createdBy: assignment.createdBy,
         buyerId,
         firstSource: dto.source, // Set first_source on creation
@@ -155,7 +161,7 @@ export class WhatsAppLeadService {
     const { rows } = await this.db.query(
       `SELECT id, title, created_by, team_id, assigned_agent_id
        FROM properties
-       WHERE id = $1`,
+       WHERE id = $1 AND status IN ('published','approved','active') AND NOT EXISTS (SELECT 1 FROM listoqasa_sample_imports si WHERE si.property_id=properties.id)`,
       [propertyId],
     );
 
@@ -245,15 +251,15 @@ export class WhatsAppLeadService {
    */
   private async findExistingLead(
     phone: string,
-    propertyId: string,
+    propertyId: string, teamId: string | null, workspaceId: string | null,
   ): Promise<{ id: string; first_source: string | null } | null> {
     const { rows } = await this.db.query(
       `SELECT id, first_source
        FROM leads
        WHERE phone = $1
-       AND property_id = $2
+       AND property_id = $2 AND team_id IS NOT DISTINCT FROM $3::uuid AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid
        LIMIT 1`,
-      [phone, propertyId],
+      [phone, propertyId, teamId, workspaceId],
     );
 
     return rows.length > 0 ? rows[0] : null;
@@ -270,6 +276,7 @@ export class WhatsAppLeadService {
     source: string;
     assignedTo: string | null;
     teamId: string | null;
+    workspaceId: string | null;
     createdBy: string | null;
     buyerId: string | null;
     firstSource: string;
@@ -278,9 +285,9 @@ export class WhatsAppLeadService {
     const { rows } = await this.db.query(
       `INSERT INTO leads (
         name, email, phone, status, assigned_to, property_id, buyer_id,
-        created_by, team_id, source, first_source, lead_metadata, created_at, updated_at
+        created_by, team_id, source, first_source, lead_metadata, workspace_instance_id, created_at, updated_at
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
       RETURNING id`,
       [
         data.name || null,
@@ -295,6 +302,7 @@ export class WhatsAppLeadService {
         data.source,
         data.firstSource,
         data.leadMetadata ? JSON.stringify(data.leadMetadata) : null,
+        data.workspaceId,
       ],
     );
 
@@ -302,15 +310,15 @@ export class WhatsAppLeadService {
     if (data.teamId) {
       try {
         await this.db.query(
-          `INSERT INTO contacts (team_id, created_by, name, email, phone, lead_id, notes, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, NULL, NOW())`,
+          `INSERT INTO contacts (team_id, created_by, name, email, phone, lead_id, workspace_instance_id, notes, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, NOW())`,
           [
             data.teamId,
             data.createdBy ?? null,
             (data.name || '').trim() || 'Contact',
             data.email?.trim() || null,
             data.phone?.trim() || null,
-            leadId,
+            leadId, data.workspaceId,
           ],
         );
       } catch (err) {
@@ -327,6 +335,7 @@ export class WhatsAppLeadService {
     leadId: string,
     updates: {
       source: string;
+      teamId: string | null; workspaceId: string | null;
       assignedTo: string | null;
       buyerId: string | null;
       leadMetadata?: Record<string, unknown> | null;
@@ -334,13 +343,13 @@ export class WhatsAppLeadService {
   ): Promise<void> {
     if (updates.leadMetadata !== undefined) {
       await this.db.query(
-        `UPDATE leads SET source = $1, assigned_to = $2, buyer_id = COALESCE($3, buyer_id), lead_metadata = $4, updated_at = NOW() WHERE id = $5`,
-        [updates.source, updates.assignedTo, updates.buyerId, updates.leadMetadata ? JSON.stringify(updates.leadMetadata) : null, leadId],
+        `UPDATE leads SET source = $1, assigned_to = $2, buyer_id = CASE WHEN $6::uuid IS NOT NULL THEN NULL ELSE COALESCE($3, buyer_id) END, lead_metadata = $4, updated_at = NOW() WHERE id = $5 AND team_id IS NOT DISTINCT FROM $6::uuid AND workspace_instance_id IS NOT DISTINCT FROM $7::uuid`,
+        [updates.source, updates.assignedTo, updates.buyerId, updates.leadMetadata ? JSON.stringify(updates.leadMetadata) : null, leadId, updates.teamId, updates.workspaceId],
       );
     } else {
       await this.db.query(
-        `UPDATE leads SET source = $1, assigned_to = $2, buyer_id = COALESCE($3, buyer_id), updated_at = NOW() WHERE id = $4`,
-        [updates.source, updates.assignedTo, updates.buyerId, leadId],
+        `UPDATE leads SET source = $1, assigned_to = $2, buyer_id = CASE WHEN $5::uuid IS NOT NULL THEN NULL ELSE COALESCE($3, buyer_id) END, updated_at = NOW() WHERE id = $4 AND team_id IS NOT DISTINCT FROM $5::uuid AND workspace_instance_id IS NOT DISTINCT FROM $6::uuid`,
+        [updates.source, updates.assignedTo, updates.buyerId, leadId, updates.teamId, updates.workspaceId],
       );
     }
   }

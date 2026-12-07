@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { AiAssistantService } from '../../integrations/ai/ai-assistant.service';
 import { AILeadAnalysisService } from './ai-lead-analysis.service';
@@ -28,16 +28,15 @@ export class MessageDraftService {
   async generateDraft(
     leadId: string,
     channel: MessageChannel,
-    teamId: string | null,
+    user: any,
   ): Promise<MessageDraft> {
-    // Get lead data
-    const lead = await this.getLead(leadId);
-    if (!lead) {
-      throw new Error(`Lead ${leadId} not found`);
-    }
+    const lead = await this.aiAnalysis.getAuthorizedLead(leadId, user);
+    const teamId = lead.team_id;
 
     // Get AI analysis for context
-    const analysis = await this.aiAnalysis.getOrGenerateAnalysis(leadId, teamId);
+    const analysis = await this.aiAnalysis.getOrGenerateAnalysis(leadId, user);
+    const currentLead = await this.aiAnalysis.getAuthorizedLead(leadId, user);
+    if (currentLead.team_id !== lead.team_id || currentLead.workspace_instance_id !== lead.workspace_instance_id) throw new ForbiddenException('Workspace changed');
 
     // Build context for AI
     const context = await this.buildMessageContext(leadId, lead, analysis);
@@ -46,7 +45,7 @@ export class MessageDraftService {
     try {
       const aiOk = teamId && (await this.aiAnalysis.canUseAI(teamId));
       if (this.aiAssistant['isConfigured'] && aiOk) {
-        return await this.generateAIDraft(channel, context, teamId);
+        return await this.generateAIDraft(channel, context, teamId, user, lead.workspace_instance_id);
       }
       return this.generateRuleBasedDraft(channel, context);
     } catch (error) {
@@ -62,10 +61,11 @@ export class MessageDraftService {
     channel: MessageChannel,
     context: MessageContext,
     teamId: string | null,
+    user: any, workspaceId: string,
   ): Promise<MessageDraft> {
     const prompt = this.buildDraftPrompt(channel, context);
 
-    const response = await this.aiAssistant.chat({
+    const response = await this.aiAnalysis.scopedChat(user, teamId, workspaceId, {
       messages: [
         {
           role: 'system',
@@ -76,11 +76,9 @@ export class MessageDraftService {
           content: prompt,
         },
       ],
-      context: { teamId },
+      context: { teamId: teamId || undefined },
     });
 
-    const tokens = this.tokenCountFromUsage(response.usage);
-    if (teamId) await this.aiAnalysis.recordAIUsage(teamId, tokens);
 
     // Parse response
     if (channel === 'email') {
@@ -99,13 +97,6 @@ export class MessageDraftService {
     return this.generateRuleBasedDraft(channel, context);
   }
 
-  private tokenCountFromUsage(usage: any): number {
-    if (!usage) return 0;
-    if (typeof usage.total_tokens === 'number') return usage.total_tokens;
-    const in_ = typeof usage.prompt_tokens === 'number' ? usage.prompt_tokens : 0;
-    const out = typeof usage.completion_tokens === 'number' ? usage.completion_tokens : 0;
-    return in_ + out;
-  }
 
   /**
    * Generate rule-based draft (fallback)
@@ -146,8 +137,8 @@ export class MessageDraftService {
     let propertyPrice: number | null = null;
     if (lead.property_id) {
       const propertyResult = await this.db.query(
-        `SELECT title, price FROM properties WHERE id = $1`,
-        [lead.property_id],
+        `SELECT title, price FROM properties WHERE id = $1 AND team_id=$2 AND workspace_instance_id=$3`,
+        [lead.property_id, lead.team_id, lead.workspace_instance_id],
       );
       if (propertyResult.rows.length > 0) {
         propertyTitle = propertyResult.rows[0].title;
@@ -157,17 +148,7 @@ export class MessageDraftService {
       }
     }
 
-    // Get buyer intent score (Milestone 1)
-    let buyerIntentScore: number | null = null;
-    if (lead.buyer_id) {
-      const intentResult = await this.db.query(
-        `SELECT score FROM buyer_intent_scores WHERE buyer_id = $1`,
-        [lead.buyer_id],
-      );
-      if (intentResult.rows.length > 0) {
-        buyerIntentScore = parseFloat(intentResult.rows[0].score.toString());
-      }
-    }
+    const buyerIntentScore = await this.aiAnalysis.getScopedBuyerIntent(lead);
 
     // Get last activity
     const lastActivity = lead.last_activity_at || lead.last_contacted_at || lead.created_at;
@@ -195,7 +176,7 @@ export class MessageDraftService {
 Lead: ${context.leadName}
 Property: ${context.propertyTitle || 'Not specified'}
 Property Price: ${context.propertyPrice ? `$${context.propertyPrice.toLocaleString()}` : 'Not specified'}
-Buyer Intent Score: ${context.buyerIntentScore || 'N/A'}
+Buyer Intent Score: ${context.buyerIntentScore ?? 'N/A'}
 Source: ${context.source || 'Unknown'}
 Last Activity: ${context.lastActivity ? new Date(context.lastActivity).toLocaleDateString() : 'Unknown'}
 
@@ -251,15 +232,6 @@ Generate a professional, friendly message. ${channel === 'email' ? 'Include both
   /**
    * Get lead data
    */
-  private async getLead(leadId: string): Promise<any | null> {
-    const { rows } = await this.db.query(
-      `SELECT id, name, email, phone, status, source, property_id, buyer_id,
-              last_contacted_at, last_activity_at, created_at, team_id
-       FROM leads WHERE id = $1`,
-      [leadId],
-    );
-    return rows.length > 0 ? rows[0] : null;
-  }
 }
 
 interface MessageContext {

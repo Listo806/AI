@@ -1,8 +1,11 @@
-import { Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { SettingsService } from "../settings/settings.service";
 
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
+
 export interface CreateNotificationDto {
+  workspaceInstanceId?: string;
   teamId: string;
 
   userId?: string | null;
@@ -64,6 +67,11 @@ export class NotificationsService {
   }
 
   async create(dto: CreateNotificationDto) {
+    // Background producers must supply an explicit instance when the account has multiple instances.
+    const { rows } = await this.db.query(`SELECT id FROM workspace_entitlements e WHERE team_id=$1 AND status='active' AND ($2::uuid IS NULL OR id=$2) AND ($2::uuid IS NOT NULL OR NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id))`, [dto.teamId, dto.workspaceInstanceId || null]);
+    if (dto.workspaceInstanceId && rows.length !== 1) throw new ForbiddenException('Invalid notification workspace');
+    const workspaceId = rows.length === 1 ? rows[0].id : null;
+
     await this.db.query(
       `
       INSERT INTO team_notifications (
@@ -83,11 +91,12 @@ export class NotificationsService {
         action_label,
         action_url,
         metadata,
+        workspace_instance_id,
         created_at
       )
       VALUES (
         $1,$2,$3,$4,$5,$6,$7,$8,$9,
-        $10,$11,$12,$13,$14,$15,$16,
+        $10,$11,$12,$13,$14,$15,$16,$17,
         NOW()
       )
       `,
@@ -108,11 +117,13 @@ export class NotificationsService {
         dto.actionLabel || null,
         dto.actionUrl || null,
         JSON.stringify(dto.metadata || {}),
+        workspaceId,
       ],
     );
   }
 
   async markAsRead(notificationId: string, teamId: string, userId: string) {
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, userId, false);
     await this.db.query(
       `
       UPDATE team_notifications
@@ -121,16 +132,19 @@ export class NotificationsService {
         read_at = NOW()
       WHERE id = $1
       AND team_id = $2
+      AND workspace_instance_id = $4
+      AND deleted_at IS NULL
       AND (
         user_id IS NULL
         OR user_id = $3
       )
       `,
-      [notificationId, teamId, userId],
+      [notificationId, teamId, userId, workspaceId],
     );
   }
 
   async markAllAsRead(teamId: string, userId: string) {
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, userId, false);
     await this.db.query(
       `
       UPDATE team_notifications
@@ -138,16 +152,19 @@ export class NotificationsService {
         is_read = true,
         read_at = NOW()
       WHERE team_id = $1
+      AND workspace_instance_id = $3
+      AND deleted_at IS NULL
       AND (
         user_id IS NULL
         OR user_id = $2
       )
       `,
-      [teamId, userId],
+      [teamId, userId, workspaceId],
     );
   }
 
   async getNotifications(teamId: string, userId: string, limit = 20) {
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const result = await this.db.query(
       `
     SELECT
@@ -201,6 +218,7 @@ export class NotificationsService {
       ON u.id = n.actor_user_id
 
     WHERE n.team_id = $1
+    AND n.workspace_instance_id = $4
 
     AND n.deleted_at IS NULL
 
@@ -213,7 +231,7 @@ export class NotificationsService {
 
     LIMIT $3
     `,
-      [teamId, userId, Math.max(limit * 4, limit)],
+      [teamId, userId, Math.max(limit * 4, limit), workspaceId],
     );
 
     const visible: any[] = [];
@@ -271,6 +289,7 @@ export class NotificationsService {
     FROM team_notifications n
 
     WHERE n.team_id = $1
+    AND EXISTS (SELECT 1 FROM workspace_entitlements e WHERE e.team_id=n.team_id AND e.id=n.workspace_instance_id AND e.status='active' AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id))
 
     AND n.deleted_at IS NULL
 
@@ -285,14 +304,16 @@ export class NotificationsService {
   }
 
   async getUnreadCount(teamId: string, userId: string) {
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const result = await this.db.query(
       `SELECT type, category
        FROM team_notifications
        WHERE team_id = $1
+         AND workspace_instance_id = $3
          AND (user_id IS NULL OR user_id = $2)
          AND is_read = false
          AND deleted_at IS NULL`,
-      [teamId, userId],
+      [teamId, userId, workspaceId],
     );
     let total = 0;
     for (const row of result.rows) {

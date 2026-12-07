@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { TwilioWhatsAppService } from './twilio-whatsapp.service';
@@ -16,6 +17,7 @@ export interface SendBroadcastDto {
   city?: string;
   intent?: string[];
   teamId?: string | null;
+  userId: string;
   source?: string;
   delayMs?: number;
 }
@@ -43,19 +45,22 @@ export class WhatsAppBroadcastService {
    * - Optional: teamId (via leads.team_id)
    */
   async getEligibleConversations(
-    filters: BroadcastFilters & { teamId?: string | null } = {},
+    filters: BroadcastFilters & { teamId?: string | null; userId: string },
   ): Promise<EligibleRow[]> {
     const stages = filters.stages?.length
       ? filters.stages
       : ['new', 'qualified'];
-    const params: unknown[] = [stages];
-    let paramIndex = 2;
+    if (!filters.userId) throw new BadRequestException('User required');
+    const workspace = filters.teamId ? await resolveWorkspaceContext(this.db, filters.teamId, filters.userId, false) : null;
+    const params: unknown[] = [stages, filters.teamId || null, workspace, filters.userId];
+    let paramIndex = 5;
 
     let query = `
       SELECT c.id AS conversation_id, c.lead_id AS lead_id, l.phone AS lead_phone
       FROM conversations c
       JOIN leads l ON l.id = c.lead_id
-      WHERE c.status = 'open'
+      WHERE l.team_id IS NOT DISTINCT FROM $2::uuid AND l.workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR l.created_by=$4)
+        AND c.status = 'open'
         AND c.ownership = 'ai'
         AND c.stage = ANY($1::varchar[])
         AND c.stage <> 'escalated'
@@ -111,6 +116,7 @@ export class WhatsAppBroadcastService {
       city: dto.city,
       intent: dto.intent,
       teamId: dto.teamId,
+      userId: dto.userId,
     });
 
     const delayMs = Math.max(0, dto.delayMs ?? 500);

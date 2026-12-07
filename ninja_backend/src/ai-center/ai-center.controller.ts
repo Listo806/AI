@@ -1,3 +1,5 @@
+import { randomUUID } from 'crypto';
+import { ForbiddenException } from '@nestjs/common';
 import {
   Controller,
   Get,
@@ -25,6 +27,7 @@ import { AiUnitsService } from "../ai-units/ai-units.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PaymentGuard } from "../auth/guards/payment.guard";
 import { CrmAccessGuard } from "../subscriptions/guards/crm-access.guard";
+import { AiWorkspaceScopeGuard } from "./guards/ai-workspace-scope.guard";
 import { AiCenterAccessGuard } from "./guards/ai-center-access.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -41,13 +44,22 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 @ApiBearerAuth("JWT-auth")
 @Controller("ai-center")
 //@UseGuards(JwtAuthGuard, CrmAccessGuard, AiCenterAccessGuard)
-@UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard)
+@UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard, AiWorkspaceScopeGuard)
 export class AiCenterController {
   constructor(
     private readonly service: AiCenterService,
     private readonly aiUnits: AiUnitsService,
     private readonly workspaceSetup: WorkspaceAiSetupService,
   ) {}
+
+  private async executeMetered<T>(user: any, run: () => Promise<T>): Promise<T> {
+    const scope = await this.aiUnits.guardWorkspaceUser(user, 'simple');
+    const result = await run();
+    const current = await this.aiUnits.getWorkspaceAiEntitlement(user);
+    if (current.teamId !== scope.teamId || current.workspaceInstanceId !== scope.workspaceInstanceId || current.unlimited !== scope.unlimited) throw new ForbiddenException('Workspace entitlement changed');
+    if ((result as any)?.success !== false) await this.aiUnits.settleWorkspaceUser(user, 'simple', scope, `ai-center:${randomUUID()}`);
+    return result;
+  }
 
   @Get("overview")
   @ApiOperation({
@@ -56,7 +68,7 @@ export class AiCenterController {
   @ApiResponse({ status: 200, description: "Overview" })
   @ApiResponse({ status: 403, description: "Forbidden" })
   async overview(@CurrentUser() user: any) {
-    return this.service.getOverview(user.teamId);
+    return this.service.getOverview(user.teamId, user.id);
   }
 
   @Get("auto-reply")
@@ -127,7 +139,7 @@ export class AiCenterController {
     @Query("limit", new DefaultValuePipe(10), ParseIntPipe) limit: number,
   ) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
-    return this.service.getActivity(user.teamId, safeLimit);
+    return this.service.getActivity(user.teamId, safeLimit, user.id);
   }
 
   @Get("qualification-rules")
@@ -258,7 +270,7 @@ export class AiCenterController {
     @Query("search")
     search?: string,
   ) {
-    return this.service.getAgentKnowledge(user.teamId, {
+    return this.service.getAgentKnowledge(user.teamId, user.id, {
       page,
       limit,
       category,
@@ -281,7 +293,7 @@ export class AiCenterController {
     @Query("limit", new DefaultValuePipe(8), ParseIntPipe)
     limit: number,
   ) {
-    return this.service.searchAgentKnowledge(user.teamId, query, limit);
+    return this.service.searchAgentKnowledge(user.teamId, user.id, query, limit);
   }
 
   @Get("agent/knowledge/items/:id")
@@ -293,7 +305,7 @@ export class AiCenterController {
     @CurrentUser() user: any,
     @Param("id") id: string,
   ) {
-    return this.service.getAgentKnowledgeItem(user.teamId, id);
+    return this.service.getAgentKnowledgeItem(user.teamId, user.id, id);
   }
 
   @Post("agent/knowledge/items")
@@ -390,7 +402,7 @@ export class AiCenterController {
       status,
       search,
       since,
-    });
+    }, user.id);
   }
 
   @Get("agent/controls")
@@ -431,15 +443,7 @@ export class AiCenterController {
       activeContext?: string;
     },
   ) {
-    // Meter AI Units for this dashboard AI action: stop when a Free account is
-    // out of units, charge only after a successful response.
-    await this.aiUnits.guardUser(user, 'simple');
-    const res = await this.service.cortexaAgent({
-      user,
-      body,
-    });
-    this.aiUnits.settleUser(user, 'simple', { feature: 'ai_agent' }).catch(() => {});
-    return res;
+    return this.executeMetered(user, () => this.service.cortexaAgent({ user, body }));
   }
 
   @Post("upload")
@@ -642,7 +646,7 @@ export class AiCenterController {
   @Get("agent/test")
   @AllowBeforeAgentSetup()
   async getTestStatus(@CurrentUser() user: any) {
-    return this.service.getAgentTest(user.teamId);
+    return this.service.getAgentTest(user.teamId, user.id);
   }
 
   @Post("agent/test/sessions")
@@ -662,12 +666,12 @@ export class AiCenterController {
       sessionId?: string;
     },
   ) {
-    return this.service.runAgentTest(
+    return this.executeMetered(user, () => this.service.runAgentTest(
       user.teamId,
       user.id,
       body.message,
       body.sessionId,
-    );
+    ));
   }
 
   @Get("agent/chat/sessions")
@@ -681,7 +685,7 @@ export class AiCenterController {
     @Query("limit", new DefaultValuePipe(20), ParseIntPipe)
     limit: number,
   ) {
-    return this.service.getAgentChatSessions(user.teamId, limit);
+    return this.service.getAgentChatSessions(user.teamId, user.id, limit);
   }
 
   @Post("agent/chat/sessions")
@@ -699,7 +703,7 @@ export class AiCenterController {
     summary: "Get AI Agent chat session",
   })
   async getAgentChatSession(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.service.getAgentChatSession(user.teamId, id);
+    return this.service.getAgentChatSession(user.teamId, user.id, id);
   }
 
   @Post("agent/chat/messages")
@@ -718,7 +722,7 @@ export class AiCenterController {
       activeContext?: string;
     },
   ) {
-    return this.service.sendAgentChatMessage(user.teamId, user.id, body);
+    return this.executeMetered(user, () => this.service.sendAgentChatMessage(user.teamId, user.id, body));
   }
 
   @Post("agent/knowledge/import")
@@ -772,7 +776,7 @@ export class AiCenterController {
       type,
       status,
       search,
-    });
+    }, user.id);
   }
 
   @Get("agent/activity-feed/:id")
@@ -784,6 +788,6 @@ export class AiCenterController {
     @CurrentUser() user: any,
     @Param("id") id: string,
   ) {
-    return this.service.getAgentActivityDetail(user.teamId, id);
+    return this.service.getAgentActivityDetail(user.teamId, id, user.id);
   }
 }

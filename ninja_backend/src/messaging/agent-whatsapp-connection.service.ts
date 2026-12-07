@@ -131,7 +131,7 @@ export class AgentWhatsAppConnectionService {
       `SELECT agent_id FROM agent_whatsapp_connections WHERE whatsapp_number = $1 AND status = 'connected'`,
       [to],
     );
-    if (rows.length) return { type: 'agent', agentId: rows[0].agent_id };
+    if (rows.length === 1) return { type: 'agent', agentId: rows[0].agent_id };
     return null;
   }
 

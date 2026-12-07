@@ -100,7 +100,7 @@ export class WhatsAppController {
   async listConversations(@Req() req: Request, @CurrentUser() user: any) {
     const status = (req.query.status as string) || undefined;
     const ownership = (req.query.ownership as string) || undefined;
-    const list = await this.conversations.listForTeam(user.teamId, {
+    const list = await this.conversations.listForTeam(user.teamId, user.id, {
       status: status as any,
       ownership: ownership as any,
     });
@@ -116,7 +116,7 @@ export class WhatsAppController {
   @ApiResponse({ status: 404, description: 'Conversation not found' })
   async getConversationMessages(@Param('id') id: string, @CurrentUser() user: any) {
     try {
-      await this.conversations.assertTeamAccess(id, user.teamId);
+      await this.conversations.assertTeamAccess(id, user.teamId, user.id);
     } catch {
       throw new NotFoundException('Conversation not found');
     }
@@ -148,7 +148,7 @@ export class WhatsAppController {
     }
     if (message.conversation_id) {
       try {
-        await this.conversations.assertTeamAccess(message.conversation_id, user.teamId);
+        await this.conversations.assertTeamAccess(message.conversation_id, user.teamId, user.id);
       } catch {
         throw new NotFoundException('Conversation not found');
       }
@@ -176,7 +176,7 @@ export class WhatsAppController {
   async sendConversationMessage(@Param('id') id: string, @Body() body: { message: string }, @CurrentUser() user: any) {
     let conv;
     try {
-      conv = await this.conversations.assertTeamAccess(id, user.teamId);
+      conv = await this.conversations.assertTeamAccess(id, user.teamId, user.id);
     } catch {
       throw new NotFoundException('Conversation not found');
     }
@@ -202,7 +202,7 @@ export class WhatsAppController {
   async toggleAi(@Param('id') id: string, @Body() body: { aiEnabled: boolean }, @CurrentUser() user: any) {
     let conv;
     try {
-      conv = await this.conversations.assertTeamAccess(id, user.teamId);
+      conv = await this.conversations.assertTeamAccess(id, user.teamId, user.id);
     } catch {
       throw new NotFoundException('Conversation not found');
     }
@@ -279,9 +279,10 @@ export class WhatsAppController {
     @Body() body: { conversationId?: string; leadId?: string; actionType: string; payload?: Record<string, unknown> },
     @CurrentUser() user: any,
   ) {
-    if (body.conversationId) {
-      await this.conversations.assertTeamAccess(body.conversationId, user.teamId);
-    }
+    if (!body.conversationId) throw new NotFoundException('Conversation required');
+    const conv = await this.conversations.assertTeamAccess(body.conversationId, user.teamId, user.id);
+    if (body.leadId && body.leadId !== conv.lead_id) throw new NotFoundException('Lead not found');
+    body.leadId = conv.lead_id;
     await this.actions.handleAction({
       conversationId: body.conversationId,
       leadId: body.leadId,
@@ -298,7 +299,7 @@ export class WhatsAppController {
   @ApiParam({ name: 'id', description: 'Conversation ID' })
   async listIntents(@Param('id') id: string, @CurrentUser() user: any) {
     try {
-      await this.conversations.assertTeamAccess(id, user.teamId);
+      await this.conversations.assertTeamAccess(id, user.teamId, user.id);
     } catch {
       throw new NotFoundException('Conversation not found');
     }
@@ -350,6 +351,7 @@ export class WhatsAppController {
       city: body.city,
       intent: body.intent,
       teamId: user.teamId,
+      userId: user.id,
       source: body.source,
       delayMs: body.delayMs,
     });

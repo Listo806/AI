@@ -264,8 +264,8 @@ export class WorkspaceEntitlementsService {
     await this.ensureSchema();
     const { rows } = await this.db.query(
       `SELECT DISTINCT workspace_id
-         FROM workspace_entitlements
-        WHERE team_id = $1 AND status = 'active'`,
+         FROM workspace_entitlements e
+        WHERE team_id = $1 AND status = 'active' AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts rc WHERE rc.team_id=e.team_id AND rc.workspace_instance_id=e.id AND (rc.status NOT IN ('active','past_due') OR rc.next_billing_at IS NULL OR rc.next_billing_at<=now()))`,
       [teamId],
     );
     return rows.map((r: any) => r.workspace_id);
@@ -301,8 +301,8 @@ export class WorkspaceEntitlementsService {
     if (!id) return false;
     await this.ensureSchema();
     const { rows } = await this.db.query(
-      `SELECT 1 FROM workspace_entitlements
-        WHERE team_id = $1 AND workspace_id = $2 AND status = 'active'
+      `SELECT 1 FROM workspace_entitlements e
+        WHERE team_id = $1 AND workspace_id = $2 AND status = 'active' AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts rc WHERE rc.team_id=e.team_id AND rc.workspace_instance_id=e.id AND (rc.status NOT IN ('active','past_due') OR rc.next_billing_at IS NULL OR rc.next_billing_at<=now()))
         LIMIT 1`,
       [teamId, id],
     );
@@ -401,8 +401,8 @@ export class WorkspaceEntitlementsService {
     const { rows } = await this.db.query(
       `SELECT id, team_id, workspace_id, paddle_subscription_id, paddle_price_id,
               plan_subscription_id, plan_id, user_id, source, status, activated_at, revoked_at
-         FROM workspace_entitlements
-        WHERE team_id = $1 AND status = 'active'
+         FROM workspace_entitlements e
+        WHERE team_id = $1 AND status = 'active' AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts rc WHERE rc.team_id=e.team_id AND rc.workspace_instance_id=e.id AND (rc.status NOT IN ('active','past_due') OR rc.next_billing_at IS NULL OR rc.next_billing_at<=now()))
         ORDER BY activated_at DESC NULLS LAST, created_at DESC`,
       [teamId],
     );

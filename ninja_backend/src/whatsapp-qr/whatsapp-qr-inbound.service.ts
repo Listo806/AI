@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { normalizeToE164 } from "./utils/phone-normalize.util";
@@ -105,6 +106,10 @@ export class WhatsAppQrInboundService {
     sessionId: string,
     msg: any,
   ): Promise<void> {
+    const { rows: sessions } = await this.db.query(`SELECT u.team_id FROM whatsapp_qr_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.status='connected' AND u.is_active=true`, [sessionId,userId]);
+    if (!sessions.length) return;
+    const teamId = sessions[0].team_id ?? null;
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db,teamId,userId,true) : null;
     const originalRemoteJid = String(msg?.key?.remoteJid || "").trim();
 
     const resolvedContactPhone = this.resolveInboundPhoneJid(msg);
@@ -136,7 +141,7 @@ export class WhatsAppQrInboundService {
     parsed.contactPhoneE164 = resolvedContactPhone;
     const crmEntity = await this.findExistingCrmEntityByPhone(
       parsed.contactPhoneE164,
-      userId,
+      userId, teamId, workspaceId,
     );
 
     if (!crmEntity) {
@@ -146,9 +151,11 @@ export class WhatsAppQrInboundService {
 
       return;
     }
-    const propertyIdFromMessage = this.extractPropertyIdFromMessage(
-      parsed.body,
-    );
+    let propertyIdFromMessage = this.extractPropertyIdFromMessage(parsed.body);
+    if (propertyIdFromMessage && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(propertyIdFromMessage)) {
+      const {rows} = await this.db.query(`SELECT id FROM properties WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND $2::uuid IS NOT NULL`, [propertyIdFromMessage,teamId,workspaceId]);
+      if (!rows.length) propertyIdFromMessage=null;
+    } else propertyIdFromMessage=null;
     const cleanBody = this.cleanPropertyTags(parsed.body);
     if (propertyIdFromMessage && crmEntity.lead_id && !crmEntity.property_id) {
       await this.db.query(
@@ -157,9 +164,9 @@ export class WhatsAppQrInboundService {
         SET
           property_id = $1,
           updated_at = NOW()
-        WHERE id = $2
+        WHERE id = $2 AND team_id IS NOT DISTINCT FROM $3::uuid AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid AND ($3::uuid IS NOT NULL OR created_by=$5)
         `,
-        [propertyIdFromMessage, crmEntity.lead_id],
+        [propertyIdFromMessage, crmEntity.lead_id,teamId,workspaceId,userId],
       );
 
       crmEntity.property_id = propertyIdFromMessage;
@@ -290,6 +297,8 @@ export class WhatsAppQrInboundService {
   private async findExistingCrmEntityByPhone(
     phone: string,
     sessionUserId: string,
+    userTeamId: string | null,
+    workspaceId: string | null,
   ): Promise<{
     lead_id: string | null;
     contact_id: string | null;
@@ -301,18 +310,6 @@ export class WhatsAppQrInboundService {
     if (!normalizedPhone) {
       return null;
     }
-
-    const { rows: userRows } = await this.db.query(
-      `
-      SELECT team_id
-      FROM users
-      WHERE id = $1
-      LIMIT 1
-      `,
-      [sessionUserId],
-    );
-
-    const userTeamId = userRows[0]?.team_id ?? null;
 
     const { rows: leadRows } = await this.db.query(
       `
@@ -333,14 +330,7 @@ export class WhatsAppQrInboundService {
       '',
       'g'
     )
-    AND (
-      l.created_by = $2
-      OR l.assigned_to = $2
-      OR (
-        $3::uuid IS NOT NULL
-        AND l.team_id = $3::uuid
-      )
-    )
+    AND l.team_id IS NOT DISTINCT FROM $3::uuid AND l.workspace_instance_id IS NOT DISTINCT FROM $4::uuid AND ($3::uuid IS NOT NULL OR l.created_by=$2)
     ORDER BY
       CASE
         WHEN l.created_by = $2 THEN 0
@@ -351,7 +341,7 @@ export class WhatsAppQrInboundService {
       l.created_at DESC
     LIMIT 1
     `,
-      [normalizedPhone, sessionUserId, userTeamId],
+      [normalizedPhone, sessionUserId, userTeamId, workspaceId],
     );
 
     const lead = leadRows[0] || null;
@@ -374,15 +364,8 @@ export class WhatsAppQrInboundService {
           '',
           'g'
         )
-        AND (
-          c.created_by = $2
-          OR c.assigned_to = $2
-          OR (
-            $3::uuid IS NOT NULL
-            AND c.team_id = $3::uuid
-          )
-        )
-        ORDER BY
+        AND c.team_id IS NOT DISTINCT FROM $3::uuid AND c.workspace_instance_id IS NOT DISTINCT FROM $4::uuid AND ($3::uuid IS NOT NULL OR c.created_by=$2)
+    ORDER BY
           CASE
             WHEN c.created_by = $2 THEN 0
             WHEN c.assigned_to = $2 THEN 1
@@ -392,7 +375,7 @@ export class WhatsAppQrInboundService {
           c.created_at DESC
         LIMIT 1
         `,
-      [normalizedPhone, sessionUserId, userTeamId],
+      [normalizedPhone, sessionUserId, userTeamId, workspaceId],
     );
 
     const contact = contactRows[0] || null;
@@ -401,9 +384,16 @@ export class WhatsAppQrInboundService {
       return null;
     }
 
+    const leadId = lead?.id ?? contact?.lead_id ?? null;
+    const contactId = lead?.contact_id ?? contact?.id ?? null;
+    for (const [table,id] of [['leads',leadId],['contacts',contactId]]) {
+      if (!id) continue;
+      const {rows} = await this.db.query(`SELECT id FROM ${table} WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`,[id,userTeamId,workspaceId,sessionUserId]);
+      if (!rows.length) return null;
+    }
     return {
-      lead_id: lead?.id ?? contact?.lead_id ?? null,
-      contact_id: lead?.contact_id ?? contact?.id ?? null,
+      lead_id: leadId,
+      contact_id: contactId,
       team_id: lead?.team_id ?? contact?.team_id ?? userTeamId,
       property_id: lead?.property_id ?? null,
     };

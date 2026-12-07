@@ -33,7 +33,7 @@ export const PLANS = {
     popular: false,
     seats: 1,
     entersCrmImmediately: false,
-    pricing: { intro: 11, monthly: 127, annual: 1219.2 },
+    pricing: { intro: 11, monthly: 157, annual: 804 },
     limits: { aiConversationsPerMonth: null, automationWorkflows: null, integrations: null, whatsappConnections: null },
     features: {
       crm: true, aiAgent: true, automations: true, emailSmsMarketing: true,

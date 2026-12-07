@@ -215,9 +215,9 @@ export class SubscriptionsService {
     }
   }
 
-  /** Buy one extra $97/month seat. No Paddle call is made. The active seat
+  /** Buy one extra $67/month seat. No Paddle call is made. The active seat
    * row is the billing ledger consumed by the Nuvei recurring engine, which
-   * adds $97 per active row to the account's next monthly debit. */
+   * adds $67 per active row to the account's next monthly debit. */
   async addSeat(teamId: string): Promise<{ success: boolean; teamId: string; extraSeats: number; provider: string; nextMonthlyAmount: number }> {
     if (!teamId) throw new BadRequestException('A team is required.');
 
@@ -234,7 +234,7 @@ export class SubscriptionsService {
     // Idempotency/recovery guard: a previous request may already have provisioned
     // a paid seat before the invitation failed. If the team currently has free
     // capacity, reuse that paid capacity instead of billing/provisioning another
-    // $97 seat on retry.
+    // $67 seat on retry.
     const [seatLimit, seatUsage] = await Promise.all([
       this.teamsService.getTeamSeatLimit(teamId),
       this.teamsService.getTeamSeatUsage(teamId),
@@ -246,7 +246,7 @@ export class SubscriptionsService {
         teamId,
         extraSeats,
         provider: 'nuvei',
-        nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 97,
+        nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 67,
       };
     }
 
@@ -261,7 +261,7 @@ export class SubscriptionsService {
       teamId,
       extraSeats,
       provider: 'nuvei',
-      nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 97,
+      nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 67,
     };
   }
 

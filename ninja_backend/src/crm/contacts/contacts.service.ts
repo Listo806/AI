@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from "../../workspaces/workspace-context";
 import {
   Injectable,
   ForbiddenException,
@@ -18,6 +19,7 @@ export class ContactsService {
   
   c.id,
   c.team_id AS "teamId",
+  c.workspace_instance_id AS "workspaceInstanceId",
   c.created_by AS "createdBy",
 
   c.name,
@@ -89,11 +91,11 @@ export class ContactsService {
     const where: string[] = [];
     const values: any[] = [];
 
-    values.push(accessible);
+    values.push(accessible, await this.getSingleWorkspaceIds(accessible, userId));
 
-    where.push(`c.team_id = ANY($1)`);
+    where.push(`c.team_id = ANY($1) AND c.workspace_instance_id = ANY($2::uuid[])`);
 
-    let param = 2;
+    let param = 3;
 
     if (query.search) {
       where.push(`
@@ -178,8 +180,9 @@ export class ContactsService {
         l.status,
         l.priority
       FROM leads l
-      WHERE l.id = c.lead_id
-        OR l.contact_id = c.id
+      WHERE (l.id = c.lead_id OR l.contact_id = c.id)
+        AND l.team_id = c.team_id
+        AND l.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id
       ORDER BY
         CASE WHEN l.id = c.lead_id THEN 0 ELSE 1 END,
         l.created_at DESC
@@ -288,9 +291,9 @@ export class ContactsService {
         COUNT(*) FILTER (WHERE type = 'Renter')::int AS "activeRenters",
         COUNT(*) FILTER (WHERE type = 'Developer')::int AS "activeDevelopers"
       FROM contacts
-      WHERE team_id = ANY($1)
+      WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: opportunityRows } = await this.db.query(
@@ -305,9 +308,9 @@ export class ContactsService {
             AND created_at < NOW() - INTERVAL '30 days'
         )::int AS "previousOpenOpportunities"
       FROM deals
-      WHERE team_id = ANY($1)
+      WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: followUpRows } = await this.db.query(
@@ -321,14 +324,15 @@ export class ContactsService {
       FROM contacts c
       JOIN leads l
         ON l.team_id = c.team_id
+         AND l.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id
        AND (
          l.id = c.lead_id
          OR l.contact_id = c.id
        )
-      WHERE c.team_id = ANY($1)
+      WHERE c.team_id = ANY($1) AND c.workspace_instance_id = ANY($2::uuid[])
         AND l.status = 'follow-up'
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: seriesRows } = await this.db.query(
@@ -347,7 +351,7 @@ export class ContactsService {
           COUNT(*) FILTER (WHERE status = 'Active')::int AS active,
           COALESCE(AVG(score), 0)::numeric(10,2) AS ai
         FROM contacts
-        WHERE team_id = ANY($1)
+        WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
           AND created_at >= CURRENT_DATE - INTERVAL '29 days'
         GROUP BY created_at::date
       ),
@@ -358,7 +362,7 @@ export class ContactsService {
             WHERE stage NOT IN ('won', 'lost')
           )::int AS total
         FROM deals
-        WHERE team_id = ANY($1)
+        WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
           AND created_at >= CURRENT_DATE - INTERVAL '29 days'
         GROUP BY created_at::date
       ),
@@ -369,11 +373,12 @@ export class ContactsService {
         FROM contacts c
         JOIN leads l
           ON l.team_id = c.team_id
+         AND l.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id
          AND (
            l.id = c.lead_id
            OR l.contact_id = c.id
          )
-        WHERE c.team_id = ANY($1)
+        WHERE c.team_id = ANY($1) AND c.workspace_instance_id = ANY($2::uuid[])
           AND l.status = 'follow-up'
           AND c.created_at >= CURRENT_DATE - INTERVAL '29 days'
         GROUP BY c.created_at::date
@@ -391,7 +396,7 @@ export class ContactsService {
       LEFT JOIN follow_up_daily fd ON fd.day = d.day
       ORDER BY d.day
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const contacts = contactRows[0] || {};
@@ -496,12 +501,12 @@ export class ContactsService {
       `
       SELECT DISTINCT source
       FROM contacts
-      WHERE team_id = ANY($1)
+      WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
         AND source IS NOT NULL
         AND BTRIM(source) <> ''
       ORDER BY source
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: owners } = await this.db.query(
@@ -511,22 +516,22 @@ export class ContactsService {
         COALESCE(NULLIF(BTRIM(u.name), ''), u.email) AS name
       FROM contacts c
       JOIN users u ON u.id = c.assigned_to
-      WHERE c.team_id = ANY($1)
+      WHERE c.team_id = ANY($1) AND c.workspace_instance_id = ANY($2::uuid[])
       ORDER BY name
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: types } = await this.db.query(
       `
       SELECT DISTINCT type
       FROM contacts
-      WHERE team_id = ANY($1)
+      WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
         AND type IS NOT NULL
         AND BTRIM(type) <> ''
       ORDER BY type
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     const { rows: tagRows } = await this.db.query(
@@ -534,11 +539,11 @@ export class ContactsService {
       SELECT DISTINCT tag
       FROM contacts c
       CROSS JOIN LATERAL unnest(COALESCE(c.tags, ARRAY[]::text[])) AS tag
-      WHERE c.team_id = ANY($1)
+      WHERE c.team_id = ANY($1) AND c.workspace_instance_id = ANY($2::uuid[])
         AND BTRIM(tag) <> ''
       ORDER BY tag
       `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     return {
@@ -642,6 +647,7 @@ export class ContactsService {
         ? userTeamId
         : accessible[0];
 
+    const workspaceInstanceId = await this.getSingleWorkspace(teamId, userId);
     const rows = Array.isArray(body.rows) ? body.rows : [];
 
     if (!rows.length) {
@@ -662,6 +668,7 @@ export class ContactsService {
         `
         INSERT INTO crm_imports_integrations (
           team_id,
+          workspace_instance_id,
           source_type,
           file_name,
           status,
@@ -674,7 +681,7 @@ export class ContactsService {
           raw_rows,
           updated_at
         )
-        VALUES ($1, 'contacts_csv', $2, 'processing', 0, 0, 0, 0, $3, $4, '[]'::jsonb, NOW())
+        VALUES ($1, $5, 'contacts_csv', $2, 'processing', 0, 0, 0, 0, $3, $4, '[]'::jsonb, NOW())
         RETURNING id
         `,
         [
@@ -695,6 +702,7 @@ export class ContactsService {
               "lastContactAt",
             ],
           },
+          workspaceInstanceId,
         ],
       );
 
@@ -706,10 +714,11 @@ export class ContactsService {
         FROM crm_imports_integrations
         WHERE id = $1
           AND team_id = $2
+          AND workspace_instance_id = $3
           AND source_type = 'contacts_csv'
         LIMIT 1
         `,
-        [importId, teamId],
+        [importId, teamId, workspaceInstanceId],
       );
 
       if (!existingImport.length) {
@@ -793,7 +802,7 @@ export class ContactsService {
           "lastcontactat",
         ]);
 
-        const duplicateValues: any[] = [teamId];
+        const duplicateValues: any[] = [teamId, workspaceInstanceId];
         const duplicateParts: string[] = [];
 
         if (email) {
@@ -816,6 +825,7 @@ export class ContactsService {
             SELECT id
             FROM contacts
             WHERE team_id = $1
+              AND workspace_instance_id = $2
               AND (${duplicateParts.join(" OR ")})
             ORDER BY created_at DESC
             LIMIT 1
@@ -863,7 +873,7 @@ export class ContactsService {
               last_contact_at = COALESCE($10::timestamptz, last_contact_at),
               updated_at = NOW()
             WHERE id = $11
-              AND team_id = $12
+              AND team_id = $12 AND workspace_instance_id = $13
             `,
             [
               name,
@@ -880,6 +890,7 @@ export class ContactsService {
                 : null,
               existingContact.id,
               teamId,
+              workspaceInstanceId,
             ],
           );
 
@@ -888,6 +899,7 @@ export class ContactsService {
           await this.db.query(
             `
             INSERT INTO contacts (
+              workspace_instance_id,
               team_id,
               created_by,
               name,
@@ -903,7 +915,7 @@ export class ContactsService {
               updated_at
             )
             VALUES (
-              $1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,''),
+              $13,$1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,''),
               $8,NULLIF($9,''),NULLIF($10,''),$11,$12::timestamptz,NOW()
             )
             `,
@@ -922,6 +934,7 @@ export class ContactsService {
               lastContactValue
                 ? String(lastContactValue).trim()
                 : null,
+              workspaceInstanceId,
             ],
           );
 
@@ -985,7 +998,7 @@ export class ContactsService {
         status = CASE WHEN $5 THEN 'completed' ELSE 'processing' END,
         updated_at = NOW()
       WHERE id = $6
-        AND team_id = $7
+        AND team_id = $7 AND workspace_instance_id = $8
       `,
       [
         rows.length,
@@ -995,6 +1008,7 @@ export class ContactsService {
         Boolean(body.isLastBatch),
         importId,
         teamId,
+        workspaceInstanceId,
       ],
     );
 
@@ -1032,9 +1046,9 @@ export class ContactsService {
       )::int AS "followUpNeeded"
 
     FROM contacts
-    WHERE team_id = ANY($1)
+    WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
     `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     return {
@@ -1065,9 +1079,9 @@ export class ContactsService {
           ELSE 25
         END,
       updated_at = NOW()
-    WHERE team_id = ANY($1)
+    WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
     `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     return {
@@ -1091,11 +1105,11 @@ export class ContactsService {
       sub,
       created_at AS "createdAt"
     FROM contact_activities
-    WHERE team_id = ANY($1)
+    WHERE team_id = ANY($1) AND workspace_instance_id = ANY($2::uuid[])
     ORDER BY created_at DESC
     LIMIT 50
     `,
-      [accessible],
+      [accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
 
     return rows;
@@ -1126,20 +1140,15 @@ export class ContactsService {
       team_id,
       type,
       title,
-      sub
+      sub,
+      workspace_instance_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6)
+    SELECT $1, $2, $3, $4, $5, $6, c.workspace_instance_id
+    FROM contacts c WHERE c.id = $1 AND c.team_id = $3 AND c.workspace_instance_id = $7
     `,
-      [id, userId, contact.teamId, "message", "Message sent", body.message],
+      [id, userId, contact.teamId, "message", "Message sent", body.message, contact.workspaceInstanceId],
     );
-    await this.createActivity(
-      id,
-      userId,
-      contact.teamId,
-      "message",
-      `${body.channel || "Message"} message sent`,
-      body.message || null,
-    );
+
 
     return {
       success: true,
@@ -1176,23 +1185,16 @@ export class ContactsService {
   private async validateLeadForContact(
     leadId: string,
     contactTeamId: string,
-    userId: string,
+    workspaceInstanceId: string | null,
   ): Promise<void> {
     const { rows } = await this.db.query(
-      `SELECT id, team_id, created_by FROM leads WHERE id = $1`,
-      [leadId],
+      `SELECT id FROM leads WHERE id = $1 AND team_id = $2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`,
+      [leadId, contactTeamId, workspaceInstanceId],
     );
     if (rows.length === 0) {
       throw new BadRequestException("Lead not found");
     }
-    const lead = rows[0];
-    const sameTeam = lead.team_id && lead.team_id === contactTeamId;
-    const createdByUser = lead.created_by === userId;
-    if (!sameTeam && !createdByUser) {
-      throw new BadRequestException(
-        "Lead must belong to the same team as the contact or be created by you",
-      );
-    }
+
   }
 
   async findOne(
@@ -1206,7 +1208,7 @@ export class ContactsService {
       userTeamId,
       role,
     );
-    if (accessible.length === 0) return []; // SAFE fallback instead of 403
+    if (accessible.length === 0) throw new ForbiddenException("No accessible team found");
     //throw new ForbiddenException('User must be part of a team to manage contacts');
 
     const placeholders = accessible.map((_, i) => `$${i + 2}`).join(", ");
@@ -1223,8 +1225,9 @@ export class ContactsService {
       l.status,
       l.priority
     FROM leads l
-    WHERE l.id = c.lead_id
-      OR l.contact_id = c.id
+    WHERE (l.id = c.lead_id OR l.contact_id = c.id)
+        AND l.team_id = c.team_id
+        AND l.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id
     ORDER BY
       CASE WHEN l.id = c.lead_id THEN 0 ELSE 1 END,
       l.created_at DESC
@@ -1232,8 +1235,9 @@ export class ContactsService {
   ) ll ON TRUE
   WHERE c.id = $1
     AND c.team_id IN (${placeholders})
+    AND c.workspace_instance_id = ANY($${accessible.length + 2}::uuid[])
   `,
-      [id, ...accessible],
+      [id, ...accessible, await this.getSingleWorkspaceIds(accessible, userId)],
     );
     if (rows.length === 0) throw new NotFoundException("Contact not found");
     return {
@@ -1241,6 +1245,14 @@ export class ContactsService {
       avatar: rows[0].name?.charAt(0)?.toUpperCase() || "?",
       lastContact: rows[0].lastContactAt || "No contact yet",
     };
+  }
+
+  private async getSingleWorkspaceIds(teamIds: string[], userId: string): Promise<string[]> {
+    return Promise.all(teamIds.map(teamId => this.getSingleWorkspace(teamId, userId)));
+  }
+
+  private async getSingleWorkspace(teamId: string, userId: string): Promise<string> {
+    return resolveWorkspaceContext(this.db, teamId, userId, false);
   }
 
   async create(
@@ -1255,7 +1267,7 @@ export class ContactsService {
       role,
     );
     if (accessible.length === 0) {
-      return []; // SAFE fallback instead of 403
+      throw new ForbiddenException("No accessible team found");
       //throw new ForbiddenException('User must be part of a team to create contacts');
     }
 
@@ -1265,12 +1277,14 @@ export class ContactsService {
         : userTeamId || accessible[0];
     await this.ensureCanAccessTeam(teamId, accessible);
 
+    const workspaceInstanceId = await this.getSingleWorkspace(teamId, userId);
     if (dto.leadId)
-      await this.validateLeadForContact(dto.leadId, teamId, userId);
+      await this.validateLeadForContact(dto.leadId, teamId, workspaceInstanceId);
 
     const { rows } = await this.db.query(
       `
       INSERT INTO contacts (
+        workspace_instance_id,
         team_id,
         created_by,
         name,
@@ -1289,7 +1303,7 @@ export class ContactsService {
         updated_at
       )
       VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW()
+        $16,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW()
       )
       RETURNING ${this.returningColumns}
       `,
@@ -1309,6 +1323,7 @@ export class ContactsService {
         dto.notes || null,
         this.normalizeTags(dto.tags),
         dto.lastContactAt || null,
+        workspaceInstanceId,
       ],
     );
     return rows[0];
@@ -1325,7 +1340,7 @@ export class ContactsService {
     const teamId = contact.teamId;
 
     if (dto.leadId !== undefined && dto.leadId != null) {
-      await this.validateLeadForContact(dto.leadId, teamId, userId);
+      await this.validateLeadForContact(dto.leadId, teamId, contact.workspaceInstanceId);
     }
 
     const updates: string[] = [];
@@ -1372,6 +1387,7 @@ export class ContactsService {
         "status_changed",
         `Status changed to ${dto.status}`,
         null,
+        contact.workspaceInstanceId,
       );
     }
 
@@ -1401,6 +1417,7 @@ export class ContactsService {
     }
 
     if (dto.assignedTo !== undefined) {
+      if (dto.assignedTo) await assertWorkspaceAssignee(this.db, teamId, contact.workspaceInstanceId, dto.assignedTo, userId);
       updates.push(`assigned_to = $${paramIndex++}`);
       values.push(dto.assignedTo || null);
       await this.createActivity(
@@ -1410,15 +1427,17 @@ export class ContactsService {
         "assigned",
         dto.assignedTo ? "Agent assigned" : "Agent unassigned",
         null,
+        contact.workspaceInstanceId,
       );
     }
     if (updates.length === 0) return this.findOne(id, userId, userTeamId, role);
     updates.push(`updated_at = NOW()`);
-    values.push(id, teamId);
-    const idParam = values.length - 1;
-    const teamParam = values.length;
+    values.push(id, teamId, contact.workspaceInstanceId);
+    const idParam = values.length - 2;
+    const teamParam = values.length - 1;
+    const scopeParam = values.length;
     const { rows } = await this.db.query(
-      `UPDATE contacts SET ${updates.join(", ")} WHERE id = $${idParam} AND team_id = $${teamParam}
+      `UPDATE contacts SET ${updates.join(", ")} WHERE id = $${idParam} AND team_id = $${teamParam} AND workspace_instance_id IS NOT DISTINCT FROM $${scopeParam}::uuid
        RETURNING ${this.returningColumns}`,
       values,
     );
@@ -1432,9 +1451,10 @@ export class ContactsService {
     role: string,
   ): Promise<void> {
     const contact = await this.findOne(id, userId, userTeamId, role);
-    await this.db.query("DELETE FROM contacts WHERE id = $1 AND team_id = $2", [
+    await this.db.query("DELETE FROM contacts WHERE id = $1 AND team_id = $2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid", [
       id,
       contact.teamId,
+      contact.workspaceInstanceId,
     ]);
   }
 
@@ -1444,7 +1464,8 @@ export class ContactsService {
     teamId: string,
     type: string,
     title: string,
-    sub?: string,
+    sub: string | null,
+    workspaceInstanceId: string,
   ) {
     await this.db.query(
       `
@@ -1454,16 +1475,18 @@ export class ContactsService {
       team_id,
       type,
       title,
-      sub
+      sub,
+      workspace_instance_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6)
+    SELECT $1, $2, $3, $4, $5, $6, c.workspace_instance_id
+    FROM contacts c WHERE c.id = $1 AND c.team_id = $3 AND c.workspace_instance_id = $7
     `,
-      [contactId, userId, teamId, type, title, sub || null],
+      [contactId, userId, teamId, type, title, sub || null, workspaceInstanceId],
     );
   }
 
   async getActivities(contactId: string, user: any) {
-    await this.findOne(contactId, user.id, user.teamId, user.role);
+    const contact = await this.findOne(contactId, user.id, user.teamId, user.role);
 
     const { rows } = await this.db.query(
       `
@@ -1479,10 +1502,11 @@ export class ContactsService {
       u.email AS "userEmail"
     FROM contact_activities ca
     LEFT JOIN users u ON u.id = ca.user_id
-    WHERE ca.contact_id = $1
+    WHERE ca.contact_id = $1 AND ca.team_id = $2
+      AND ca.workspace_instance_id IS NOT DISTINCT FROM $3::uuid
     ORDER BY ca.created_at DESC
     `,
-      [contactId],
+      [contactId, contact.teamId, contact.workspaceInstanceId],
     );
 
     return rows;
@@ -1504,9 +1528,11 @@ export class ContactsService {
       team_id,
       type,
       title,
-      sub
+      sub,
+      workspace_instance_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6)
+    SELECT $1, $2, $3, $4, $5, $6, c.workspace_instance_id
+    FROM contacts c WHERE c.id = $1 AND c.team_id = $3 AND c.workspace_instance_id = $7
     RETURNING
       id,
       contact_id AS "contactId",
@@ -1524,6 +1550,7 @@ export class ContactsService {
         dto.type || "note",
         dto.title || dto.description || "Activity",
         dto.sub || null,
+        contact.workspaceInstanceId,
       ],
     );
 
@@ -1560,12 +1587,13 @@ export class ContactsService {
       OR l.contact_id = $2
     )
       AND l.team_id = $3
+      AND l.workspace_instance_id IS NOT DISTINCT FROM $4::uuid
     ORDER BY
       CASE WHEN l.id = $1 THEN 0 ELSE 1 END,
       l.created_at DESC
     LIMIT 1
     `,
-      [contact.linkedLeadId || null, contact.id, contact.teamId],
+      [contact.linkedLeadId || null, contact.id, contact.teamId, contact.workspaceInstanceId],
     );
 
     return {

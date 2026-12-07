@@ -16,6 +16,8 @@ export interface ChatRequestDto {
   };
 }
 
+export interface AssistantScope { teamId: string; workspaceInstanceId: string; }
+
 export interface AnalyzeLeadDto {
   leadId: string;
   includeSuggestions?: boolean;
@@ -123,7 +125,7 @@ export class AiAssistantService {
   /**
    * Analyze a lead using AI
    */
-  async analyzeLead(dto: AnalyzeLeadDto): Promise<{
+  async analyzeLead(dto: AnalyzeLeadDto, scope: AssistantScope): Promise<{
     analysis: string;
     insights: {
       priority: 'high' | 'medium' | 'low';
@@ -139,8 +141,8 @@ export class AiAssistantService {
     // Fetch lead data
     const { rows } = await this.db.query(
       `SELECT id, name, email, phone, status, notes, source, created_at, updated_at
-       FROM leads WHERE id = $1`,
-      [dto.leadId],
+       FROM leads WHERE id = $1 AND team_id = $2 AND workspace_instance_id = $3`,
+      [dto.leadId, scope.teamId, scope.workspaceInstanceId],
     );
 
     if (rows.length === 0) {
@@ -223,7 +225,7 @@ Format your response as JSON with: analysis, priority, suggestedActions, riskFac
       const suggestions = await this.suggestProperties({
         criteria,
         limit: 5,
-      });
+      }, scope);
       result.propertySuggestions = suggestions;
     }
 
@@ -233,7 +235,7 @@ Format your response as JSON with: analysis, priority, suggestedActions, riskFac
   /**
    * Suggest properties based on criteria
    */
-  async suggestProperties(dto: SuggestPropertiesDto): Promise<PropertySuggestion[]> {
+  async suggestProperties(dto: SuggestPropertiesDto, scope: AssistantScope): Promise<PropertySuggestion[]> {
     if (!this.isConfigured || !this.axiosInstance) {
       throw new BadRequestException('AI Assistant service is not configured');
     }
@@ -243,10 +245,10 @@ Format your response as JSON with: analysis, priority, suggestedActions, riskFac
       SELECT id, title, description, address, city, state, zip_code, price, 
              type, bedrooms, bathrooms, square_feet, status
       FROM properties
-      WHERE status = 'published'
+      WHERE status = 'published' AND team_id = $1 AND workspace_instance_id = $2
     `;
-    const params: any[] = [];
-    let paramIndex = 1;
+    const params: any[] = [scope.teamId, scope.workspaceInstanceId];
+    let paramIndex = 3;
 
     // Add filters
     if (dto.criteria.propertyType) {
@@ -279,19 +281,8 @@ Format your response as JSON with: analysis, priority, suggestedActions, riskFac
       paramIndex++;
     }
 
-    // Team/user filtering
-    if (dto.teamId) {
-      query += ` AND team_id = $${paramIndex}`;
-      params.push(dto.teamId);
-      paramIndex++;
-    } else if (dto.userId) {
-      query += ` AND created_by = $${paramIndex}`;
-      params.push(dto.userId);
-      paramIndex++;
-    }
-
     query += ` ORDER BY created_at DESC LIMIT $${paramIndex}`;
-    params.push(dto.limit || 20);
+    params.push(Math.max(1, Math.min(100, Math.trunc(Number(dto.limit) || 20))));
 
     const { rows } = await this.db.query(query, params);
 

@@ -1,3 +1,4 @@
+import { LegacyCrmScopeGuard } from "../workspaces/legacy-crm-scope.guard";
 import { Module } from '@nestjs/common';
 import { CrmController } from './crm.controller';
 import { CrmService } from './crm.service';
@@ -21,6 +22,7 @@ import { PaymentGuard } from '../auth/guards/payment.guard';
   imports: [DatabaseModule, LeadsModule, SubscriptionsModule, PlansModule],
   controllers: [CrmController, CrmPropertiesController, CrmProjectsController, DealsController, ContactsController],
   providers: [
+    LegacyCrmScopeGuard,
     PaymentGuard,
     CrmService,
     ActivityFeedService,

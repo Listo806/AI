@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from '../workspaces/workspace-context';
 import type { DirectoryLocation } from '../listings/location-directory';
 import {
   Injectable,
@@ -48,6 +49,20 @@ export class PropertiesService {
   ) {}
 
   /** User can assign to team only if they belong to it (member or owner). */
+  private async propertyWorkspace(userId: string, teamId: string | null, legacyOnly = false): Promise<string | null> {
+    if (!teamId) return null;
+    const { rows } = await this.db.query('SELECT 1 FROM workspace_entitlements WHERE team_id=$1 LIMIT 1', [teamId]);
+    if (rows.length) return resolveWorkspaceContext(this.db, teamId, userId, legacyOnly);
+    await this.ensureUserBelongsToTeam(userId, teamId);
+    return null;
+  }
+  private async assertPropertyScope(id: string, userId: string, teamId: string | null): Promise<void> {
+    const workspace = await this.propertyWorkspace(userId, teamId);
+    const { rows } = await this.db.query(`SELECT 1 FROM properties WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid
+      AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`, [id, teamId || null, workspace, userId]);
+    if (!rows.length) throw new ForbiddenException('Property outside selected workspace');
+  }
+
   private async ensureUserBelongsToTeam(
     userId: string,
     teamId: string,
@@ -164,6 +179,7 @@ export class PropertiesService {
       await this.ensureUserBelongsToTeam(userId, resolvedTeamId);
     }
 
+    const workspace = await this.propertyWorkspace(userId, resolvedTeamId);
     const category =
       createPropertyDto.listingType ?? ListingCategory.MARKETPLACE;
     let insertListingType: string;
@@ -203,9 +219,9 @@ export class PropertiesService {
       `INSERT INTO properties (
         title, description, address, city, state, zip_code, price, type, property_type, listing_type, status,
         bedrooms, bathrooms, max_guests, amenities, square_feet, lot_size, year_built, created_by, team_id,
-        latitude, longitude, created_at, updated_at, published_at
+        latitude, longitude, created_at, updated_at, published_at, workspace_instance_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW(), $23)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW(), $23, $24)
       RETURNING id, title, description, address, city, state, zip_code as "zipCode", price, type, status,
                 listing_type as "listingType",
                 bedrooms, bathrooms, max_guests as "maxGuests", amenities,
@@ -238,6 +254,7 @@ export class PropertiesService {
         createPropertyDto.latitude || null,
         createPropertyDto.longitude || null,
         status === PropertyStatus.PUBLISHED ? new Date() : null,
+        workspace,
       ],
     );
 
@@ -248,9 +265,9 @@ export class PropertiesService {
       `INSERT INTO properties (
         title, description, address, city, state, zip_code, price, type, property_type, listing_type, status,
         bedrooms, bathrooms, max_guests, amenities, square_feet, lot_size, year_built, created_by, team_id,
-        latitude, longitude, created_at, updated_at, published_at
+        latitude, longitude, created_at, updated_at, published_at, workspace_instance_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW(), $23)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW(), $23, $24)
       RETURNING id, title, description, address, city, state, zip_code as "zipCode", price, type, status,
                 listing_type as "listingType",
                 bedrooms, bathrooms, max_guests as "maxGuests", amenities,
@@ -283,6 +300,7 @@ export class PropertiesService {
         createPropertyDto.latitude || null,
         createPropertyDto.longitude || null,
         status === PropertyStatus.PUBLISHED ? new Date() : null,
+        workspace,
       ],
     );
 
@@ -305,7 +323,7 @@ export class PropertiesService {
     );
 
     // Fire webhooks (async, never blocks)
-    if (resolvedTeamId) {
+    if (resolvedTeamId && (!workspace || (await this.db.query("SELECT 1 FROM workspace_entitlements WHERE team_id=$1 AND id<>$2 LIMIT 1", [resolvedTeamId, workspace])).rows.length === 0)) {
       this.webhooksService.triggerWebhooks("property.created", resolvedTeamId, {
         id: property.id,
         title: property.title,
@@ -449,7 +467,7 @@ export class PropertiesService {
   SELECT COUNT(*)::int as "matchedLeads"
   FROM leads l
   WHERE
-    (l.team_id = p.team_id OR l.created_by = p.created_by)
+    ((l.team_id = p.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM p.workspace_instance_id) OR (l.team_id IS NULL AND p.team_id IS NULL AND l.created_by = p.created_by))
     AND (
       l.property_id = p.id
       OR (
@@ -474,11 +492,14 @@ export class PropertiesService {
       userRole === "super_admin" ||
       userRole === "developer";
 
-    if (!canViewAll) {
+    if (!canViewAll || teamId) {
       if (teamId) {
         conditions.push(`p.team_id = $${paramCount++}`);
         params.push(teamId);
+        conditions.push(`p.workspace_instance_id IS NOT DISTINCT FROM $${paramCount++}::uuid`);
+        params.push(await this.propertyWorkspace(userId, teamId));
       } else {
+        conditions.push(`p.team_id IS NULL`);
         conditions.push(`p.created_by = $${paramCount++}`);
         params.push(userId);
       }
@@ -584,7 +605,8 @@ export class PropertiesService {
   }
 
 
-  async requestLuxury(id: string, userId: string, role: string) {
+  async requestLuxury(id: string, userId: string, role: string, teamId: string | null = null) {
+    await this.assertPropertyScope(id, userId, teamId);
     const { rows } = await this.db.query(`
       UPDATE properties SET luxury_status='pending', luxury_requested_at=NOW(),
         luxury_reviewed_at=NULL, luxury_reviewed_by=NULL, luxury_review_note=NULL, updated_at=NOW()
@@ -892,7 +914,10 @@ export class PropertiesService {
     if (teamId) {
       conditions.push(`team_id = $${paramCount++}`);
       params.push(teamId);
+      conditions.push(`workspace_instance_id IS NOT DISTINCT FROM $${paramCount++}::uuid`);
+      params.push(await this.propertyWorkspace(userId, teamId));
     } else {
+      conditions.push(`team_id IS NULL`);
       conditions.push(`created_by = $${paramCount++}`);
       params.push(userId);
     }
@@ -972,6 +997,11 @@ export class PropertiesService {
     return this.attachThumbnailUrl(rows[0]);
   }
 
+  async findAuthorized(id: string, userId: string, teamId: string | null, role?: string): Promise<Property | null> {
+    if (!["admin", "super_admin"].includes(role || "")) await this.assertPropertyScope(id, userId, teamId);
+    return this.findById(id);
+  }
+
   async update(
     id: string,
     updatePropertyDto: UpdatePropertyDto,
@@ -982,6 +1012,8 @@ export class PropertiesService {
     if (!property) {
       throw new NotFoundException("Property not found");
     }
+
+    await this.assertPropertyScope(id, userId, teamId);
 
     // Check permissions: user must be creator or team member
     const isCreator = String(property.createdBy) === String(userId);
@@ -994,11 +1026,8 @@ export class PropertiesService {
       );
     }
 
-    if (
-      updatePropertyDto.teamId !== undefined &&
-      updatePropertyDto.teamId !== null
-    ) {
-      await this.ensureUserBelongsToTeam(userId, updatePropertyDto.teamId);
+    if (updatePropertyDto.teamId !== undefined && (updatePropertyDto.teamId || null) !== (property.teamId || null)) {
+      throw new ForbiddenException("Property account reassignment requires a dedicated migration");
     }
 
     const curListingType =
@@ -1255,6 +1284,8 @@ export class PropertiesService {
       throw new NotFoundException("Property not found");
     }
 
+    await this.assertPropertyScope(id, userId, teamId);
+
     // Authorization: admin/super_admin OR creator OR team member (matches update scope)
     const isAdmin = userRole === "super_admin" || userRole === "admin";
     const isCreator = String(property.createdBy) === String(userId);
@@ -1311,6 +1342,8 @@ export class PropertiesService {
     if (!property) {
       throw new NotFoundException("Property not found");
     }
+
+    await this.assertPropertyScope(propertyId, userId, teamId);
 
     // Check permissions: user must be creator or team member
     const isCreator = String(property.createdBy) === String(userId);
@@ -1393,6 +1426,7 @@ export class PropertiesService {
     }
 
     const media = rows[0];
+    await this.assertPropertyScope(media.property_id, userId, teamId);
 
     // Check permissions: user must be creator or team member
     const isCreator = String(media.propertyCreatedBy) === String(userId);
@@ -1479,6 +1513,7 @@ export class PropertiesService {
     }
 
     const media = rows[0];
+    await this.assertPropertyScope(media.property_id, userId, teamId);
 
     // Check permissions: user must be creator or team member
     const isCreator = String(media.propertyCreatedBy) === String(userId);
@@ -1505,7 +1540,7 @@ export class PropertiesService {
     range = "all",
     userRole?: string,
   ) {
-    const scope = this.getScope(userId, teamId, userRole);
+    const scope = await this.getScope(userId, teamId, userRole);
     const period = this.getPropertiesPeriodSql(range);
 
     const summary = await this.getPropertiesDashboardSummary(scope, period);
@@ -1572,8 +1607,8 @@ export class PropertiesService {
   FROM leads l
   LEFT JOIN properties p
     ON (
-      p.team_id = l.team_id
-      OR p.created_by = l.created_by
+      (p.team_id = l.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id)
+      OR (p.team_id IS NULL AND l.team_id IS NULL AND p.created_by = l.created_by)
     )
     AND (
       l.property_id = p.id
@@ -1588,7 +1623,7 @@ export class PropertiesService {
         AND (l.parsed_budget_max IS NULL OR p.price <= l.parsed_budget_max)
       )
     )
-  WHERE ${scope.where.replaceAll("team_id", "l.team_id").replaceAll("created_by", "l.created_by")}
+  WHERE ${scope.where.replaceAll("team_id", "l.team_id").replaceAll("created_by", "l.created_by").replaceAll("workspace_instance_id", "l.workspace_instance_id")}
   GROUP BY l.id
   HAVING COUNT(p.id) > 0
   ORDER BY count DESC, l.created_at DESC
@@ -1597,12 +1632,8 @@ export class PropertiesService {
       scope.params,
     );
 
-    await this.ensureRealEstateWorkspaceSchema();
-    const workspace = await this.getRealEstateWorkspaceData(
-      userId,
-      teamId,
-      userRole,
-    );
+    const multi = teamId && (await this.db.query("SELECT 1 FROM workspace_entitlements WHERE team_id=$1 OFFSET 1 LIMIT 1", [teamId])).rows.length > 0;
+    const workspace = multi ? { buyers: [], sellers: [], showings: [], offers: [], transactions: [], documents: [], commissions: [], commissionSummary: { grossCommission: 0, agentSplit: 0, brokerage: 0, pendingPayout: 0, paid: 0 }, unavailable: true } : await this.getRealEstateWorkspaceData(userId, teamId, userRole);
 
     return {
       range: period.range,
@@ -1678,13 +1709,13 @@ export class PropertiesService {
     };
   }
 
-  private getScope(userId: string, teamId?: string | null, userRole?: string) {
+  private async getScope(userId: string, teamId?: string | null, userRole?: string) {
     const canViewAll =
       userRole === "admin" ||
       userRole === "super_admin" ||
       userRole === "developer";
 
-    if (canViewAll) {
+    if (canViewAll && !teamId) {
       return {
         where: `TRUE`,
         params: [],
@@ -1695,11 +1726,12 @@ export class PropertiesService {
 
     if (teamId) {
       params.push(teamId);
-      return { where: `team_id = $1`, params };
+      params.push(await this.propertyWorkspace(userId, teamId));
+      return { where: `team_id = $1 AND workspace_instance_id IS NOT DISTINCT FROM $2::uuid`, params };
     }
 
     params.push(userId);
-    return { where: `created_by = $1`, params };
+    return { where: `team_id IS NULL AND created_by = $1`, params };
   }
 
   private calcGrowth(current: number, previous: number) {
@@ -1903,7 +1935,7 @@ export class PropertiesService {
     return rows[0] || {};
   }
 
-  private realEstateWorkspaceSchemaReady = false;
+
 
   /**
    * The original Properties module predates the full Real Estate Workspace.
@@ -1911,126 +1943,9 @@ export class PropertiesService {
    * do not already exist elsewhere in the CRM. Buyers reuse leads; sellers
    * reuse property owners/users. No duplicate customer/property tables.
    */
-  private async ensureRealEstateWorkspaceSchema(): Promise<void> {
-    if (this.realEstateWorkspaceSchemaReady) return;
-
-    await this.db.query(`
-      CREATE TABLE IF NOT EXISTS real_estate_showings (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        team_id UUID,
-        created_by UUID NOT NULL,
-        property_id UUID,
-        buyer_lead_id UUID,
-        agent_id UUID,
-        scheduled_at TIMESTAMPTZ,
-        status TEXT NOT NULL DEFAULT 'scheduled',
-        notes TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_showings_team ON real_estate_showings(team_id)`);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_showings_property ON real_estate_showings(property_id)`);
-
-    await this.db.query(`
-      CREATE TABLE IF NOT EXISTS real_estate_offers (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        team_id UUID,
-        created_by UUID NOT NULL,
-        property_id UUID,
-        buyer_lead_id UUID,
-        amount NUMERIC(14,2),
-        asking_price NUMERIC(14,2),
-        status TEXT NOT NULL DEFAULT 'pending',
-        offer_date DATE NOT NULL DEFAULT CURRENT_DATE,
-        notes TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_offers_team ON real_estate_offers(team_id)`);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_offers_property ON real_estate_offers(property_id)`);
-
-    await this.db.query(`
-      CREATE TABLE IF NOT EXISTS real_estate_transactions (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        team_id UUID,
-        created_by UUID NOT NULL,
-        property_id UUID,
-        buyer_lead_id UUID,
-        agent_id UUID,
-        deal_value NUMERIC(14,2),
-        stage TEXT NOT NULL DEFAULT 'under_contract',
-        progress INTEGER NOT NULL DEFAULT 0,
-        closing_date DATE,
-        status TEXT NOT NULL DEFAULT 'active',
-        notes TEXT,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_transactions_team ON real_estate_transactions(team_id)`);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_transactions_property ON real_estate_transactions(property_id)`);
-
-    await this.db.query(`
-      CREATE TABLE IF NOT EXISTS real_estate_documents (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        team_id UUID,
-        created_by UUID NOT NULL,
-        property_id UUID,
-        title TEXT NOT NULL,
-        doc_type TEXT,
-        status TEXT NOT NULL DEFAULT 'pending',
-        signed_count INTEGER NOT NULL DEFAULT 0,
-        signer_count INTEGER NOT NULL DEFAULT 0,
-        progress INTEGER NOT NULL DEFAULT 0,
-        stored_file_id UUID,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_documents_team ON real_estate_documents(team_id)`);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_documents_property ON real_estate_documents(property_id)`);
-
-    await this.db.query(`
-      CREATE TABLE IF NOT EXISTS real_estate_commissions (
-        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-        team_id UUID,
-        created_by UUID NOT NULL,
-        property_id UUID,
-        agent_id UUID,
-        client_lead_id UUID,
-        total_commission NUMERIC(14,2) NOT NULL DEFAULT 0,
-        agent_split_pct NUMERIC(5,2) NOT NULL DEFAULT 50,
-        brokerage_split_pct NUMERIC(5,2) NOT NULL DEFAULT 50,
-        pending_payout NUMERIC(14,2) NOT NULL DEFAULT 0,
-        paid_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
-        payout_date DATE,
-        status TEXT NOT NULL DEFAULT 'pending',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_commissions_team ON real_estate_commissions(team_id)`);
-    await this.db.query(`CREATE INDEX IF NOT EXISTS idx_re_commissions_property ON real_estate_commissions(property_id)`);
-
-    this.realEstateWorkspaceSchemaReady = true;
-  }
-
-  private workspaceWhere(
-    alias: string,
-    userId: string,
-    teamId: string | null,
-    userRole?: string,
-  ) {
-    const canViewAll =
-      userRole === 'admin' ||
-      userRole === 'super_admin' ||
-      userRole === 'developer';
-
-    if (canViewAll) return { where: 'TRUE', params: [] as any[] };
-    if (teamId) return { where: `${alias}.team_id = $1`, params: [teamId] };
-    return { where: `${alias}.created_by = $1`, params: [userId] };
+  private workspaceWhere(alias: string, userId: string, teamId: string | null, workspaceId: string | null) {
+    if (teamId) return { where: `${alias}.team_id=$1 AND ${alias}.workspace_instance_id IS NOT DISTINCT FROM $2::uuid`, params: [teamId, workspaceId] };
+    return { where: `${alias}.team_id IS NULL AND ${alias}.created_by=$1`, params: [userId] };
   }
 
   async getRealEstateWorkspaceData(
@@ -2038,14 +1953,14 @@ export class PropertiesService {
     teamId: string | null,
     userRole?: string,
   ) {
-    await this.ensureRealEstateWorkspaceSchema();
+    const workspaceId = await this.propertyWorkspace(userId, teamId);
 
-    const propertyScope = this.getScope(userId, teamId, userRole);
-    const showingScope = this.workspaceWhere('s', userId, teamId, userRole);
-    const offerScope = this.workspaceWhere('o', userId, teamId, userRole);
-    const txScope = this.workspaceWhere('x', userId, teamId, userRole);
-    const docScope = this.workspaceWhere('d', userId, teamId, userRole);
-    const commissionScope = this.workspaceWhere('c', userId, teamId, userRole);
+    const propertyScope = { where: teamId ? "team_id=$1 AND workspace_instance_id IS NOT DISTINCT FROM $2::uuid" : "team_id IS NULL AND created_by=$1", params: teamId ? [teamId, workspaceId] : [userId] };
+    const showingScope = this.workspaceWhere('s', userId, teamId, workspaceId);
+    const offerScope = this.workspaceWhere('o', userId, teamId, workspaceId);
+    const txScope = this.workspaceWhere('x', userId, teamId, workspaceId);
+    const docScope = this.workspaceWhere('d', userId, teamId, workspaceId);
+    const commissionScope = this.workspaceWhere('c', userId, teamId, workspaceId);
 
     // Buyers are existing CRM leads matched to property inventory. We do not
     // create a second buyer/customer table.
@@ -2057,7 +1972,7 @@ export class PropertiesService {
               COUNT(p.id)::int AS "matchCount"
        FROM leads l
        LEFT JOIN properties p
-         ON (p.team_id = l.team_id OR p.created_by = l.created_by)
+         ON ((p.team_id = l.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id) OR (p.team_id IS NULL AND l.team_id IS NULL AND p.created_by = l.created_by))
         AND (
           l.property_id = p.id OR
           (p.city IS NOT NULL AND l.parsed_city IS NOT NULL AND LOWER(TRIM(p.city)) = LOWER(TRIM(l.parsed_city))) OR
@@ -2065,7 +1980,7 @@ export class PropertiesService {
             AND (l.parsed_budget_min IS NULL OR p.price >= l.parsed_budget_min)
             AND (l.parsed_budget_max IS NULL OR p.price <= l.parsed_budget_max))
         )
-       WHERE ${propertyScope.where.replaceAll('team_id', 'l.team_id').replaceAll('created_by', 'l.created_by')}
+       WHERE ${propertyScope.where.replaceAll('team_id', 'l.team_id').replaceAll('created_by', 'l.created_by').replaceAll('workspace_instance_id', 'l.workspace_instance_id')}
        GROUP BY l.id
        ORDER BY "matchCount" DESC, l.created_at DESC
        LIMIT 40`,
@@ -2083,7 +1998,7 @@ export class PropertiesService {
               COUNT(*) FILTER (WHERE p.status = 'published')::int AS "activeListings"
        FROM properties p
        LEFT JOIN users u ON u.id = p.created_by
-       WHERE ${propertyScope.where.replaceAll('team_id', 'p.team_id').replaceAll('created_by', 'p.created_by')}
+       WHERE ${propertyScope.where.replaceAll('team_id', 'p.team_id').replaceAll('created_by', 'p.created_by').replaceAll('workspace_instance_id', 'p.workspace_instance_id')}
        GROUP BY u.id, u.name, u.email, u.phone
        ORDER BY "listingValue" DESC
        LIMIT 40`,
@@ -2097,8 +2012,8 @@ export class PropertiesService {
               s.agent_id AS "agentId", a.name AS "agentName",
               s.scheduled_at AS "scheduledAt", s.status, s.notes
        FROM real_estate_showings s
-       LEFT JOIN properties p ON p.id = s.property_id
-       LEFT JOIN leads l ON l.id = s.buyer_lead_id
+       LEFT JOIN properties p ON p.id = s.property_id AND p.team_id IS NOT DISTINCT FROM s.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM s.workspace_instance_id AND (s.team_id IS NOT NULL OR p.created_by=s.created_by)
+       LEFT JOIN leads l ON l.id = s.buyer_lead_id AND l.team_id IS NOT DISTINCT FROM s.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM s.workspace_instance_id AND (s.team_id IS NOT NULL OR l.created_by=s.created_by)
        LEFT JOIN users a ON a.id = s.agent_id
        WHERE ${showingScope.where}
        ORDER BY s.scheduled_at ASC NULLS LAST, s.created_at DESC
@@ -2113,8 +2028,8 @@ export class PropertiesService {
               o.amount, COALESCE(o.asking_price, p.price) AS "askingPrice",
               o.status, o.offer_date AS "offerDate", o.notes
        FROM real_estate_offers o
-       LEFT JOIN properties p ON p.id = o.property_id
-       LEFT JOIN leads l ON l.id = o.buyer_lead_id
+       LEFT JOIN properties p ON p.id = o.property_id AND p.team_id IS NOT DISTINCT FROM o.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM o.workspace_instance_id AND (o.team_id IS NOT NULL OR p.created_by=o.created_by)
+       LEFT JOIN leads l ON l.id = o.buyer_lead_id AND l.team_id IS NOT DISTINCT FROM o.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM o.workspace_instance_id AND (o.team_id IS NOT NULL OR l.created_by=o.created_by)
        WHERE ${offerScope.where}
        ORDER BY o.offer_date DESC, o.created_at DESC
        LIMIT 50`,
@@ -2129,8 +2044,8 @@ export class PropertiesService {
               COALESCE(x.deal_value, p.price) AS "dealValue", x.stage,
               x.progress, x.closing_date AS "closingDate", x.status, x.notes
        FROM real_estate_transactions x
-       LEFT JOIN properties p ON p.id = x.property_id
-       LEFT JOIN leads l ON l.id = x.buyer_lead_id
+       LEFT JOIN properties p ON p.id = x.property_id AND p.team_id IS NOT DISTINCT FROM x.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM x.workspace_instance_id AND (x.team_id IS NOT NULL OR p.created_by=x.created_by)
+       LEFT JOIN leads l ON l.id = x.buyer_lead_id AND l.team_id IS NOT DISTINCT FROM x.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM x.workspace_instance_id AND (x.team_id IS NOT NULL OR l.created_by=x.created_by)
        LEFT JOIN users a ON a.id = x.agent_id
        WHERE ${txScope.where}
        ORDER BY x.closing_date ASC NULLS LAST, x.created_at DESC
@@ -2144,7 +2059,7 @@ export class PropertiesService {
               d.signed_count AS "signedCount", d.signer_count AS "signerCount",
               d.progress, d.stored_file_id AS "storedFileId", d.created_at AS "createdAt"
        FROM real_estate_documents d
-       LEFT JOIN properties p ON p.id = d.property_id
+       LEFT JOIN properties p ON p.id = d.property_id AND p.team_id IS NOT DISTINCT FROM d.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id AND (d.team_id IS NOT NULL OR p.created_by=d.created_by)
        WHERE ${docScope.where}
        ORDER BY d.created_at DESC
        LIMIT 50`,
@@ -2162,9 +2077,9 @@ export class PropertiesService {
               c.pending_payout AS "pendingPayout", c.paid_amount AS "paidAmount",
               c.payout_date AS "payoutDate", c.status
        FROM real_estate_commissions c
-       LEFT JOIN properties p ON p.id = c.property_id
+       LEFT JOIN properties p ON p.id = c.property_id AND p.team_id IS NOT DISTINCT FROM c.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id AND (c.team_id IS NOT NULL OR p.created_by=c.created_by)
        LEFT JOIN users a ON a.id = c.agent_id
-       LEFT JOIN leads l ON l.id = c.client_lead_id
+       LEFT JOIN leads l ON l.id = c.client_lead_id AND l.team_id IS NOT DISTINCT FROM c.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM c.workspace_instance_id AND (c.team_id IS NOT NULL OR l.created_by=c.created_by)
        WHERE ${commissionScope.where}
        ORDER BY c.payout_date ASC NULLS LAST, c.created_at DESC
        LIMIT 50`,
@@ -2220,15 +2135,25 @@ export class PropertiesService {
     userId: string,
     teamId: string | null,
   ) {
-    await this.ensureRealEstateWorkspaceSchema();
+    const workspaceId = await this.propertyWorkspace(userId, teamId);
     const resolvedTeamId = teamId || null;
+    for (const [table, id] of [['properties', body.propertyId], ['leads', body.buyerLeadId], ['leads', body.clientLeadId]]) {
+      if (!id) continue;
+      const { rows } = await this.db.query(`SELECT 1 FROM ${table} WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`, [id, resolvedTeamId, workspaceId, userId]);
+      if (!rows.length) throw new ForbiddenException('Linked record outside selected workspace');
+    }
+    if (body.agentId) await assertWorkspaceAssignee(this.db, resolvedTeamId, workspaceId, body.agentId, userId);
+    if (body.storedFileId) {
+      const { rows } = await this.db.query('SELECT 1 FROM stored_files WHERE id=$1 AND user_id=$2 AND team_id IS NOT DISTINCT FROM $3::uuid', [body.storedFileId,userId,resolvedTeamId]);
+      if (!rows.length || resolvedTeamId) throw new ForbiddenException('File workspace authorization unavailable');
+    }
 
     if (section === 'showings') {
       const { rows } = await this.db.query(
         `INSERT INTO real_estate_showings
-           (team_id, created_by, property_id, buyer_lead_id, agent_id, scheduled_at, status, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-        [resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
+           (workspace_instance_id, team_id, created_by, property_id, buyer_lead_id, agent_id, scheduled_at, status, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        [workspaceId, resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
          body.agentId || null, body.scheduledAt || null, body.status || 'scheduled', body.notes || null],
       );
       return rows[0];
@@ -2237,9 +2162,9 @@ export class PropertiesService {
     if (section === 'offers') {
       const { rows } = await this.db.query(
         `INSERT INTO real_estate_offers
-           (team_id, created_by, property_id, buyer_lead_id, amount, asking_price, status, offer_date, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-        [resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
+           (workspace_instance_id, team_id, created_by, property_id, buyer_lead_id, amount, asking_price, status, offer_date, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [workspaceId, resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
          body.amount || null, body.askingPrice || null, body.status || 'pending', body.offerDate || new Date(), body.notes || null],
       );
       return rows[0];
@@ -2248,9 +2173,9 @@ export class PropertiesService {
     if (section === 'transactions') {
       const { rows } = await this.db.query(
         `INSERT INTO real_estate_transactions
-           (team_id, created_by, property_id, buyer_lead_id, agent_id, deal_value, stage, progress, closing_date, status, notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-        [resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
+           (workspace_instance_id, team_id, created_by, property_id, buyer_lead_id, agent_id, deal_value, stage, progress, closing_date, status, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+        [workspaceId, resolvedTeamId, userId, body.propertyId || null, body.buyerLeadId || null,
          body.agentId || null, body.dealValue || null, body.stage || 'under_contract',
          Math.max(0, Math.min(100, Number(body.progress || 0))), body.closingDate || null,
          body.status || 'active', body.notes || null],
@@ -2262,9 +2187,9 @@ export class PropertiesService {
       if (!body.title) throw new BadRequestException('Document title is required');
       const { rows } = await this.db.query(
         `INSERT INTO real_estate_documents
-           (team_id, created_by, property_id, title, doc_type, status, signed_count, signer_count, progress, stored_file_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [resolvedTeamId, userId, body.propertyId || null, body.title, body.docType || null,
+           (workspace_instance_id, team_id, created_by, property_id, title, doc_type, status, signed_count, signer_count, progress, stored_file_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [workspaceId, resolvedTeamId, userId, body.propertyId || null, body.title, body.docType || null,
          body.status || 'pending', Number(body.signedCount || 0), Number(body.signerCount || 0),
          Math.max(0, Math.min(100, Number(body.progress || 0))), body.storedFileId || null],
       );
@@ -2274,10 +2199,10 @@ export class PropertiesService {
     if (section === 'commissions') {
       const { rows } = await this.db.query(
         `INSERT INTO real_estate_commissions
-           (team_id, created_by, property_id, agent_id, client_lead_id, total_commission,
+           (workspace_instance_id, team_id, created_by, property_id, agent_id, client_lead_id, total_commission,
             agent_split_pct, brokerage_split_pct, pending_payout, paid_amount, payout_date, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-        [resolvedTeamId, userId, body.propertyId || null, body.agentId || null,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+        [workspaceId, resolvedTeamId, userId, body.propertyId || null, body.agentId || null,
          body.clientLeadId || null, Number(body.totalCommission || 0),
          Number(body.agentSplitPct ?? 50), Number(body.brokerageSplitPct ?? 50),
          Number(body.pendingPayout || 0), Number(body.paidAmount || 0),

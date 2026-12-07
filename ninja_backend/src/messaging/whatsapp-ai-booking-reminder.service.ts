@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { AiUnitsService } from '../ai-units/ai-units.service';
 import { DatabaseService } from '../database/database.service';
 import { TwilioWhatsAppService } from './twilio-whatsapp.service';
 
@@ -22,6 +23,7 @@ export class WhatsAppAiBookingReminderService {
   constructor(
     private readonly db: DatabaseService,
     private readonly twilioWhatsApp: TwilioWhatsAppService,
+    private readonly aiUnits: AiUnitsService,
   ) {}
 
   @Cron(CronExpression.EVERY_10_MINUTES)
@@ -36,9 +38,9 @@ export class WhatsAppAiBookingReminderService {
                  WHERE c.lead_id = a.lead_id
                  ORDER BY c.updated_at DESC LIMIT 1) AS conversation_id
         FROM appointments a
-        JOIN ai_agent_appointment_rules r
+        JOIN ai_instance_appointment_rules_read r
           ON r.team_id = a.team_id AND r.booking_enabled = true
-        JOIN leads l ON l.id = a.lead_id
+        JOIN leads l ON l.id = a.lead_id AND l.team_id = a.team_id
         WHERE a.wa_reminder_sent_at IS NULL
           AND a.lead_id IS NOT NULL
           AND COALESCE(a.reminder_minutes_before, 0) > 0
@@ -57,6 +59,8 @@ export class WhatsAppAiBookingReminderService {
     }
 
     for (const row of due) {
+      try { await this.aiUnits.resolveLeadAiScope(row.team_id,row.lead_id); }
+      catch { this.logger.warn(`Reminder workspace unavailable for appointment ${row.id}`); continue; }
       if (!row.conversation_id) {
         // No conversation to attach the message to — mark handled so the sweep
         // does not keep re-scanning this row every 10 minutes.

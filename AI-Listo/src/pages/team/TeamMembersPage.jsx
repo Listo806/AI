@@ -1,3 +1,4 @@
+import WorkspaceBillingPermissions from "./components/WorkspaceBillingPermissions";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ROLE_STYLES } from "./utils/teamConstants";
@@ -319,6 +320,7 @@ export default function TeamMembersPage() {
         <Users />
         <h1 className="team-page-title">{t("team.pageTitle")}</h1>
       </div>
+      <WorkspaceBillingPermissions key={selectedTeamId || "none"} teamId={selectedTeamId} />
       <div className="team-members-header-actions">
         {seatUsage && (
           <span

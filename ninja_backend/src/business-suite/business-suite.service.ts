@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import { resolveBusinessAccountScope } from './business-account-scope';
 
 type ResourceKey =
   | 'followUps'
@@ -417,25 +418,33 @@ export class BusinessSuiteService {
   }
 
   private async accessibleTeamIds(user: any): Promise<string[]> {
-    if (!user?.id) throw new ForbiddenException('Missing authenticated user');
-    if (String(user.role || '').toLowerCase() === 'owner') {
-      const { rows } = await this.db.query(
-        `SELECT t.id
-           FROM teams t
-          WHERE t.owner_id = $1
-             OR t.id = (SELECT team_id FROM users WHERE id = $1 AND team_id IS NOT NULL LIMIT 1)`,
-        [user.id],
-      );
-      return rows.map((r: any) => r.id);
-    }
-    return user.teamId ? [user.teamId] : [];
+    return resolveBusinessAccountScope(this.db, user);
   }
 
   private async oneTeam(user: any, requested?: string | null): Promise<string> {
     const ids = await this.accessibleTeamIds(user);
-    const teamId = requested && ids.includes(requested) ? requested : user.teamId && ids.includes(user.teamId) ? user.teamId : ids[0];
+    if (requested && !ids.includes(requested)) throw new ForbiddenException('Requested account is outside your Business Suite scope');
+    const teamId = requested || (user.teamId && ids.includes(user.teamId) ? user.teamId : ids[0]);
     if (!teamId) throw new ForbiddenException('You do not have access to a Business Suite team');
     return teamId;
+  }
+
+  // Keep the legacy account gate until tasks, files and billing are instance safe.
+  private async businessInstance(user: any, teamId: string): Promise<string | null> {
+    if ([user.role, user.internalRole].some(role => ['super_admin', 'super-admin'].includes(String(role || '').toLowerCase()))) return null;
+    const { rows } = await this.db.query(`SELECT id FROM workspace_entitlements WHERE team_id=$1 AND workspace_id='business' AND status='active'`, [teamId]);
+    if (rows.length !== 1) throw new ForbiddenException('Business workspace is not uniquely resolved');
+    return rows[0].id;
+  }
+
+  private async assertResourceLinks(teamId: string, instance: string | null, fields: [string, any][]) {
+    const tables: Record<string, string> = { category_id: 'business_categories', estimate_id: 'business_estimates', invoice_id: 'business_invoices', contact_id: 'contacts' };
+    for (const [field, value] of fields) {
+      const table = tables[field];
+      if (!table || value == null) continue;
+      const { rows } = await this.db.query(`SELECT id FROM ${table} WHERE id=$1 AND team_id=$2 AND ($3::uuid IS NULL OR workspace_instance_id=$3)`, [value, teamId, instance]);
+      if (!rows.length) throw new BadRequestException(`Selected ${field} is outside this workspace`);
+    }
   }
 
   private async assertContact(teamId: string, contactId?: string | null) {
@@ -447,12 +456,12 @@ export class BusinessSuiteService {
     if (!rows.length) throw new BadRequestException('Selected contact is outside this workspace');
   }
 
-  private async log(teamId: string, userId: string, entityType: string, entityId: string | null, action: string, title: string, details?: string | null, amount?: number | null) {
+  private async log(teamId: string, userId: string, entityType: string, entityId: string | null, action: string, title: string, details?: string | null, amount?: number | null, instance?: string | null) {
     await this.db.query(
       `INSERT INTO business_activity
-        (team_id, user_id, entity_type, entity_id, action, title, details, amount)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [teamId, userId, entityType, entityId, action, title, details ?? null, amount ?? null],
+        (team_id, user_id, entity_type, entity_id, action, title, details, amount, workspace_instance_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [teamId, userId, entityType, entityId, action, title, details ?? null, amount ?? null, instance ?? null],
     );
   }
 
@@ -478,8 +487,9 @@ export class BusinessSuiteService {
     if (!ids.length) return { data: [], total: 0, page: 1, limit: 20 };
 
     const { page, limit, offset } = this.page(query);
-    const params: any[] = [ids];
-    let where = `team_id = ANY($1::uuid[])`;
+    const instance = await this.businessInstance(user, ids[0]);
+    const params: any[] = [ids, instance];
+    let where = `team_id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2)`;
 
     if (query.search) {
       const qIndex = params.push(`%${String(query.search).trim()}%`);
@@ -513,8 +523,10 @@ export class BusinessSuiteService {
     const fields = this.pickWritable(body, cfg.writable);
     if (!fields.length) throw new BadRequestException('No supported fields provided');
 
-    const cols = ['team_id', 'created_by', ...fields.map(([k]) => k)];
-    const values = [teamId, user.id, ...fields.map(([, v]) => v)];
+    const instance = await this.businessInstance(user, teamId);
+    await this.assertResourceLinks(teamId, instance, fields);
+    const cols = ['team_id', 'created_by', 'workspace_instance_id', ...fields.map(([k]) => k)];
+    const values = [teamId, user.id, instance, ...fields.map(([, v]) => v)];
     const placeholders = values.map((_, i) => `$${i + 1}`).join(',');
 
     const { rows } = await this.db.query(
@@ -524,7 +536,7 @@ export class BusinessSuiteService {
       values,
     );
     const row = rows[0];
-    await this.log(teamId, user.id, key, row.id, 'created', `${key} created`, row.title || row.name || row.description || null, Number(row.amount || row.total || 0) || null);
+    await this.log(teamId, user.id, key, row.id, 'created', `${key} created`, row.title || row.name || row.description || null, Number(row.amount || row.total || 0) || null, row.workspace_instance_id);
     return row;
   }
 
@@ -535,25 +547,29 @@ export class BusinessSuiteService {
     const fields = this.pickWritable(body, cfg.writable);
     if (!fields.length) throw new BadRequestException('No supported fields provided');
 
-    const existing = await this.db.query(`SELECT * FROM ${cfg.table} WHERE id = $1 AND team_id = ANY($2::uuid[])`, [id, ids]);
+    if (!ids.length) throw new NotFoundException('Record not found');
+    const instance = await this.businessInstance(user, ids[0]);
+    const existing = await this.db.query(`SELECT * FROM ${cfg.table} WHERE id = $1 AND team_id = ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3)`, [id, ids, instance]);
     if (!existing.rows.length) throw new NotFoundException('Record not found');
     const teamId = existing.rows[0].team_id;
+    await this.assertResourceLinks(teamId, instance, fields);
     if (body.contactId || body.contact_id) await this.assertContact(teamId, body.contactId ?? body.contact_id);
 
     const values = fields.map(([, v]) => v);
     const set = fields.map(([k], i) => `${k} = $${i + 1}`).join(', ');
-    values.push(id, ids);
+    values.push(id, ids, instance);
 
     const { rows } = await this.db.query(
       `UPDATE ${cfg.table}
           SET ${set}, updated_at = NOW()
-        WHERE id = $${values.length - 1}
-          AND team_id = ANY($${values.length}::uuid[])
+        WHERE id = $${values.length - 2}
+          AND team_id = ANY($${values.length - 1}::uuid[])
+          AND ($${values.length}::uuid IS NULL OR workspace_instance_id=$${values.length})
         RETURNING *`,
       values,
     );
     if (!rows.length) throw new NotFoundException('Record not found');
-    await this.log(teamId, user.id, key, id, 'updated', `${key} updated`);
+    await this.log(teamId, user.id, key, id, 'updated', `${key} updated`,null,null,rows[0].workspace_instance_id);
     return rows[0];
   }
 
@@ -561,14 +577,16 @@ export class BusinessSuiteService {
     await this.ensureSchema();
     const cfg = RESOURCES[key];
     const ids = await this.accessibleTeamIds(user);
+    if (!ids.length) throw new NotFoundException('Record not found');
+    const instance = await this.businessInstance(user, ids[0]);
     const { rows } = await this.db.query(
       `DELETE FROM ${cfg.table}
-        WHERE id = $1 AND team_id = ANY($2::uuid[])
-        RETURNING id, team_id`,
-      [id, ids],
+        WHERE id = $1 AND team_id = ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3)
+        RETURNING id, team_id, workspace_instance_id`,
+      [id, ids, instance],
     );
     if (!rows.length) throw new NotFoundException('Record not found');
-    await this.log(rows[0].team_id, user.id, key, id, 'deleted', `${key} deleted`);
+    await this.log(rows[0].team_id, user.id, key, id, 'deleted', `${key} deleted`,null,null,rows[0].workspace_instance_id);
     return { success: true };
   }
 
@@ -577,8 +595,9 @@ export class BusinessSuiteService {
     const ids = await this.accessibleTeamIds(user);
     const { page, limit, offset } = this.page(query);
     if (!ids.length) return { data: [], total: 0, page, limit };
-    const params: any[] = [ids];
-    let where = `tt.team_id = ANY($1::uuid[]) AND ('business-suite' = ANY(tt.labels) OR tt.task_type = 'business')`;
+    const instance = await this.businessInstance(user, ids[0]);
+    const params: any[] = [ids, instance];
+    let where = `tt.team_id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR tt.workspace_instance_id=$2) AND ('business-suite' = ANY(tt.labels) OR tt.task_type = 'business')`;
     if (query.search) {
       params.push(`%${String(query.search).trim()}%`);
       where += ` AND (tt.title ILIKE $${params.length} OR COALESCE(tt.description,'') ILIKE $${params.length})`;
@@ -600,14 +619,23 @@ export class BusinessSuiteService {
     return { data: rows, total: count.rows[0]?.count ?? 0, page, limit };
   }
 
+  private async assertTaskAssignee(teamId: string, instance: string | null, assignee: string | null) {
+    if (!assignee) return;
+    const { rows } = await this.db.query(`SELECT 1 FROM teams t WHERE t.id=$1 AND (t.owner_id=$2 OR (EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active') AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=t.id AND w.user_id=$2 AND w.workspace_instance_id=$3))))`, [teamId,assignee,instance]);
+    if (!rows.length) throw new BadRequestException('Assignee is outside this workspace');
+  }
+
   async createTask(user: any, body: any) {
     await this.ensureSchema();
     const teamId = await this.oneTeam(user, body?.teamId);
+    if (!body?.title) throw new BadRequestException('title is required');
+    const instance = await this.businessInstance(user, teamId);
+    await this.assertTaskAssignee(teamId, instance, body?.assignedTo ?? null);
     const labels = Array.from(new Set([...(Array.isArray(body?.labels) ? body.labels : []), 'business-suite']));
     const { rows } = await this.db.query(
       `INSERT INTO team_tasks
-        (team_id,title,description,status,priority,task_type,assigned_to,created_by,due_date,progress,labels)
-       VALUES ($1,$2,$3,$4,$5,'business',$6,$7,$8,$9,$10)
+        (team_id,title,description,status,priority,task_type,assigned_to,created_by,due_date,progress,labels,workspace_instance_id)
+       VALUES ($1,$2,$3,$4,$5,'business',$6,$7,$8,$9,$10,$11)
        RETURNING *`,
       [
         teamId,
@@ -620,15 +648,18 @@ export class BusinessSuiteService {
         body?.dueDate ?? null,
         Number(body?.progress) || 0,
         labels,
+        instance,
       ],
     );
-    if (!body?.title) throw new BadRequestException('title is required');
-    await this.log(teamId, user.id, 'task', rows[0].id, 'created', `Task: ${rows[0].title}`);
+    await this.log(teamId, user.id, 'task', rows[0].id, 'created', `Task: ${rows[0].title}`,null,null,rows[0].workspace_instance_id);
     return rows[0];
   }
 
   async updateTask(user: any, id: string, body: any) {
     const ids = await this.accessibleTeamIds(user);
+    if (!ids.length) throw new NotFoundException('Task not found');
+    const instance = await this.businessInstance(user, ids[0]);
+    if (body?.assignedTo !== undefined) await this.assertTaskAssignee(ids[0], instance, body.assignedTo);
     const fields: [string, any][] = [];
     const map: Record<string, string> = {
       title: 'title', description: 'description', status: 'status', priority: 'priority',
@@ -638,7 +669,7 @@ export class BusinessSuiteService {
     if (!fields.length) throw new BadRequestException('No supported fields provided');
     const values = fields.map(([,v]) => v);
     const set = fields.map(([k],i) => `${k} = $${i+1}`).join(', ');
-    values.push(id, ids);
+    values.push(id, ids, instance);
     const { rows } = await this.db.query(
       `UPDATE team_tasks
           SET ${set}, updated_at = NOW(),
@@ -647,28 +678,31 @@ export class BusinessSuiteService {
                   ? '$' + (fields.findIndex(([k]) => k === 'status') + 1)
                   : 'status'
               }, status) = 'completed' THEN COALESCE(completed_at,NOW()) ELSE completed_at END
-        WHERE id = $${values.length-1}
-          AND team_id = ANY($${values.length}::uuid[])
+        WHERE id = $${values.length-2}
+          AND team_id = ANY($${values.length-1}::uuid[])
+          AND ($${values.length}::uuid IS NULL OR workspace_instance_id=$${values.length})
           AND ('business-suite' = ANY(labels) OR task_type='business')
         RETURNING *`,
       values,
     );
     if (!rows.length) throw new NotFoundException('Task not found');
-    await this.log(rows[0].team_id, user.id, 'task', id, 'updated', `Task: ${rows[0].title}`);
+    await this.log(rows[0].team_id, user.id, 'task', id, 'updated', `Task: ${rows[0].title}`,null,null,rows[0].workspace_instance_id);
     return rows[0];
   }
 
   async deleteTask(user: any, id: string) {
     const ids = await this.accessibleTeamIds(user);
+    if (!ids.length) throw new NotFoundException('Task not found');
+    const instance = await this.businessInstance(user, ids[0]);
     const { rows } = await this.db.query(
       `DELETE FROM team_tasks
-        WHERE id=$1 AND team_id=ANY($2::uuid[])
+        WHERE id=$1 AND team_id=ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3)
           AND ('business-suite'=ANY(labels) OR task_type='business')
-        RETURNING id,team_id,title`,
-      [id, ids],
+        RETURNING id,team_id,title,workspace_instance_id`,
+      [id, ids, instance],
     );
     if (!rows.length) throw new NotFoundException('Task not found');
-    await this.log(rows[0].team_id, user.id, 'task', id, 'deleted', `Task: ${rows[0].title}`);
+    await this.log(rows[0].team_id, user.id, 'task', id, 'deleted', `Task: ${rows[0].title}`,null,null,rows[0].workspace_instance_id);
     return { success: true };
   }
 
@@ -676,8 +710,9 @@ export class BusinessSuiteService {
     const ids = await this.accessibleTeamIds(user);
     const { page, limit, offset } = this.page(query);
     if (!ids.length) return { data: [], total: 0, page, limit };
-    const params: any[] = [ids];
-    let where = `team_id = ANY($1::uuid[]) AND (folder = 'business-suite' OR folder LIKE 'business-suite/%')`;
+    const instance = await this.businessInstance(user, ids[0]);
+    const params: any[] = [ids, instance];
+    let where = `team_id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND (folder = 'business-suite' OR folder LIKE 'business-suite/%')`;
     if (query.search) {
       params.push(`%${String(query.search).trim()}%`);
       where += ` AND original_name ILIKE $${params.length}`;
@@ -714,11 +749,23 @@ export class BusinessSuiteService {
     return { items: normalized, subtotal, tax };
   }
 
+  private async assertLineItems(teamId: string, instance: string | null, items: any[]) {
+    for (const item of items) {
+      if (!item.item_id) continue;
+      const table = item.item_type === 'product' ? 'business_products' : item.item_type === 'service' ? 'business_services' : null;
+      if (!table) throw new BadRequestException('Invalid linked item type');
+      const { rows } = await this.db.query(`SELECT id FROM ${table} WHERE id=$1 AND team_id=$2 AND ($3::uuid IS NULL OR workspace_instance_id=$3)`, [item.item_id, teamId, instance]);
+      if (!rows.length) throw new BadRequestException('Linked item is outside this workspace');
+    }
+  }
+
   async createEstimate(user: any, body: any) {
     await this.ensureSchema();
     const teamId = await this.oneTeam(user, body?.teamId);
-    await this.assertContact(teamId, body?.contactId);
+    const instance = await this.businessInstance(user, teamId);
+    await this.assertResourceLinks(teamId, instance, [['contact_id', body?.contactId], ['estimate_id', body?.estimateId]]);
     const t = this.totalsFromItems(body?.items);
+    await this.assertLineItems(teamId, instance, t.items);
     const discount = Math.max(0, Number(body?.discountAmount) || 0);
     const total = Math.max(0, t.subtotal + t.tax - discount);
     const number = body?.estimateNumber || `EST-${Date.now().toString().slice(-8)}`;
@@ -728,21 +775,21 @@ export class BusinessSuiteService {
       await client.query('BEGIN');
       const est = await client.query(
         `INSERT INTO business_estimates
-          (team_id,created_by,estimate_number,contact_id,customer_name,status,valid_until,currency,subtotal,tax_amount,discount_amount,total,notes,sent_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          (team_id,created_by,estimate_number,contact_id,customer_name,status,valid_until,currency,subtotal,tax_amount,discount_amount,total,notes,sent_at,workspace_instance_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
          RETURNING *`,
-        [teamId,user.id,number,body?.contactId??null,body?.customerName??null,body?.status??'draft',body?.validUntil??null,body?.currency??'USD',t.subtotal,t.tax,discount,total,body?.notes??null,(body?.status==='sent'?new Date():null)],
+        [teamId,user.id,number,body?.contactId??null,body?.customerName??null,body?.status??'draft',body?.validUntil??null,body?.currency??'USD',t.subtotal,t.tax,discount,total,body?.notes??null,(body?.status==='sent'?new Date():null),instance],
       );
       for (const item of t.items) {
         await client.query(
           `INSERT INTO business_estimate_items
-            (team_id,estimate_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [teamId,est.rows[0].id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order],
+            (team_id,estimate_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order,workspace_instance_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [teamId,est.rows[0].id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order,est.rows[0].workspace_instance_id],
         );
       }
       await client.query('COMMIT');
-      await this.log(teamId,user.id,'estimate',est.rows[0].id,'created',`Estimate ${number}`,null,total);
+      await this.log(teamId,user.id,'estimate',est.rows[0].id,'created',`Estimate ${number}`,null,total,est.rows[0].workspace_instance_id);
       return est.rows[0];
     } catch (e) {
       await client.query('ROLLBACK');
@@ -757,23 +804,24 @@ export class BusinessSuiteService {
     const row = await this.updateResource(user, 'estimates', id, body);
     if (Array.isArray(body?.items)) {
       const t = this.totalsFromItems(body.items);
+      await this.assertLineItems(row.team_id, row.workspace_instance_id, t.items);
       const discount = Math.max(0, Number(body?.discountAmount ?? row.discount_amount) || 0);
       const total = Math.max(0, t.subtotal + t.tax - discount);
       const client = await this.db.getClient();
       try {
         await client.query('BEGIN');
-        await client.query(`DELETE FROM business_estimate_items WHERE estimate_id=$1 AND team_id=$2`, [id,row.team_id]);
+        await client.query(`DELETE FROM business_estimate_items WHERE estimate_id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`, [id,row.team_id,row.workspace_instance_id]);
         for (const item of t.items) {
           await client.query(
             `INSERT INTO business_estimate_items
-              (team_id,estimate_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-            [row.team_id,id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order],
+              (team_id,estimate_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order,workspace_instance_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [row.team_id,id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order,row.workspace_instance_id],
           );
         }
         await client.query(
-          `UPDATE business_estimates SET subtotal=$1,tax_amount=$2,discount_amount=$3,total=$4,updated_at=NOW() WHERE id=$5 AND team_id=$6`,
-          [t.subtotal,t.tax,discount,total,id,row.team_id],
+          `UPDATE business_estimates SET subtotal=$1,tax_amount=$2,discount_amount=$3,total=$4,updated_at=NOW() WHERE id=$5 AND team_id=$6 AND workspace_instance_id IS NOT DISTINCT FROM $7::uuid`,
+          [t.subtotal,t.tax,discount,total,id,row.team_id,row.workspace_instance_id],
         );
         await client.query('COMMIT');
         return { ...row, subtotal:t.subtotal, tax_amount:t.tax, discount_amount:discount, total };
@@ -790,9 +838,11 @@ export class BusinessSuiteService {
   async createInvoice(user: any, body: any) {
     await this.ensureSchema();
     const teamId = await this.oneTeam(user, body?.teamId);
-    await this.assertContact(teamId, body?.contactId);
+    const instance = await this.businessInstance(user, teamId);
+    await this.assertResourceLinks(teamId, instance, [['contact_id', body?.contactId], ['estimate_id', body?.estimateId]]);
     const t = this.totalsFromItems(body?.items);
-    const discount = Math.max(0, Number(body?.discountAmount) || 0);
+    await this.assertLineItems(teamId, instance, t.items);
+      const discount = Math.max(0, Number(body?.discountAmount) || 0);
     const total = Math.max(0, t.subtotal + t.tax - discount);
     const number = body?.invoiceNumber || `INV-${Date.now().toString().slice(-8)}`;
 
@@ -801,21 +851,21 @@ export class BusinessSuiteService {
       await client.query('BEGIN');
       const inv = await client.query(
         `INSERT INTO business_invoices
-          (team_id,created_by,estimate_id,invoice_number,contact_id,customer_name,status,issue_date,due_date,currency,subtotal,tax_amount,discount_amount,total,amount_paid,outstanding,notes)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,CURRENT_DATE),$9,$10,$11,$12,$13,$14,0,$14,$15)
+          (team_id,created_by,estimate_id,invoice_number,contact_id,customer_name,status,issue_date,due_date,currency,subtotal,tax_amount,discount_amount,total,amount_paid,outstanding,notes,workspace_instance_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,CURRENT_DATE),$9,$10,$11,$12,$13,$14,0,$14,$15,$16)
          RETURNING *`,
-        [teamId,user.id,body?.estimateId??null,number,body?.contactId??null,body?.customerName??null,body?.status??'open',body?.issueDate??null,body?.dueDate??null,body?.currency??'USD',t.subtotal,t.tax,discount,total,body?.notes??null],
+        [teamId,user.id,body?.estimateId??null,number,body?.contactId??null,body?.customerName??null,body?.status??'open',body?.issueDate??null,body?.dueDate??null,body?.currency??'USD',t.subtotal,t.tax,discount,total,body?.notes??null,instance],
       );
       for (const item of t.items) {
         await client.query(
           `INSERT INTO business_invoice_items
-            (team_id,invoice_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-          [teamId,inv.rows[0].id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order],
+            (team_id,invoice_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order,workspace_instance_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [teamId,inv.rows[0].id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order,inv.rows[0].workspace_instance_id],
         );
       }
       await client.query('COMMIT');
-      await this.log(teamId,user.id,'invoice',inv.rows[0].id,'created',`Invoice ${number}`,null,total);
+      await this.log(teamId,user.id,'invoice',inv.rows[0].id,'created',`Invoice ${number}`,null,total,inv.rows[0].workspace_instance_id);
       return inv.rows[0];
     } catch(e) {
       await client.query('ROLLBACK');
@@ -829,18 +879,19 @@ export class BusinessSuiteService {
     const row = await this.updateResource(user, 'invoices', id, body);
     if (Array.isArray(body?.items)) {
       const t = this.totalsFromItems(body.items);
+      await this.assertLineItems(row.team_id, row.workspace_instance_id, t.items);
       const discount = Math.max(0, Number(body?.discountAmount ?? row.discount_amount) || 0);
       const total = Math.max(0, t.subtotal + t.tax - discount);
       const client = await this.db.getClient();
       try {
         await client.query('BEGIN');
-        await client.query(`DELETE FROM business_invoice_items WHERE invoice_id=$1 AND team_id=$2`, [id,row.team_id]);
+        await client.query(`DELETE FROM business_invoice_items WHERE invoice_id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`, [id,row.team_id,row.workspace_instance_id]);
         for (const item of t.items) {
           await client.query(
             `INSERT INTO business_invoice_items
-              (team_id,invoice_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-            [row.team_id,id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order],
+              (team_id,invoice_id,item_type,item_id,description,quantity,unit_price,tax_rate,line_total,sort_order,workspace_instance_id)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [row.team_id,id,item.item_type,item.item_id,item.description,item.quantity,item.unit_price,item.tax_rate,item.line_total,item.sort_order,row.workspace_instance_id],
           );
         }
         await client.query(
@@ -849,11 +900,11 @@ export class BusinessSuiteService {
                   outstanding=GREATEST($4-amount_paid,0),
                   status=CASE WHEN amount_paid >= $4 AND $4 > 0 THEN 'paid' ELSE status END,
                   updated_at=NOW()
-            WHERE id=$5 AND team_id=$6`,
-          [t.subtotal,t.tax,discount,total,id,row.team_id],
+            WHERE id=$5 AND team_id=$6 AND workspace_instance_id IS NOT DISTINCT FROM $7::uuid`,
+          [t.subtotal,t.tax,discount,total,id,row.team_id,row.workspace_instance_id],
         );
         await client.query('COMMIT');
-        return (await this.db.query(`SELECT * FROM business_invoices WHERE id=$1`,[id])).rows[0];
+        return (await this.db.query(`SELECT * FROM business_invoices WHERE id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`,[id,row.team_id,row.workspace_instance_id])).rows[0];
       } catch(e) {
         await client.query('ROLLBACK');
         throw e;
@@ -867,13 +918,14 @@ export class BusinessSuiteService {
   async convertEstimateToInvoice(user: any, id: string) {
     await this.ensureSchema();
     const ids = await this.accessibleTeamIds(user);
-    const est = await this.db.query(`SELECT * FROM business_estimates WHERE id=$1 AND team_id=ANY($2::uuid[])`,[id,ids]);
+    const instance = ids.length ? await this.businessInstance(user, ids[0]) : null;
+    const est = await this.db.query(`SELECT * FROM business_estimates WHERE id=$1 AND team_id=ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3)`,[id,ids,instance]);
     if (!est.rows.length) throw new NotFoundException('Estimate not found');
     const items = await this.db.query(
       `SELECT item_type AS "itemType", item_id AS "itemId", description, quantity,
               unit_price AS "unitPrice", tax_rate AS "taxRate"
-         FROM business_estimate_items WHERE estimate_id=$1 AND team_id=$2 ORDER BY sort_order`,
-      [id,est.rows[0].team_id],
+         FROM business_estimate_items WHERE estimate_id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid ORDER BY sort_order`,
+      [id,est.rows[0].team_id,est.rows[0].workspace_instance_id],
     );
     const invoice = await this.createInvoice(user,{
       teamId:est.rows[0].team_id,
@@ -886,19 +938,19 @@ export class BusinessSuiteService {
       status:'open',
       items:items.rows,
     });
-    await this.db.query(`UPDATE business_estimates SET status='converted',updated_at=NOW() WHERE id=$1 AND team_id=$2`,[id,est.rows[0].team_id]);
+    await this.db.query(`UPDATE business_estimates SET status='converted',updated_at=NOW() WHERE id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`,[id,est.rows[0].team_id,est.rows[0].workspace_instance_id]);
     return invoice;
   }
 
-  private async recalcInvoice(teamId: string, invoiceId: string) {
-    const p = await this.db.query(
+  private async recalcInvoice(teamId: string, invoiceId: string, instance: string | null, executor: { query: (text: string, params?: any[]) => Promise<any> } = this.db) {
+    const p = await executor.query(
       `SELECT COALESCE(SUM(amount),0)::numeric AS paid
          FROM business_invoice_payments
-        WHERE team_id=$1 AND invoice_id=$2 AND status='succeeded'`,
-      [teamId,invoiceId],
+        WHERE team_id=$1 AND invoice_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND status='succeeded'`,
+      [teamId,invoiceId,instance],
     );
     const paid = Number(p.rows[0]?.paid || 0);
-    const { rows } = await this.db.query(
+    const { rows } = await executor.query(
       `UPDATE business_invoices
           SET amount_paid=$1,
               outstanding=GREATEST(total-$1,0),
@@ -910,9 +962,9 @@ export class BusinessSuiteService {
               END,
               paid_at=CASE WHEN total > 0 AND $1 >= total THEN COALESCE(paid_at,NOW()) ELSE NULL END,
               updated_at=NOW()
-        WHERE team_id=$2 AND id=$3
+        WHERE team_id=$2 AND id=$3 AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid
         RETURNING *`,
-      [paid,teamId,invoiceId],
+      [paid,teamId,invoiceId,instance],
     );
     return rows[0];
   }
@@ -920,51 +972,81 @@ export class BusinessSuiteService {
   async createPayment(user: any, body: any) {
     if (!body?.invoiceId && !body?.invoice_id) throw new BadRequestException('invoiceId is required');
     const ids = await this.accessibleTeamIds(user);
+    const instance = ids.length ? await this.businessInstance(user, ids[0]) : null;
     const invoiceId = body.invoiceId ?? body.invoice_id;
-    const inv = await this.db.query(`SELECT * FROM business_invoices WHERE id=$1 AND team_id=ANY($2::uuid[])`,[invoiceId,ids]);
+    const client = await this.db.getClient();
+    try {
+    await client.query('BEGIN');
+    const inv = await client.query(`SELECT * FROM business_invoices WHERE id=$1 AND team_id=ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3) FOR UPDATE`,[invoiceId,ids,instance]);
     if (!inv.rows.length) throw new NotFoundException('Invoice not found');
     const teamId=inv.rows[0].team_id;
     const amount=Number(body?.amount)||0;
-    if (amount <= 0) throw new BadRequestException('Payment amount must be greater than zero');
-    const { rows }=await this.db.query(
+    if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException('Payment amount must be greater than zero');
+    if (body?.currency && body.currency !== inv.rows[0].currency) throw new BadRequestException('Payment currency must match invoice currency');
+    const { rows }=await client.query(
       `INSERT INTO business_invoice_payments
-       (team_id,created_by,invoice_id,amount,currency,method,reference,status,paid_at,notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,NOW()),$10)
+       (team_id,created_by,invoice_id,amount,currency,method,reference,status,paid_at,notes,workspace_instance_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,COALESCE($9,NOW()),$10,$11)
        RETURNING *`,
-      [teamId,user.id,invoiceId,amount,body?.currency??inv.rows[0].currency??'USD',body?.method??null,body?.reference??null,body?.status??'succeeded',body?.paidAt??null,body?.notes??null],
+      [teamId,user.id,invoiceId,amount,body?.currency??inv.rows[0].currency??'USD',body?.method??null,body?.reference??null,body?.status??'succeeded',body?.paidAt??null,body?.notes??null,inv.rows[0].workspace_instance_id],
     );
-    const invoice=await this.recalcInvoice(teamId,invoiceId);
-    await this.log(teamId,user.id,'payment',rows[0].id,'created',`Payment for ${inv.rows[0].invoice_number}`,body?.method??null,amount);
+    const invoice=await this.recalcInvoice(teamId,invoiceId,inv.rows[0].workspace_instance_id,client);
+    await client.query(`INSERT INTO business_activity(team_id,user_id,entity_type,entity_id,action,title,details,amount,workspace_instance_id) VALUES($1,$2,'payment',$3,'created',$4,$5,$6,$7)`,[teamId,user.id,rows[0].id,`Payment for ${inv.rows[0].invoice_number}`,body?.method??null,amount,rows[0].workspace_instance_id]);
+    await client.query('COMMIT');
     return { payment:rows[0],invoice };
+    } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
   }
 
   async updatePayment(user: any,id:string,body:any) {
-    const row=await this.updateResource(user,'payments',id,body);
-    const invoice=await this.recalcInvoice(row.team_id,row.invoice_id);
-    return { payment:row,invoice };
+    return this.mutatePayment(user,id,body,false);
   }
 
   async deletePayment(user:any,id:string) {
-    await this.ensureSchema();
-    const ids=await this.accessibleTeamIds(user);
-    const { rows }=await this.db.query(
-      `DELETE FROM business_invoice_payments WHERE id=$1 AND team_id=ANY($2::uuid[]) RETURNING *`,
-      [id,ids],
-    );
-    if(!rows.length) throw new NotFoundException('Payment not found');
-    const invoice=await this.recalcInvoice(rows[0].team_id,rows[0].invoice_id);
-    await this.log(rows[0].team_id,user.id,'payment',id,'deleted','Payment deleted');
-    return { success:true,invoice };
+    return this.mutatePayment(user,id,null,true);
   }
 
+  private async mutatePayment(user:any,id:string,body:any,remove:boolean) {
+    await this.ensureSchema();
+    const ids=await this.accessibleTeamIds(user);
+    if (!ids.length) throw new NotFoundException('Payment not found');
+    const instance=await this.businessInstance(user,ids[0]);
+    const fields=this.pickWritable(body,RESOURCES.payments.writable);
+    if (!remove && !fields.length) throw new BadRequestException('No supported fields provided');
+    const client=await this.db.getClient();
+    try {
+      await client.query('BEGIN');
+      const lookup=await client.query(`SELECT * FROM business_invoice_payments WHERE id=$1 AND team_id=ANY($2::uuid[]) AND ($3::uuid IS NULL OR workspace_instance_id=$3)`,[id,ids,instance]);
+      const old=lookup.rows[0];
+      if (!old) throw new NotFoundException('Payment not found');
+      const invoiceLock=await client.query(`SELECT * FROM business_invoices WHERE id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid FOR UPDATE`,[old.invoice_id,old.team_id,old.workspace_instance_id]);
+      if (!invoiceLock.rows.length) throw new NotFoundException('Invoice not found');
+      const locked=await client.query(`SELECT * FROM business_invoice_payments WHERE id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND invoice_id=$4 FOR UPDATE`,[id,old.team_id,old.workspace_instance_id,old.invoice_id]);
+      if (!locked.rows.length) throw new NotFoundException('Payment not found');
+      const current=locked.rows[0];
+      const changes=Object.fromEntries(fields);
+      if (!remove && 'invoice_id' in changes && changes.invoice_id!==current.invoice_id) throw new BadRequestException('Payment invoice cannot be changed; delete and recreate the payment');
+      if (!remove && 'amount' in changes && (!Number.isFinite(Number(changes.amount)) || Number(changes.amount)<=0)) throw new BadRequestException('Payment amount must be greater than zero');
+      if (!remove && 'currency' in changes && changes.currency!==invoiceLock.rows[0].currency) throw new BadRequestException('Payment currency must match invoice currency');
+      const params:any[]=[id,current.team_id,current.workspace_instance_id,current.invoice_id];
+      const where='id=$1 AND team_id=$2 AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND invoice_id=$4';
+      const set=fields.map(([key,value])=>{params.push(value);return `${key}=$${params.length}`;}).join(',');
+      const result=await client.query(remove?`DELETE FROM business_invoice_payments WHERE ${where} RETURNING *`:`UPDATE business_invoice_payments SET ${set},updated_at=NOW() WHERE ${where} RETURNING *`,params);
+      const row=result.rows[0];
+      const invoice=await this.recalcInvoice(current.team_id,current.invoice_id,current.workspace_instance_id,client);
+      await client.query(`INSERT INTO business_activity(team_id,user_id,entity_type,entity_id,action,title,workspace_instance_id) VALUES($1,$2,'payment',$3,$4,$5,$6)`,[current.team_id,user.id,id,remove?'deleted':'updated',remove?'Payment deleted':'Payment updated',current.workspace_instance_id]);
+      await client.query('COMMIT');
+      return remove?{success:true,invoice}:{payment:row,invoice};
+    } catch(error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
+  }
 
   async listCustomers(user: any, query: any = {}) {
     await this.ensureSchema();
     const ids = await this.accessibleTeamIds(user);
     const { page, limit, offset } = this.page(query);
     if (!ids.length) return { data: [], total: 0, page, limit };
-    const params: any[] = [ids];
-    let where = `team_id = ANY($1::uuid[])`;
+    const instance=await this.businessInstance(user,ids[0]);
+    const params: any[] = [ids,instance];
+    let where = `team_id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2)`;
     if (query.search) {
       params.push(`%${String(query.search).trim()}%`);
       where += ` AND (name ILIKE $${params.length} OR COALESCE(email,'') ILIKE $${params.length} OR COALESCE(phone,'') ILIKE $${params.length})`;
@@ -984,11 +1066,12 @@ export class BusinessSuiteService {
     await this.ensureSchema();
     const ids = await this.accessibleTeamIds(user);
     if (!ids.length) return { allCustomers:0, companies:0, contacts:0, customerGroups:0, segments:0 };
+    const instance=await this.businessInstance(user,ids[0]);
     const [contacts, companies, groups, segments] = await Promise.all([
-      this.db.query(`SELECT COUNT(*)::int AS count FROM contacts WHERE team_id=ANY($1::uuid[])`, [ids]),
-      this.db.query(`SELECT COUNT(*)::int AS count FROM business_companies WHERE team_id=ANY($1::uuid[]) AND active=TRUE`, [ids]),
-      this.db.query(`SELECT COUNT(*)::int AS count FROM business_customer_groups WHERE team_id=ANY($1::uuid[]) AND active=TRUE`, [ids]),
-      this.db.query(`SELECT COUNT(*)::int AS count FROM business_segments WHERE team_id=ANY($1::uuid[]) AND active=TRUE`, [ids]),
+      this.db.query(`SELECT COUNT(*)::int AS count FROM contacts WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2)`, [ids,instance]),
+      this.db.query(`SELECT COUNT(*)::int AS count FROM business_companies WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE`, [ids,instance]),
+      this.db.query(`SELECT COUNT(*)::int AS count FROM business_customer_groups WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE`, [ids,instance]),
+      this.db.query(`SELECT COUNT(*)::int AS count FROM business_segments WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE`, [ids,instance]),
     ]);
     const contactCount = Number(contacts.rows[0]?.count || 0);
     const companyCount = Number(companies.rows[0]?.count || 0);
@@ -1005,6 +1088,7 @@ export class BusinessSuiteService {
     await this.ensureSchema();
     const ids=await this.accessibleTeamIds(user);
     if(!ids.length) return this.emptyOverview();
+    const instance = await this.businessInstance(user, ids[0]);
 
     const [invoiceKpi,taskKpi,estimateKpi,ops,billing,catalog,activity]=await Promise.all([
       this.db.query(
@@ -1012,49 +1096,49 @@ export class BusinessSuiteService {
                 COALESCE(SUM(amount_paid),0)::numeric AS paid_amount,
                 COALESCE(SUM(outstanding),0)::numeric AS outstanding,
                 COUNT(*) FILTER (WHERE outstanding > 0)::int AS outstanding_invoices
-           FROM business_invoices WHERE team_id=ANY($1::uuid[])`,
-        [ids],
+           FROM business_invoices WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2)`,
+        [ids,instance],
       ),
       this.db.query(
         `SELECT COUNT(*) FILTER (WHERE status NOT IN ('completed','cancelled'))::int AS open_tasks,
                 COUNT(*) FILTER (WHERE status NOT IN ('completed','cancelled') AND due_date < NOW())::int AS overdue_tasks
            FROM team_tasks
-          WHERE team_id=ANY($1::uuid[]) AND ('business-suite'=ANY(labels) OR task_type='business')`,
-        [ids],
+          WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND ('business-suite'=ANY(labels) OR task_type='business')`,
+        [ids,instance],
       ),
       this.db.query(
         `SELECT COUNT(*) FILTER (WHERE status IN ('sent','accepted','converted'))::int AS estimates_sent,
                 COALESCE(SUM(total) FILTER (WHERE status IN ('sent','accepted','converted')),0)::numeric AS estimates_amount
-           FROM business_estimates WHERE team_id=ANY($1::uuid[])`,
-        [ids],
+           FROM business_estimates WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2)`,
+        [ids,instance],
       ),
       this.db.query(
         `SELECT
-          (SELECT COUNT(*) FROM team_tasks WHERE team_id=ANY($1::uuid[]) AND ('business-suite'=ANY(labels) OR task_type='business') AND status NOT IN ('completed','cancelled'))::int AS tasks,
-          (SELECT COUNT(*) FROM business_follow_ups WHERE team_id=ANY($1::uuid[]) AND status NOT IN ('completed','cancelled'))::int AS follow_ups,
-          (SELECT COUNT(*) FROM stored_files WHERE team_id=ANY($1::uuid[]) AND (folder='business-suite' OR folder LIKE 'business-suite/%'))::int AS documents,
-          (SELECT COUNT(*) FROM business_work_items WHERE team_id=ANY($1::uuid[]) AND status NOT IN ('completed','cancelled'))::int AS work_items`,
-        [ids],
+          (SELECT COUNT(*) FROM team_tasks WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND ('business-suite'=ANY(labels) OR task_type='business') AND status NOT IN ('completed','cancelled'))::int AS tasks,
+          (SELECT COUNT(*) FROM business_follow_ups WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND status NOT IN ('completed','cancelled'))::int AS follow_ups,
+          (SELECT COUNT(*) FROM stored_files WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND (folder='business-suite' OR folder LIKE 'business-suite/%'))::int AS documents,
+          (SELECT COUNT(*) FROM business_work_items WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND status NOT IN ('completed','cancelled'))::int AS work_items`,
+        [ids,instance],
       ),
       this.db.query(
         `SELECT
-          (SELECT COUNT(*) FROM business_estimates WHERE team_id=ANY($1::uuid[]))::int AS estimates,
-          (SELECT COUNT(*) FROM business_invoices WHERE team_id=ANY($1::uuid[]))::int AS invoices,
-          (SELECT COUNT(*) FROM business_invoice_payments WHERE team_id=ANY($1::uuid[]) AND status='succeeded')::int AS payments,
-          (SELECT COUNT(*) FROM business_expenses WHERE team_id=ANY($1::uuid[]))::int AS expenses`,
-        [ids],
+          (SELECT COUNT(*) FROM business_estimates WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2))::int AS estimates,
+          (SELECT COUNT(*) FROM business_invoices WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2))::int AS invoices,
+          (SELECT COUNT(*) FROM business_invoice_payments WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND status='succeeded')::int AS payments,
+          (SELECT COUNT(*) FROM business_expenses WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2))::int AS expenses`,
+        [ids,instance],
       ),
       this.db.query(
         `SELECT
-          (SELECT COUNT(*) FROM business_products WHERE team_id=ANY($1::uuid[]) AND active=TRUE)::int AS products,
-          (SELECT COUNT(*) FROM business_services WHERE team_id=ANY($1::uuid[]) AND active=TRUE)::int AS services,
-          (SELECT COUNT(*) FROM business_price_lists WHERE team_id=ANY($1::uuid[]) AND active=TRUE)::int AS price_lists,
-          (SELECT COUNT(*) FROM business_categories WHERE team_id=ANY($1::uuid[]) AND active=TRUE)::int AS categories`,
-        [ids],
+          (SELECT COUNT(*) FROM business_products WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE)::int AS products,
+          (SELECT COUNT(*) FROM business_services WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE)::int AS services,
+          (SELECT COUNT(*) FROM business_price_lists WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE)::int AS price_lists,
+          (SELECT COUNT(*) FROM business_categories WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND active=TRUE)::int AS categories`,
+        [ids,instance],
       ),
       this.db.query(
-        `SELECT * FROM business_activity WHERE team_id=ANY($1::uuid[]) ORDER BY created_at DESC LIMIT 12`,
-        [ids],
+        `SELECT * FROM business_activity WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) ORDER BY created_at DESC LIMIT 12`,
+        [ids,instance],
       ),
     ]);
 
@@ -1105,38 +1189,40 @@ export class BusinessSuiteService {
   async listActivity(user:any,limitRaw?:string) {
     await this.ensureSchema();
     const ids=await this.accessibleTeamIds(user);
+    const instance = ids.length ? await this.businessInstance(user, ids[0]) : null;
     const limit=Math.min(100,Math.max(1,Number(limitRaw)||30));
     if(!ids.length) return [];
     return (await this.db.query(
-      `SELECT * FROM business_activity WHERE team_id=ANY($1::uuid[]) ORDER BY created_at DESC LIMIT $2`,
-      [ids,limit],
+      `SELECT * FROM business_activity WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) ORDER BY created_at DESC LIMIT $3`,
+      [ids,instance,limit],
     )).rows;
   }
 
   async getReports(user:any,query:any={}) {
     await this.ensureSchema();
     const ids=await this.accessibleTeamIds(user);
+    const instance = ids.length ? await this.businessInstance(user, ids[0]) : null;
     if(!ids.length) return { revenue:[], expenses:[], invoiceStatus:[] };
     const months=Math.min(24,Math.max(1,Number(query.months)||12));
     const [revenue,expenses,status]=await Promise.all([
       this.db.query(
         `SELECT date_trunc('month',paid_at)::date AS month,COALESCE(SUM(amount),0)::numeric AS amount
            FROM business_invoice_payments
-          WHERE team_id=ANY($1::uuid[]) AND status='succeeded' AND paid_at >= NOW()-($2||' months')::interval
+          WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND status='succeeded' AND paid_at >= NOW()-($3||' months')::interval
           GROUP BY 1 ORDER BY 1`,
-        [ids,months],
+        [ids,instance,months],
       ),
       this.db.query(
         `SELECT date_trunc('month',expense_date)::date AS month,COALESCE(SUM(amount),0)::numeric AS amount
            FROM business_expenses
-          WHERE team_id=ANY($1::uuid[]) AND expense_date >= CURRENT_DATE-($2||' months')::interval
+          WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) AND expense_date >= CURRENT_DATE-($3||' months')::interval
           GROUP BY 1 ORDER BY 1`,
-        [ids,months],
+        [ids,instance,months],
       ),
       this.db.query(
         `SELECT status,COUNT(*)::int AS count,COALESCE(SUM(total),0)::numeric AS amount
-           FROM business_invoices WHERE team_id=ANY($1::uuid[]) GROUP BY status ORDER BY count DESC`,
-        [ids],
+           FROM business_invoices WHERE team_id=ANY($1::uuid[]) AND ($2::uuid IS NULL OR workspace_instance_id=$2) GROUP BY status ORDER BY count DESC`,
+        [ids,instance],
       ),
     ]);
     return { revenue:revenue.rows,expenses:expenses.rows,invoiceStatus:status.rows };
@@ -1145,6 +1231,11 @@ export class BusinessSuiteService {
   async getSettings(user:any) {
     await this.ensureSchema();
     const teamId=await this.oneTeam(user);
+    const instance=await this.businessInstance(user,teamId);
+    if(instance){
+      await this.db.query(`INSERT INTO business_instance_settings(team_id,workspace_instance_id) VALUES($1,$2) ON CONFLICT DO NOTHING`,[teamId,instance]);
+      return (await this.db.query(`SELECT * FROM business_instance_settings WHERE team_id=$1 AND workspace_instance_id=$2`,[teamId,instance])).rows[0];
+    }
     await this.db.query(`INSERT INTO business_settings(team_id) VALUES($1) ON CONFLICT(team_id) DO NOTHING`,[teamId]);
     return (await this.db.query(`SELECT * FROM business_settings WHERE team_id=$1`,[teamId])).rows[0];
   }
@@ -1152,11 +1243,18 @@ export class BusinessSuiteService {
   async updateSettings(user:any,body:any) {
     await this.ensureSchema();
     const teamId=await this.oneTeam(user,body?.teamId);
+    const instance=await this.businessInstance(user,teamId);
     const currency=String(body?.currency||'USD').slice(0,8).toUpperCase();
     const invoicePrefix=String(body?.invoicePrefix||'INV').slice(0,20);
     const estimatePrefix=String(body?.estimatePrefix||'EST').slice(0,20);
     const terms=Math.max(0,Number(body?.paymentTermsDays)||0);
     const tax=Math.max(0,Number(body?.taxRate)||0);
+    if(instance){
+      const {rows}=await this.db.query(`INSERT INTO business_instance_settings(team_id,workspace_instance_id,currency,invoice_prefix,estimate_prefix,payment_terms_days,tax_rate,updated_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(team_id,workspace_instance_id) DO UPDATE SET currency=EXCLUDED.currency,invoice_prefix=EXCLUDED.invoice_prefix,estimate_prefix=EXCLUDED.estimate_prefix,payment_terms_days=EXCLUDED.payment_terms_days,tax_rate=EXCLUDED.tax_rate,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *`,[teamId,instance,currency,invoicePrefix,estimatePrefix,terms,tax,user.id]);
+      await this.log(teamId,user.id,'settings',null,'updated','Business Suite settings updated',null,null,instance);
+      return rows[0];
+    }
     const { rows }=await this.db.query(
       `INSERT INTO business_settings(team_id,currency,invoice_prefix,estimate_prefix,payment_terms_days,tax_rate,updated_by)
        VALUES($1,$2,$3,$4,$5,$6,$7)

@@ -3132,7 +3132,7 @@ export class TeamsService {
                 AND due_date IS NOT NULL
                 AND completed_at IS NOT NULL
             )::int AS completed_with_due
-          FROM team_tasks
+          FROM legacy_shared_tasks
           WHERE team_id = $1
         ),
         project_totals AS (
@@ -3153,7 +3153,7 @@ export class TeamsService {
             COUNT(tt.id)::int AS assigned,
             COUNT(tt.id) FILTER (WHERE tt.status = 'completed')::int AS completed
           FROM team_members tm
-          LEFT JOIN team_tasks tt
+          LEFT JOIN legacy_shared_tasks tt
             ON tt.team_id = tm.team_id
            AND tt.assigned_to = tm.user_id
           WHERE tm.team_id = $1
@@ -3187,7 +3187,7 @@ export class TeamsService {
       ),
       this.db.query(
         `SELECT status AS key, COUNT(*)::int AS count
-           FROM team_tasks
+           FROM legacy_shared_tasks
           WHERE team_id = $1
           GROUP BY status
           ORDER BY count DESC`,
@@ -3195,7 +3195,7 @@ export class TeamsService {
       ),
       this.db.query(
         `SELECT priority AS key, COUNT(*)::int AS count
-           FROM team_tasks
+           FROM legacy_shared_tasks
           WHERE team_id = $1
           GROUP BY priority
           ORDER BY count DESC`,
@@ -3218,7 +3218,7 @@ export class TeamsService {
           ),0)::int AS "loggedMinutes"
         FROM team_members tm
         JOIN users u ON u.id = tm.user_id
-        LEFT JOIN team_tasks tt
+        LEFT JOIN legacy_shared_tasks tt
           ON tt.team_id = tm.team_id
          AND tt.assigned_to = tm.user_id
         WHERE tm.team_id = $1
@@ -3237,7 +3237,7 @@ export class TeamsService {
           tt.due_date AS "dueDate",
           tt.status,
           tt.priority
-        FROM team_tasks tt
+        FROM legacy_shared_tasks tt
         LEFT JOIN projects p ON p.id = tt.project_id AND p.team_id = tt.team_id
         WHERE tt.team_id = $1
           AND tt.status NOT IN ('completed','cancelled')
@@ -3261,7 +3261,7 @@ export class TeamsService {
           COUNT(tt.id) FILTER (WHERE tt.status = 'completed')::int AS "completedTasks"
         FROM projects p
         LEFT JOIN users u ON u.id = p.owner_id
-        LEFT JOIN team_tasks tt ON tt.project_id = p.id AND tt.team_id = p.team_id
+        LEFT JOIN legacy_shared_tasks tt ON tt.project_id = p.id AND tt.team_id = p.team_id
         WHERE p.team_id = $1
         GROUP BY p.id,u.name,u.email
         ORDER BY p.updated_at DESC NULLS LAST, p.created_at DESC
@@ -3359,7 +3359,7 @@ export class TeamsService {
 
     const count = await this.db.query(
       `SELECT COUNT(*)::int AS total
-         FROM team_tasks tt
+         FROM legacy_shared_tasks tt
          LEFT JOIN projects p ON p.id = tt.project_id
          LEFT JOIN users u ON u.id = tt.assigned_to
         WHERE ${where}`,
@@ -3392,7 +3392,7 @@ export class TeamsService {
           FROM team_time_entries te
           WHERE te.team_id = tt.team_id AND te.task_id = tt.id
         ),0)::int AS "loggedMinutes"
-      FROM team_tasks tt
+      FROM legacy_shared_tasks tt
       LEFT JOIN projects p ON p.id = tt.project_id AND p.team_id = tt.team_id
       LEFT JOIN users u ON u.id = tt.assigned_to
       WHERE ${where}
@@ -3450,7 +3450,7 @@ export class TeamsService {
 
     const result = await this.db.query(
       `
-      INSERT INTO team_tasks (
+      INSERT INTO legacy_shared_tasks (
         team_id, project_id, title, description, status, priority, task_type,
         assigned_to, created_by, due_date, progress, estimated_minutes, labels,
         completed_at, created_at, updated_at
@@ -3494,7 +3494,7 @@ export class TeamsService {
     await this.ensureWorkspaceSchema();
 
     const existingResult = await this.db.query(
-      `SELECT * FROM team_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
+      `SELECT * FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
       [taskId, teamId],
     );
     const existing = existingResult.rows[0];
@@ -3517,7 +3517,7 @@ export class TeamsService {
 
     const result = await this.db.query(
       `
-      UPDATE team_tasks SET
+      UPDATE legacy_shared_tasks SET
         project_id = CASE WHEN $3::boolean THEN $4::uuid ELSE project_id END,
         title = CASE WHEN $5::boolean THEN $6 ELSE title END,
         description = CASE WHEN $7::boolean THEN $8 ELSE description END,
@@ -3602,7 +3602,7 @@ export class TeamsService {
   async deleteWorkspaceTask(teamId: string, taskId: string, userId: string) {
     await this.ensureWorkspaceSchema();
     const result = await this.db.query(
-      `DELETE FROM team_tasks WHERE id = $1 AND team_id = $2 RETURNING id,title`,
+      `DELETE FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 RETURNING id,title`,
       [taskId, teamId],
     );
     if (!result.rows.length) throw new NotFoundException('Task not found.');
@@ -3618,7 +3618,7 @@ export class TeamsService {
     if (!minutes) throw new BadRequestException('Minutes must be greater than 0.');
 
     const taskResult = await this.db.query(
-      `SELECT id,project_id,title FROM team_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
+      `SELECT id,project_id,title FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
       [taskId, teamId],
     );
     const task = taskResult.rows[0];
@@ -3693,7 +3693,7 @@ export class TeamsService {
         this.db.query(
           `SELECT COUNT(*)::int AS total
              FROM team_time_entries te
-             LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+             LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
              LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
              LEFT JOIN users u ON u.id = te.user_id
             WHERE ${where}`,
@@ -3714,7 +3714,7 @@ export class TeamsService {
              te.started_at AS "startedAt",
              te.created_at AS "createdAt"
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
            LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
            LEFT JOIN users u ON u.id = te.user_id
            WHERE ${where}
@@ -3730,7 +3730,7 @@ export class TeamsService {
              COUNT(DISTINCT te.project_id) FILTER (WHERE te.project_id IS NOT NULL)::int AS "projectsTracked",
              COUNT(DISTINCT te.task_id) FILTER (WHERE te.task_id IS NOT NULL)::int AS "tasksTracked"
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
            LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
            LEFT JOIN users u ON u.id = te.user_id
            WHERE ${where}`,
@@ -3743,7 +3743,7 @@ export class TeamsService {
              COALESCE(SUM(te.minutes),0)::int AS minutes,
              COUNT(*)::int AS entries
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
            LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
            LEFT JOIN users u ON u.id = te.user_id
            WHERE ${where}
@@ -3758,7 +3758,7 @@ export class TeamsService {
              COALESCE(SUM(te.minutes),0)::int AS minutes,
              COUNT(*)::int AS entries
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
            LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
            LEFT JOIN users u ON u.id = te.user_id
            WHERE ${where}
@@ -3773,7 +3773,7 @@ export class TeamsService {
              COALESCE(SUM(te.minutes),0)::int AS minutes,
              COUNT(*)::int AS entries
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id AND tt.team_id = te.team_id
            LEFT JOIN projects p ON p.id = te.project_id AND p.team_id = te.team_id
            LEFT JOIN users u ON u.id = te.user_id
            WHERE ${where}
@@ -3861,20 +3861,20 @@ export class TeamsService {
                AND completed_at IS NOT NULL
            )::int AS "completedWithDue",
            COALESCE(AVG(progress),0)::numeric(10,1) AS "avgProgress"
-         FROM team_tasks
+         FROM legacy_shared_tasks
          WHERE ${taskDateWhere}`,
         [teamId, dateFrom, dateTo],
       ),
       this.db.query(
         `SELECT status AS key,COUNT(*)::int AS count
-         FROM team_tasks
+         FROM legacy_shared_tasks
          WHERE ${taskDateWhere}
          GROUP BY status ORDER BY count DESC`,
         [teamId, dateFrom, dateTo],
       ),
       this.db.query(
         `SELECT priority AS key,COUNT(*)::int AS count
-         FROM team_tasks
+         FROM legacy_shared_tasks
          WHERE ${taskDateWhere}
          GROUP BY priority ORDER BY count DESC`,
         [teamId, dateFrom, dateTo],
@@ -3893,7 +3893,7 @@ export class TeamsService {
            COALESCE(AVG(tt.progress),0)::numeric(10,1) AS "avgProgress"
          FROM team_members tm
          JOIN users u ON u.id = tm.user_id
-         LEFT JOIN team_tasks tt
+         LEFT JOIN legacy_shared_tasks tt
            ON tt.team_id = tm.team_id
           AND tt.assigned_to = tm.user_id
           AND ($2::timestamptz IS NULL OR tt.created_at >= $2::timestamptz)
@@ -3910,7 +3910,7 @@ export class TeamsService {
            COUNT(tt.id) FILTER (WHERE tt.status = 'completed')::int AS completed,
            COALESCE(AVG(tt.progress),0)::numeric(10,1) AS "avgProgress"
          FROM projects p
-         LEFT JOIN team_tasks tt
+         LEFT JOIN legacy_shared_tasks tt
            ON tt.project_id = p.id
           AND tt.team_id = p.team_id
           AND ($2::timestamptz IS NULL OR tt.created_at >= $2::timestamptz)
@@ -3950,7 +3950,7 @@ export class TeamsService {
            CURRENT_DATE,
            INTERVAL '1 day'
          ) day
-         LEFT JOIN team_tasks tt
+         LEFT JOIN legacy_shared_tasks tt
            ON tt.team_id = $1
           AND tt.created_at >= day
           AND tt.created_at < day + INTERVAL '1 day'
@@ -3980,7 +3980,7 @@ export class TeamsService {
         `SELECT tt.id,tt.title AS name,p.name AS project,
                 tt.due_date AS "dueDate",tt.status,tt.priority,
                 COALESCE(u.name,u.email) AS assignee
-         FROM team_tasks tt
+         FROM legacy_shared_tasks tt
          LEFT JOIN projects p ON p.id = tt.project_id AND p.team_id = tt.team_id
          LEFT JOIN users u ON u.id = tt.assigned_to
          WHERE tt.team_id = $1
@@ -4074,7 +4074,7 @@ export class TeamsService {
         COUNT(tt.id) FILTER (WHERE tt.status = 'completed')::int AS "completedTasks"
       FROM projects p
       LEFT JOIN users u ON u.id = p.owner_id
-      LEFT JOIN team_tasks tt ON tt.project_id = p.id AND tt.team_id = p.team_id
+      LEFT JOIN legacy_shared_tasks tt ON tt.project_id = p.id AND tt.team_id = p.team_id
       WHERE p.team_id = $1
       GROUP BY p.id,u.name,u.email
       ORDER BY p.updated_at DESC NULLS LAST,p.created_at DESC
@@ -4186,7 +4186,7 @@ export class TeamsService {
       LEFT JOIN users owner
         ON owner.id = p.owner_id
 
-      LEFT JOIN team_tasks tt
+      LEFT JOIN legacy_shared_tasks tt
         ON tt.project_id = p.id
         AND tt.team_id = p.team_id
 
@@ -4267,7 +4267,7 @@ export class TeamsService {
           0
         )::int AS "loggedMinutes"
 
-      FROM team_tasks tt
+      FROM legacy_shared_tasks tt
 
       LEFT JOIN users assignee
         ON assignee.id = tt.assigned_to
@@ -4323,7 +4323,7 @@ export class TeamsService {
 
       FROM team_time_entries te
 
-      LEFT JOIN team_tasks tt
+      LEFT JOIN legacy_shared_tasks tt
         ON tt.id = te.task_id
         AND tt.team_id = te.team_id
 
@@ -4721,7 +4721,7 @@ export class TeamsService {
        */
       await client.query(
         `
-        UPDATE team_tasks
+        UPDATE legacy_shared_tasks
 
         SET
           project_id = NULL,

@@ -10,11 +10,13 @@ import { AiAgentSetupCompleteGuard } from "./guards/ai-agent-setup-complete.guar
 import { PaymentGuard } from "../auth/guards/payment.guard";
 import { AestheticWellnessModule } from '../aesthetic-wellness/aesthetic-wellness.module';
 import { WorkspaceAiSetupService } from '../aesthetic-wellness/workspace-ai-setup.service';
+import { AiWorkspaceScopeGuard } from './guards/ai-workspace-scope.guard';
 @Module({
   imports: [DatabaseModule, SubscriptionsModule, PlansModule, AiUnitsModule, AestheticWellnessModule],
   controllers: [AiCenterController],
   providers: [
     PaymentGuard,
+    AiWorkspaceScopeGuard,
     AiCenterService,
     S3Service,
     AiAgentSetupCompleteGuard,

@@ -62,7 +62,7 @@ export default function VaUpload() {
 
   useEffect(() => {
     if (editingId) {
-      getPropertyMedia(editingId)
+      getPropertyMedia(editingId, true)
         .then((list) => setMedia(Array.isArray(list) ? list.filter((m) => m.type === 'image') : []))
         .catch(() => setMedia([]));
     } else {
@@ -460,7 +460,7 @@ export default function VaUpload() {
                   }}
                   onSuccess={(count) => {
                     showSuccess(count > 1 ? t('properties.imagesAdded', { count }) : t('properties.imageAdded'));
-                    getPropertyMedia(editingId).then((list) =>
+                    getPropertyMedia(editingId, true).then((list) =>
                       setMedia(Array.isArray(list) ? list.filter((m) => m.type === 'image') : [])
                     );
                     loadListings();
@@ -489,7 +489,7 @@ export default function VaUpload() {
                               try {
                                 await updatePropertyMedia(editingId, m.id, { isPrimary: true });
                                 showSuccess(t('properties.setAsPrimary'));
-                                getPropertyMedia(editingId).then((list) =>
+                                getPropertyMedia(editingId, true).then((list) =>
                                   setMedia(Array.isArray(list) ? list.filter((x) => x.type === 'image') : [])
                                 );
                               } catch (err) {
@@ -534,7 +534,7 @@ export default function VaUpload() {
                               try {
                                 await deletePropertyMedia(editingId, m.id);
                                 showSuccess(t('properties.imageRemoved'));
-                                getPropertyMedia(editingId).then((list) =>
+                                getPropertyMedia(editingId, true).then((list) =>
                                   setMedia(Array.isArray(list) ? list.filter((x) => x.type === 'image') : [])
                                 );
                                 loadListings();
@@ -561,7 +561,7 @@ export default function VaUpload() {
                                   await updatePropertyMedia(editingId, m.id, { displayOrder: idx - 1 });
                                   await updatePropertyMedia(editingId, media[idx - 1].id, { displayOrder: idx });
                                   showSuccess(t('properties.orderUpdated'));
-                                  getPropertyMedia(editingId).then((list) =>
+                                  getPropertyMedia(editingId, true).then((list) =>
                                     setMedia(Array.isArray(list) ? list.filter((x) => x.type === 'image') : [])
                                   );
                                 } catch (err) {
@@ -590,7 +590,7 @@ export default function VaUpload() {
                                   await updatePropertyMedia(editingId, m.id, { displayOrder: idx + 1 });
                                   await updatePropertyMedia(editingId, media[idx + 1].id, { displayOrder: idx });
                                   showSuccess(t('properties.orderUpdated'));
-                                  getPropertyMedia(editingId).then((list) =>
+                                  getPropertyMedia(editingId, true).then((list) =>
                                     setMedia(Array.isArray(list) ? list.filter((x) => x.type === 'image') : [])
                                   );
                                 } catch (err) {

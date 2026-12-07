@@ -1,3 +1,6 @@
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { DatabaseService } from '../database/database.service';
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import {
   Controller,
   Post,
@@ -22,6 +25,7 @@ import { VaRestrictionGuard } from '../auth/guards/va-restriction.guard';
 @Controller()
 export class IntelligenceController {
   constructor(
+    private readonly db: DatabaseService,
     private readonly buyerEventsService: BuyerEventsService,
     private readonly intentScoringService: IntentScoringService,
     private readonly marketSignalsService: MarketSignalsService,
@@ -109,7 +113,7 @@ export class IntelligenceController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ 
     summary: 'Get buyer intent score',
-    description: 'Retrieves the current intent score for a buyer (0-100). Optionally includes complete score change history with before/after values and reasons.'
+    description: 'Retrieves the current intent score for a buyer (0-100). Returns workspace-scoped property events only; optional history is reconstructed from those events.'
   })
   @ApiParam({ name: 'id', description: 'Buyer ID (UUID)', type: String })
   @ApiQuery({ name: 'includeHistory', required: false, type: Boolean, description: 'Set to true to include score change history' })
@@ -150,53 +154,34 @@ export class IntelligenceController {
   @ApiResponse({ status: 404, description: 'Buyer not found' })
   async getBuyerIntent(
     @Param('id') buyerId: string,
+    @CurrentUser() user: any,
     @Query('includeHistory') includeHistory?: string,
   ) {
-    const score = await this.intentScoringService.getIntentScore(buyerId);
-
-    // Get last event timestamp
-    const lastEventAt = await this.buyerEventsService.getLastEventAt(buyerId);
-
-    if (!score) {
-      // Return default score if buyer doesn't exist yet
-      return {
-        success: true,
-        data: {
-          buyerId,
-          score: 0,
-          lastCalculatedAt: null,
-          lastActivityAt: null,
-          lastEventAt: lastEventAt,
-          updatedAt: null,
-          history: includeHistory === 'true' ? [] : undefined,
-        },
-      };
+    const teamId = user?.teamId || user?.team_id;
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, user?.id, true);
+    const { rows } = await this.db.query(`SELECT b.id,b.event_type,b.created_at FROM buyer_events b JOIN properties p ON p.id=b.property_id
+      WHERE b.buyer_id=$1 AND p.team_id=$2 AND p.workspace_instance_id=$3 AND b.created_at<=now()
+      AND EXISTS (SELECT 1 FROM leads l WHERE l.buyer_id=b.buyer_id AND l.team_id=$2 AND l.workspace_instance_id=$3)
+      ORDER BY b.created_at,b.id`, [buyerId,teamId,workspaceId]);
+    const weights: Record<string,number> = {property_search:2,filters_applied:3,listing_view:4,favorite_added:5,favorite_removed:-2,saved_search:8,revisit:6,contacted:25};
+    let score=0;
+    let previous: number|null=null;
+    const history: any[]=[];
+    const round=(n:number)=>Math.round(n*100)/100;
+    for (const row of rows) {
+      if (!Object.prototype.hasOwnProperty.call(weights,row.event_type)) continue;
+      const at=new Date(row.created_at).getTime();
+      if (!Number.isFinite(at)) continue;
+      if (previous!==null) score*=Math.pow(0.95,Math.max(0,at-previous)/86400000);
+      const before=score;
+      score=Math.max(0,Math.min(100,score+weights[row.event_type]));
+      previous=at;
+      if (includeHistory==='true') history.push({scoreBefore:round(before),scoreAfter:round(score),changeReason:row.event_type,eventId:row.id,createdAt:row.created_at});
     }
-
-    const result: any = {
-      success: true,
-      data: {
-        buyerId: score.buyerId,
-        score: parseFloat(score.score.toString()),
-        lastCalculatedAt: score.lastCalculatedAt,
-        lastActivityAt: score.lastActivityAt,
-        lastEventAt: lastEventAt,
-        updatedAt: score.updatedAt,
-      },
-    };
-
-    if (includeHistory === 'true') {
-      const history = await this.intentScoringService.getScoreHistory(buyerId);
-      result.data.history = history.map((log) => ({
-        scoreBefore: parseFloat(log.scoreBefore.toString()),
-        scoreAfter: parseFloat(log.scoreAfter.toString()),
-        changeReason: log.changeReason,
-        eventId: log.eventId,
-        createdAt: log.createdAt,
-      }));
-    }
-
-    return result;
+    if (previous!==null) score*=Math.pow(0.95,Math.max(0,Date.now()-previous)/86400000);
+    if (await resolveWorkspaceContext(this.db,teamId,user?.id,true)!==workspaceId) throw new NotFoundException('Workspace changed');
+    const last=previous===null?null:new Date(previous);
+    return {success:true,data:{buyerId,score:round(score),lastCalculatedAt:new Date(),lastActivityAt:last,lastEventAt:last,updatedAt:last,history:includeHistory==='true'?history:undefined}};
   }
 
   /**
@@ -245,12 +230,15 @@ export class IntelligenceController {
     }
   })
   @ApiResponse({ status: 404, description: 'Zone not found' })
-  async getMarketSignals(@Query('zoneId') zoneId: string) {
+  async getMarketSignals(@Query('zoneId') zoneId: string, @CurrentUser() user: any) {
     if (!zoneId) {
       throw new NotFoundException('zoneId query parameter is required');
     }
 
-    const signals = await this.marketSignalsService.getMarketSignals(zoneId);
+    const teamId=user?.teamId || user?.team_id;
+    const workspaceId=await resolveWorkspaceContext(this.db,teamId,user?.id,true);
+    const signals = await this.marketSignalsService.getMarketSignals(zoneId,{teamId,workspaceId});
+    if(await resolveWorkspaceContext(this.db,teamId,user?.id,true)!==workspaceId) throw new NotFoundException('Workspace changed');
     return {
       success: true,
       data: signals,

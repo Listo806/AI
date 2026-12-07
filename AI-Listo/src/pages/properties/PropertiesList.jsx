@@ -198,7 +198,7 @@ export default function PropertiesPage() {
     setPropertyModalOpen(true);
 
     try {
-      const media = await getPropertyMedia(property.id);
+      const media = await getPropertyMedia(property.id, true);
       setExistingMedia(Array.isArray(media) ? media : []);
     } catch (error) {
       console.error("Load property media failed:", error);

@@ -31,6 +31,7 @@ export class WhatsAppQrOutboundService {
     contactPhone: string;
     text: string;
   }): Promise<any> {
+    await this.conversations.assertOutboundScope(params);
     await this.throttle.assertAllowed(params.sessionId);
 
     const text = String(params.text || "").trim();
@@ -51,6 +52,7 @@ export class WhatsAppQrOutboundService {
       params.userId,
       normalizedContactPhone,
       text,
+      params.sessionId,
     );
 
     await this.conversations.setOwnerHuman(params.conversationId);
@@ -226,6 +228,7 @@ export class WhatsAppQrOutboundService {
     contactPhone: string;
     text: string;
   }): Promise<any> {
+    await this.conversations.assertOutboundScope(params, true);
     await this.throttle.assertAllowed(params.sessionId);
 
     const text = String(params.text || "").trim();
@@ -242,6 +245,7 @@ export class WhatsAppQrOutboundService {
       params.userId,
       normalizedContactPhone,
       text,
+      params.sessionId,
     );
 
     const { rows } = await this.db.query(
@@ -389,6 +393,7 @@ export class WhatsAppQrOutboundService {
     contactPhone: string;
     audioBase64: string;
   }): Promise<any> {
+    await this.conversations.assertOutboundScope(params);
     await this.throttle.assertAllowed(params.sessionId);
     const normalizedContactPhone = normalizeToE164(params.contactPhone);
 
@@ -399,6 +404,7 @@ export class WhatsAppQrOutboundService {
       params.userId,
       normalizedContactPhone,
       params.audioBase64,
+      params.sessionId,
     );
 
     await this.conversations.setOwnerHuman(params.conversationId);

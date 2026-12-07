@@ -44,7 +44,7 @@ const pricingV3 = {
     title: "Transparent pricing for every team.",
     monthly: "Billed monthly",
     annually: "Billed annually",
-    save: "Save 47%",
+    save: "Save 57%",
     popular: "",
     toStart: "to start",
     keyFeatures: "FEATURES:",
@@ -142,7 +142,7 @@ const pricingV3 = {
     title: "Precios transparentes para cada equipo.",
     monthly: "Facturado mensualmente",
     annually: "Facturado anualmente",
-    save: "Ahorra 47%",
+    save: "Ahorra 57%",
     popular: "",
     toStart: "para comenzar",
     keyFeatures: "CARACTERÍSTICAS:",
@@ -240,7 +240,7 @@ const pricingV3 = {
     title: "Preços transparentes para todas as equipes.",
     monthly: "Cobrado mensalmente",
     annually: "Cobrado anualmente",
-    save: "Economize 47%",
+    save: "Economize 57%",
     popular: "",
     toStart: "para começar",
     keyFeatures: "RECURSOS:",
@@ -382,9 +382,9 @@ export default function PricingPage() {
   const billingPrices = {
     solo: {
       activation: 11,
-      monthly: 127,
+      monthly: 157,
       annual: 804,
-      monthlyAnnualized: 2364,
+      monthlyAnnualized: 1884,
     },
     team: {
       activation: 22,
@@ -468,7 +468,7 @@ export default function PricingPage() {
       plan: planKey,
       billing_cycle: planKey === "free" ? "free" : cycle,
       // What is charged today for this plan (the activation fee; 0 for Free).
-      value: planKey === "free" ? 0 : (planKey === "solo" ? (cycle === "annual" ? 804 : 127) : billingPrices[planKey]?.activation ?? 0),
+      value: planKey === "free" ? 0 : (planKey === "solo" ? (cycle === "annual" ? 804 : 157) : billingPrices[planKey]?.activation ?? 0),
       currency: "USD",
       language: lang,
     });
@@ -480,7 +480,7 @@ export default function PricingPage() {
         JSON.stringify({
           plan: planKey,
           billingCycle: cycle,
-          activationAmount: planKey === "solo" ? (cycle === "annual" ? 804 : 127) : selectedPricing.activation,
+          activationAmount: planKey === "solo" ? (cycle === "annual" ? 804 : 157) : selectedPricing.activation,
           recurringAmount:
             cycle === "annual"
               ? selectedPricing.annual
@@ -590,14 +590,14 @@ export default function PricingPage() {
           <article className="pricing-reference-card">
             <h2>Everything you need to get started.</h2>
             <div className="pricing-reference-included"><span><Check size={24}/> <b>1 Workspace Included</b></span><span><User size={24}/> <b>1 User Included</b></span></div>
-            <div className="pricing-reference-price"><strong>{cycle === "annual" ? "$67" : "$127"}</strong><span>/month</span></div>
+            <div className="pricing-reference-price"><strong>{cycle === "annual" ? "$67" : "$157"}</strong><span>/month</span></div>
             {cycle === "annual" && <p className="pricing-reference-annual">$804 billed annually</p>}
             <Link to={`${funnelPath("/trial")}?from=pricing&plan=solo&billing=${cycle}&source=direct-paid`} className="pricing-reference-cta" onClick={e => onPlanCta(e, "solo")}>Get Started</Link>
             <div className="pricing-reference-features"><h3>FEATURES INCLUDED:</h3><div className="pricing-reference-columns">
               {[referenceFeatures.slice(0,14), referenceFeatures.slice(14)].map((group,i) => <ul key={i}>{group.map(feature => <li key={feature}><Check size={20} strokeWidth={2.5}/><span>{feature}</span></li>)}</ul>)}
             </div></div>
           </article>
-          <p className="pricing-reference-extra">Additional team members: $97/user/month</p>
+          <p className="pricing-reference-extra">Additional users: $67/user/month — Unlimited AI included</p>
         </section>
       </main>
     </div>

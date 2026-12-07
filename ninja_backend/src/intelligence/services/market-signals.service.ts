@@ -32,7 +32,7 @@ export class MarketSignalsService {
   /**
    * Get market signals for a zone
    */
-  async getMarketSignals(zoneId: string): Promise<MarketSignals> {
+  async getMarketSignals(zoneId: string, scope?: {teamId:string;workspaceId:string}): Promise<MarketSignals> {
     // Verify zone exists
     const { rows: zoneRows } = await this.db.query(
       `SELECT id, name FROM zones WHERE id = $1`,
@@ -44,6 +44,8 @@ export class MarketSignalsService {
     }
 
     const zoneName = zoneRows[0].name;
+    const filter=scope ? ' AND team_id=$2 AND workspace_instance_id=$3' : '';
+    const params=scope ? [zoneId,scope.teamId,scope.workspaceId] : [zoneId];
 
     // Get new listings (published in last 7/30 days)
     const { rows: newListings } = await this.db.query(
@@ -51,8 +53,8 @@ export class MarketSignalsService {
         COUNT(*) FILTER (WHERE published_at >= NOW() - INTERVAL '7 days') as "newListings7d",
         COUNT(*) FILTER (WHERE published_at >= NOW() - INTERVAL '30 days') as "newListings30d"
        FROM properties
-       WHERE zone_id = $1 AND status = 'published'`,
-      [zoneId],
+       WHERE zone_id = $1 AND status = 'published'${filter}`, 
+      params,
     );
 
     // Get sold/rented counts (status changed to sold/rented in last 7/30 days)
@@ -65,16 +67,16 @@ export class MarketSignalsService {
         COUNT(*) FILTER (WHERE status = 'rented' AND updated_at >= NOW() - INTERVAL '7 days') as "rented7d",
         COUNT(*) FILTER (WHERE status = 'rented' AND updated_at >= NOW() - INTERVAL '30 days') as "rented30d"
        FROM properties
-       WHERE zone_id = $1`,
-      [zoneId],
+       WHERE zone_id = $1${filter}`,
+      params,
     );
 
     // Get active listings count
     const { rows: activeListings } = await this.db.query(
       `SELECT COUNT(*) as count
        FROM properties
-       WHERE zone_id = $1 AND status = 'published'`,
-      [zoneId],
+       WHERE zone_id = $1 AND status = 'published'${filter}`, 
+      params,
     );
 
     const activeListingsCount = parseInt(activeListings[0].count, 10);
@@ -86,8 +88,8 @@ export class MarketSignalsService {
        FROM properties
        WHERE zone_id = $1 
        AND status = 'published'
-       AND published_at < NOW() - INTERVAL '30 days'`,
-      [zoneId],
+       AND published_at < NOW() - INTERVAL '30 days'${filter}`,
+      params,
     );
 
     const baselineCount = parseInt(baselineRows[0]?.count || '0', 10);
@@ -99,7 +101,7 @@ export class MarketSignalsService {
     const isIncrease = percentageChange > (this.INCREASE_THRESHOLD * 100);
 
     // Track scarcity history if it changed
-    await this.trackScarcityChange(zoneId, isScarcity, activeListingsCount);
+    if (!scope) await this.trackScarcityChange(zoneId, isScarcity, activeListingsCount);
 
     return {
       zoneId,

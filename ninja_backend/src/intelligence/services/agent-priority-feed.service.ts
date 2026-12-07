@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { resolveWorkspaceContext } from '../../workspaces/workspace-context';
 import { DatabaseService } from '../../database/database.service';
-import { TriggerEvaluationService, TriggerType, Trigger } from './trigger-evaluation.service';
-import { IntentScoringService } from './intent-scoring.service';
+import { TriggerType } from './trigger-evaluation.service';
 
 export enum SuggestedAction {
   CONTACT_BUYER = 'contact_buyer',
@@ -41,128 +41,98 @@ export class AgentPriorityFeedService {
 
   constructor(
     private readonly db: DatabaseService,
-    private readonly triggerEvaluationService: TriggerEvaluationService,
-    private readonly intentScoringService: IntentScoringService,
   ) {}
 
   /**
    * Get priority feed for an agent
    * Returns ranked list of buyers with active triggers
    */
-  async getPriorityFeed(agentId: string): Promise<PriorityFeedItem[]> {
-    // Verify agent exists
-    const { rows: agentRows } = await this.db.query(
-      `SELECT id, role FROM users WHERE id = $1`,
-      [agentId],
-    );
-
-    if (agentRows.length === 0) {
-      throw new NotFoundException(`Agent with ID ${agentId} not found`);
+  async getPriorityFeed(agentId: string, teamId: string, workspaceId: string): Promise<PriorityFeedItem[]> {
+    if (!agentId || !teamId || !workspaceId) throw new NotFoundException('Workspace required');
+    if (await resolveWorkspaceContext(this.db, teamId, agentId, true) !== workspaceId) throw new NotFoundException('Workspace not found');
+    const feed = await this.db.transaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`priority-feed:${teamId}:${workspaceId}`]);
+    const { rows } = await client.query(`SELECT b.buyer_id,b.event_type,b.created_at,b.id,p.zone_id,p.type,p.price,p.bedrooms FROM buyer_events b
+      JOIN properties p ON p.id=b.property_id
+      WHERE p.team_id=$2 AND p.workspace_instance_id=$3 AND b.created_at<=now()
+      AND EXISTS (SELECT 1 FROM leads l WHERE l.buyer_id=b.buyer_id AND l.assigned_to=$1 AND l.team_id=$2 AND l.workspace_instance_id=$3)
+      AND NOT EXISTS (SELECT 1 FROM agent_buyer_engagements g JOIN leads l ON l.id=g.lead_id
+        WHERE g.team_id=$2 AND g.workspace_instance_id=$3 AND g.agent_id=$1 AND g.buyer_id=b.buyer_id AND l.buyer_id=b.buyer_id AND l.team_id=$2 AND l.workspace_instance_id=$3 AND g.engagement_at>=now()-interval '24 hours')
+      ORDER BY b.buyer_id,b.created_at,b.id`, [agentId,teamId,workspaceId]);
+    const weights: Record<string,number>={property_search:2,filters_applied:3,listing_view:4,favorite_added:5,favorite_removed:-2,saved_search:8,revisit:6,contacted:25};
+    const now=Date.now(), cutoff=now-86400000;
+    const states=new Map<string,{score:number;at:number;baseline:number}>();
+    const decay=(score:number,from:number,to:number)=>score*Math.pow(0.95,Math.max(0,to-from)/86400000);
+    for (const row of rows) {
+      if (!Object.prototype.hasOwnProperty.call(weights,row.event_type)) continue;
+      const at=new Date(row.created_at).getTime();
+      if (!Number.isFinite(at)||at>now) continue;
+      const state=states.get(row.buyer_id)||{score:0,at,baseline:0};
+      state.score=Math.max(0,Math.min(100,decay(state.score,state.at,at)+weights[row.event_type]));
+      state.at=at;
+      if(at<=cutoff) state.baseline=decay(state.score,at,cutoff);
+      states.set(row.buyer_id,state);
     }
-
-    // Get all buyers assigned to this agent (via leads)
-    const { rows: buyerRows } = await this.db.query(
-      `SELECT DISTINCT l.buyer_id as "buyerId"
-       FROM leads l
-       WHERE l.assigned_to = $1
-       AND l.buyer_id IS NOT NULL`,
-      [agentId],
-    );
-
-    if (buyerRows.length === 0) {
-      return []; // No buyers assigned to this agent
+    const items: PriorityFeedItem[]=[];
+    for(const [buyerId,state] of states){
+      const score=decay(state.score,state.at,now), increase=score-state.baseline;
+      if(score<15 || !(increase>=15 || (score>=60 && increase>=10))) continue;
+      items.push({buyerId,intentScore:Math.round(score*100)/100,triggerType:TriggerType.INTENT_SPIKE,triggeredAt:new Date(state.at),reason:`Intent score increased by ${increase.toFixed(1)} points in the last 24 hours`,matchedListingIds:[],suggestedAction:SuggestedAction.CONTACT_BUYER,cooldownUntil:null});
     }
-
-    const buyerIds = buyerRows.map((row) => row.buyerId);
-    const feedItems: PriorityFeedItem[] = [];
-
-    // Evaluate triggers for each buyer
-    for (const buyerId of buyerIds) {
-      // Skip if agent has recent engagement (suppresses triggers)
-      const hasEngagement = await this.triggerEvaluationService.hasRecentEngagement(
-        buyerId,
-        agentId,
-      );
-      if (hasEngagement) {
+    // Preferences are inferred only from recent, scoped property interactions.
+    for (const [buyerId,state] of states) {
+      const recent=rows.filter(r=>r.buyer_id===buyerId && ['listing_view','revisit','favorite_added','contacted'].includes(r.event_type)).slice(-20);
+      if (!recent.length) continue;
+      const zones=[...new Set(recent.map(r=>r.zone_id).filter(Boolean))];
+      const types=[...new Set(recent.map(r=>r.type).filter(Boolean))];
+      const prices=recent.filter(r=>r.price!=null && Number.isFinite(Number(r.price)) && Number(r.price)>0).map(r=>Number(r.price));
+      const bedrooms=recent.filter(r=>r.bedrooms!=null && Number.isInteger(Number(r.bedrooms)) && Number(r.bedrooms)>=0).map(r=>Number(r.bedrooms));
+      const minPrice=prices.length?Math.min(...prices):null, maxPrice=prices.length?Math.max(...prices):null;
+      const minBeds=bedrooms.length?Math.min(...bedrooms):null, maxBeds=bedrooms.length?Math.max(...bedrooms):null;
+      const score=Math.round(decay(state.score,state.at,now)*100)/100;
+      if (zones.length && types.length) {
+        const matches=await client.query(`SELECT p.id,p.title,p.published_at FROM properties p
+          WHERE p.team_id=$1 AND p.workspace_instance_id=$2 AND p.status='published'
+          AND p.zone_id=ANY($3::uuid[]) AND p.type::text=ANY($4::text[])
+          AND ($6::numeric IS NULL OR p.price >= $6) AND ($7::numeric IS NULL OR p.price <= $7)
+          AND ($8::int IS NULL OR p.bedrooms >= $8) AND ($9::int IS NULL OR p.bedrooms <= $9)
+          AND p.published_at BETWEEN now()-interval '7 days' AND now()
+          AND NOT EXISTS (SELECT 1 FROM buyer_property_views v WHERE v.buyer_id=$5 AND v.property_id=p.id)
+          ORDER BY p.published_at DESC,p.id LIMIT 10`,[teamId,workspaceId,zones,types,buyerId,minPrice,maxPrice,minBeds,maxBeds]);
+        if(matches.rows.length) items.push({buyerId,intentScore:score,triggerType:TriggerType.NEW_MATCHING_LISTING,triggeredAt:new Date(matches.rows[0].published_at),reason:'New listings match recent property types, zones and observed price/bedroom ranges',matchedListingIds:matches.rows.map(r=>r.id),suggestedAction:SuggestedAction.SEND_LISTING,cooldownUntil:null});
+      }
+      for(const zone of zones){
+        const {rows:[inventory]}=await client.query(`SELECT count(*) FILTER (WHERE status='published')::int AS active FROM properties WHERE team_id=$1 AND workspace_instance_id=$2 AND zone_id=$3`,[teamId,workspaceId,zone]);
+        const scarce=inventory.active<15;
+        const {rows:[previous]}=await client.query(`SELECT is_scarcity,transition_at FROM workspace_zone_scarcity_state WHERE team_id=$1 AND workspace_instance_id=$2 AND zone_id=$3`,[teamId,workspaceId,zone]);
+        const transition=previous && previous.is_scarcity!==scarce ? (scarce?new Date():null) : previous?.transition_at??null;
+        await client.query(`INSERT INTO workspace_zone_scarcity_state(team_id,workspace_instance_id,zone_id,is_scarcity,transition_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(team_id,workspace_instance_id,zone_id) DO UPDATE SET is_scarcity=excluded.is_scarcity,transition_at=excluded.transition_at`,[teamId,workspaceId,zone,scarce,transition]);
+        if(scarce && transition && new Date(transition).getTime()>=now-7*86400000){
+          items.push({buyerId,intentScore:score,triggerType:TriggerType.MARKET_SCARCITY,triggeredAt:new Date(transition),reason:`Workspace inventory scarcity: ${inventory.active} active listings in a preferred zone`,matchedListingIds:[],suggestedAction:SuggestedAction.SCHEDULE_SHOWING,cooldownUntil:null});
+          break;
+        }
+      }
+    }
+    const visible:PriorityFeedItem[]=[];
+    for(const item of this.rankFeedItems(items)){
+      const {rows:[last]}=await client.query(`SELECT cooldown_until, source_triggered_at FROM workspace_priority_trigger_history WHERE team_id=$1 AND workspace_instance_id=$2 AND agent_id=$3 AND buyer_id=$4 AND trigger_type=$5 ORDER BY triggered_at DESC LIMIT 1`,[teamId,workspaceId,agentId,item.buyerId,item.triggerType]);
+      if(last && new Date(last.cooldown_until).getTime()>now) {
+        // Refresh must not consume a still-valid trigger or extend its cooldown.
+        if(last.source_triggered_at && new Date(last.source_triggered_at).getTime()===item.triggeredAt.getTime()) {
+          item.cooldownUntil=new Date(last.cooldown_until);
+          visible.push(item);
+        }
         continue;
       }
-
-      // Evaluate all trigger types
-      const triggers: Trigger[] = [];
-
-      // Intent spike
-      if (!(await this.triggerEvaluationService.isInCooldown(buyerId, agentId, TriggerType.INTENT_SPIKE))) {
-        const intentSpike = await this.triggerEvaluationService.evaluateIntentSpike(buyerId);
-        if (intentSpike) {
-          triggers.push(intentSpike);
-        }
-      }
-
-      // New matching listings
-      if (!(await this.triggerEvaluationService.isInCooldown(buyerId, agentId, TriggerType.NEW_MATCHING_LISTING))) {
-        const newListings = await this.triggerEvaluationService.evaluateNewMatchingListing(buyerId);
-        triggers.push(...newListings);
-      }
-
-      // Market scarcity
-      if (!(await this.triggerEvaluationService.isInCooldown(buyerId, agentId, TriggerType.MARKET_SCARCITY))) {
-        const scarcity = await this.triggerEvaluationService.evaluateMarketScarcity(buyerId);
-        triggers.push(...scarcity);
-      }
-
-      // Convert triggers to feed items
-      for (const trigger of triggers) {
-        // Get cooldown info
-        const { rows: cooldownRows } = await this.db.query(
-          `SELECT cooldown_until as "cooldownUntil"
-           FROM buyer_trigger_history
-           WHERE buyer_id = $1
-           AND agent_id = $2
-           AND trigger_type = $3
-           ORDER BY triggered_at DESC
-           LIMIT 1`,
-          [buyerId, agentId, trigger.triggerType],
-        );
-
-        const cooldownUntil = cooldownRows.length > 0 
-          ? new Date(cooldownRows[0].cooldownUntil)
-          : null;
-
-        // Extract matched listing IDs
-        const matchedListingIds: string[] = [];
-        if (trigger.metadata.propertyId) {
-          matchedListingIds.push(trigger.metadata.propertyId);
-        }
-
-        // Calculate cooldown until (for new triggers)
-        const cooldownHours = this.getCooldownHours(trigger.triggerType);
-        const newCooldownUntil = new Date(Date.now() + cooldownHours * 60 * 60 * 1000);
-        const finalCooldownUntil = cooldownUntil && cooldownUntil > new Date() ? cooldownUntil : newCooldownUntil;
-
-        feedItems.push({
-          buyerId: trigger.buyerId,
-          intentScore: trigger.intentScore,
-          triggerType: trigger.triggerType,
-          triggeredAt: trigger.triggeredAt,
-          reason: trigger.reason,
-          matchedListingIds,
-          suggestedAction: this.ACTION_MAPPING[trigger.triggerType],
-          cooldownUntil: finalCooldownUntil,
-        });
-
-        // Record trigger in history (always record new triggers)
-        await this.triggerEvaluationService.recordTrigger(
-          trigger.buyerId,
-          agentId,
-          trigger,
-        );
-      }
+      if(last?.source_triggered_at && new Date(last.source_triggered_at).getTime()>=item.triggeredAt.getTime()) continue;
+      item.cooldownUntil=new Date(now+this.getCooldownHours(item.triggerType)*3600000);
+      await client.query(`INSERT INTO workspace_priority_trigger_history(team_id,workspace_instance_id,agent_id,buyer_id,trigger_type,cooldown_until,source_triggered_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,[teamId,workspaceId,agentId,item.buyerId,item.triggerType,item.cooldownUntil,item.triggeredAt]);
+      visible.push(item);
     }
-
-    // Rank feed items
-    const rankedItems = this.rankFeedItems(feedItems);
-
-    return rankedItems;
+    return visible;
+    });
+    if (await resolveWorkspaceContext(this.db, teamId, agentId, true) !== workspaceId) throw new NotFoundException('Workspace changed');
+    return feed;
   }
 
   /**

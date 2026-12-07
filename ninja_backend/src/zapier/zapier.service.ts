@@ -250,12 +250,15 @@ export class ZapierService {
       throw new BadRequestException('lead_id is required');
     }
 
-    const lead = await this.leadsService.findById(payload.lead_id);
-    if (!lead) {
-      throw new NotFoundException(`Lead ${payload.lead_id} not found`);
-    }
-    if (lead.teamId !== teamId) {
-      throw new NotFoundException(`Lead ${payload.lead_id} not found`);
+    // Account API keys are not instance-scoped: reject ambiguous accounts.
+    const { rows: scope } = await this.db.query(`SELECT e.id FROM workspace_entitlements e
+      WHERE e.team_id=$1 AND e.status='active' AND (SELECT count(*) FROM workspace_entitlements x WHERE x.team_id=$1)=1
+      AND EXISTS (SELECT 1 FROM leads l WHERE l.id=$2 AND l.team_id=$1 AND l.workspace_instance_id=e.id)`, [teamId,payload.lead_id]);
+    if (scope.length !== 1) throw new NotFoundException('Lead not available in integration workspace');
+    const instance = scope[0].id;
+    if (payload.assigned_to) {
+      const { rows } = await this.db.query(`SELECT u.id FROM users u JOIN teams t ON t.id=$1 WHERE u.id=$2 AND u.is_active=true AND (t.owner_id=u.id OR (EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=u.id AND lower(m.status::text)='active') AND EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=t.id AND w.workspace_instance_id=$3 AND w.user_id=u.id)))`, [teamId,payload.assigned_to,instance]);
+      if (!rows.length) throw new BadRequestException('Assignee not in integration workspace');
     }
 
     const title = (payload.title && String(payload.title).trim()) || 'Follow-up';
@@ -263,8 +266,8 @@ export class ZapierService {
     const assignedTo = payload.assigned_to || null;
 
     const { rows } = await this.db.query(
-      `INSERT INTO lead_tasks (lead_id, title, description, due_date, assigned_to, created_by, team_id, status, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', NOW())
+      `INSERT INTO lead_tasks (lead_id, title, description, due_date, assigned_to, created_by, team_id, workspace_instance_id, status, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', NOW())
        RETURNING id, lead_id, title, description, due_date, assigned_to, status, created_at`,
       [
         payload.lead_id,
@@ -274,6 +277,7 @@ export class ZapierService {
         assignedTo,
         createdByUserId,
         teamId,
+        instance,
       ],
     );
 

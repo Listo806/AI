@@ -161,7 +161,7 @@ export class SubscriptionsController {
   }
 
   @Post('seats/add')
-  @ApiOperation({ summary: 'Add one $97/month team seat to Nuvei recurring billing' })
+  @ApiOperation({ summary: 'Add one $67/month team seat to Nuvei recurring billing' })
   @ApiResponse({ status: 201, description: 'Seat added; returns extraSeats' })
   async addSeat(@CurrentUser() user: any) {
     const teamId = await this.subscriptionsService.resolveBillingTeamId(user?.id, user?.teamId);

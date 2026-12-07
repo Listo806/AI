@@ -63,7 +63,7 @@ export default function PropertyForm() {
   const loadMedia = async () => {
     if (!id) return;
     try {
-      const list = await getPropertyMedia(id);
+      const list = await getPropertyMedia(id, true);
       setMedia(Array.isArray(list) ? list : []);
     } catch {
       setMedia([]);
@@ -73,7 +73,7 @@ export default function PropertyForm() {
   const loadProperty = async () => {
     setLoading(true);
     try {
-      const property = await apiClient.request(`/properties/${id}`);
+      const property = await apiClient.request(`/properties/private/${id}`);
       const lt = (property.listingType || property.listing_type || '').toLowerCase();
       if (lt === 'vacation') {
         navigate(`/dashboard/vacation-rentals/upload/${id}`, { replace: true });

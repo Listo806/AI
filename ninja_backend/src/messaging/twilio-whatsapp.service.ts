@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '../config/config.service';
 import { DatabaseService } from '../database/database.service';
@@ -88,70 +89,33 @@ export class TwilioWhatsAppService {
   /**
    * Find lead by phone (E.164). Prefer exact match on phone.
    */
-  async findLeadByPhone(phone: string): Promise<{ id: string; team_id: string | null } | null> {
-    const { rows } = await this.db.query(
-      `SELECT id, team_id FROM leads WHERE phone = $1 ORDER BY created_at DESC LIMIT 1`,
-      [phone],
-    );
-    return rows.length ? { id: rows[0].id, team_id: rows[0].team_id } : null;
+  private async inboundScope(agentId?: string | null) {
+    const userId = agentId || this.config.get('WHATSAPP_FIRST_LEAD_CREATED_BY');
+    if (!userId) throw new BadRequestException('WhatsApp receiving account is not configured');
+    const {rows} = await this.db.query(`SELECT team_id FROM users WHERE id=$1 AND is_active=true`,[userId]);
+    if (!rows.length) throw new BadRequestException('WhatsApp receiving account is inactive');
+    const teamId = rows[0].team_id ?? null;
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db,teamId,userId,true) : null;
+    return {userId,teamId,workspaceId};
   }
-
-  /**
-   * Find or create lead by phone. Never drops unknown phones.
-   * Uses WHATSAPP_FIRST_LEAD_CREATED_BY for team/created_by if set, else null.
-   */
-  async findOrCreateLeadByPhone(
-    phone: string,
-    profileName?: string,
-  ): Promise<{ id: string; team_id: string | null }> {
-    const existing = await this.findLeadByPhone(phone);
-    if (existing) return existing;
-
-    let createdBy = this.config.get('WHATSAPP_FIRST_LEAD_CREATED_BY') || null;
-    let teamId: string | null = null;
-    if (createdBy) {
-      const { rows: userRows } = await this.db.query(
-        `SELECT team_id FROM users WHERE id = $1`,
-        [createdBy],
-      );
-      if (userRows.length) teamId = userRows[0].team_id ?? null;
-    } else {
-      // created_by is NOT NULL: use first active user as fallback for unassigned WhatsApp leads
-      const { rows: fallback } = await this.db.query(
-        `SELECT id, team_id FROM users WHERE is_active = true ORDER BY created_at ASC LIMIT 1`,
-      );
-      if (fallback.length) {
-        createdBy = fallback[0].id;
-        teamId = fallback[0].team_id ?? null;
-      }
-    }
-    if (!createdBy) {
-      this.logger.warn('Cannot create lead: no WHATSAPP_FIRST_LEAD_CREATED_BY and no users in system');
-      throw new Error('WhatsApp lead creation requires WHATSAPP_FIRST_LEAD_CREATED_BY or at least one user');
-    }
-
-    const name = (profileName || '').trim() || 'WhatsApp Lead';
-    const { rows } = await this.db.query(
-      `INSERT INTO leads (name, phone, status, created_by, team_id, source, first_source, created_at, updated_at)
-       VALUES ($1, $2, 'new', $3, $4, 'whatsapp', 'whatsapp', NOW(), NOW())
-       RETURNING id, team_id`,
-      [name, phone, createdBy, teamId],
-    );
-    if (!rows.length) throw new Error('Failed to create lead');
-    const leadId = rows[0].id;
-    if (teamId) {
-      try {
-        await this.db.query(
-          `INSERT INTO contacts (team_id, created_by, name, email, phone, lead_id, notes, updated_at)
-           VALUES ($1, $2, $3, NULL, $4, $5, NULL, NOW())`,
-          [teamId, createdBy, name, phone, leadId],
-        );
-      } catch (err) {
-        this.logger.warn?.('Failed to auto-create contact for WhatsApp lead', leadId, err);
-      }
-    }
-    this.logger.log(`Created lead for unknown phone ${phone}`);
-    return { id: leadId, team_id: rows[0].team_id ?? null };
+  async findLeadByPhone(phone: string, agentId?: string | null): Promise<{id:string;team_id:string|null}|null> {
+    const scope=await this.inboundScope(agentId);
+    const {rows}=await this.db.query(`SELECT id,team_id FROM leads WHERE phone=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4) ORDER BY created_at DESC LIMIT 1`,[phone,scope.teamId,scope.workspaceId,scope.userId]);
+    return rows[0] || null;
+  }
+  async findOrCreateLeadByPhone(phone:string,profileName?:string,agentId?:string|null):Promise<{id:string;team_id:string|null}> {
+    const scope=await this.inboundScope(agentId);
+    const client=await this.db.getClient();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`wa-inbound:${scope.teamId || scope.userId}:${scope.workspaceId || 'personal'}:${phone}`]);
+      const existing=await client.query(`SELECT id,team_id FROM leads WHERE phone=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4) ORDER BY created_at DESC LIMIT 1`,[phone,scope.teamId,scope.workspaceId,scope.userId]);
+      if(existing.rows.length){await client.query('COMMIT');return existing.rows[0];}
+      const name=(profileName || '').trim() || 'WhatsApp Lead';
+      const {rows}=await client.query(`INSERT INTO leads(name,phone,status,created_by,team_id,workspace_instance_id,source,first_source,created_at,updated_at) VALUES($1,$2,'new',$3,$4,$5,'whatsapp','whatsapp',now(),now()) RETURNING id,team_id`,[name,phone,scope.userId,scope.teamId,scope.workspaceId]);
+      if(scope.teamId) await client.query(`INSERT INTO contacts(team_id,workspace_instance_id,created_by,name,phone,lead_id,updated_at) VALUES($1,$2,$3,$4,$5,$6,now())`,[scope.teamId,scope.workspaceId,scope.userId,name,phone,rows[0].id]);
+      await client.query('COMMIT');return rows[0];
+    } catch(error){await client.query('ROLLBACK');throw error;} finally{client.release();}
   }
 
   /**
@@ -165,12 +129,13 @@ export class TwilioWhatsAppService {
     const senderType = dto.senderType ?? 'platform';
 
     const { rows } = await this.db.query(
-      `SELECT id, phone, team_id, created_by FROM leads WHERE id = $1`,
+      `SELECT id, phone, team_id, created_by, workspace_instance_id FROM leads WHERE id = $1`,
       [dto.leadId],
     );
     if (!rows.length) throw new BadRequestException('Lead not found');
     const lead = rows[0];
-    const allowed = lead.team_id === teamId || lead.created_by === userId;
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const allowed = lead.team_id === (teamId || null) && lead.workspace_instance_id === workspace && (teamId != null || lead.created_by === userId);
     if (!allowed) throw new BadRequestException('Lead not found');
 
     const phone = lead.phone;
@@ -338,7 +303,7 @@ export class TwilioWhatsAppService {
       return '<Response></Response>';
     }
 
-    const lead = await this.findLeadByPhone(from);
+    const lead = await this.findLeadByPhone(from, resolved.type === 'agent' ? resolved.agentId : null);
     if (!lead) {
       this.logger.warn(`Inbound WhatsApp: no lead for phone ${from}, skipping store`);
       return '<Response></Response>';

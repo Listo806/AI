@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UsageService } from '../plans/usage.service';
@@ -312,6 +313,16 @@ export class AiUnitsService {
       return { entitled: false, unlimited: false };
     }
 
+    // Preserve legacy account balance for accounts without workspace instances.
+    const instances = await this.db.query(`SELECT 1 FROM workspace_entitlements WHERE team_id=$1 LIMIT 1`, [teamId]);
+    if (instances.rows.length) {
+      const scope = await this.getWorkspaceAiEntitlement({...user,teamId});
+      if (scope.unlimited) {
+        const {rows} = await this.db.query(`SELECT count(*)::int AS actions FROM workspace_ai_usage_events WHERE team_id=$1 AND workspace_instance_id=$2 AND created_at >= now()-interval '30 days'`, [teamId,scope.workspaceInstanceId]);
+        return {entitled:true,unlimited:true,unlimitedAi:true,entitlementSource:'workspace',workspaceInstanceId:scope.workspaceInstanceId,workspaceActionsLast30Days:rows[0]?.actions ?? 0};
+      }
+    }
+
     const plan = await this.usage.resolveTeamPlan(teamId).catch(() => ({ planId: 'free', isFree: true, paid: false } as any));
 
     // Paid / unlimited-AI plans show "Unlimited" (full green bar), never a
@@ -350,6 +361,68 @@ export class AiUnitsService {
     };
   }
 
+  /** Only a verified paid cycle for the selected instance grants this benefit. */
+  async getWorkspaceAiEntitlement(user: any): Promise<{teamId:string; workspaceInstanceId:string; unlimited:boolean}> {
+    const teamId = user?.teamId || user?.team_id;
+    const workspaceInstanceId = await resolveWorkspaceContext(this.db, teamId, user?.id, true);
+    return {teamId,workspaceInstanceId,unlimited:await this.hasPaidWorkspaceAi(teamId,workspaceInstanceId)};
+  }
+
+  private async hasPaidWorkspaceAi(teamId:string,workspaceInstanceId:string):Promise<boolean> {
+    const {rows} = await this.db.query(`SELECT EXISTS (
+      SELECT 1 FROM workspace_recurring_contracts c JOIN workspace_recurring_cycles b ON b.contract_id=c.id
+      JOIN workspace_entitlements e ON e.team_id=c.team_id AND e.id=c.workspace_instance_id
+      WHERE c.team_id=$1 AND c.workspace_instance_id=$2 AND e.status='active' AND e.source='bank_addon'
+      AND c.provider='ecuador_bank' AND c.status='active' AND c.monthly_cents=6700
+      AND c.current_period_start<=now() AND c.next_billing_at>now()
+      AND b.status='paid' AND b.provider='ecuador_bank' AND b.subtotal_cents=6700
+      AND b.period_start=c.current_period_start AND b.period_end=c.next_billing_at
+      AND b.paid_at IS NOT NULL AND b.provider_payment_ref IS NOT NULL) AS unlimited`, [teamId,workspaceInstanceId]);
+    return rows[0]?.unlimited===true;
+  }
+
+  /** Background jobs use the persisted lead scope, never a user's selection. */
+  async resolveLeadAiScope(teamId:string,leadId:string):Promise<{teamId:string;workspaceInstanceId:string|null;unlimited:boolean}> {
+    const {rows}=await this.db.query(`SELECT l.workspace_instance_id AS instance_id,
+      (SELECT count(*)::int FROM workspace_entitlements WHERE team_id=l.team_id) AS instance_count,
+      e.status, NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts c WHERE c.team_id=l.team_id AND c.workspace_instance_id=e.id AND (c.status NOT IN ('active','past_due') OR c.next_billing_at IS NULL OR c.next_billing_at<=now())) AS billing_allowed
+      FROM leads l LEFT JOIN workspace_entitlements e ON e.team_id=l.team_id AND e.id=l.workspace_instance_id WHERE l.team_id=$1 AND l.id=$2`,[teamId,leadId]);
+    const row=rows[0];
+    if (!row) throw new ForbiddenException('Lead account mismatch');
+    if (row.instance_count===0 && !row.instance_id) return {teamId,workspaceInstanceId:null,unlimited:false};
+    if (row.instance_count!==1 || !row.instance_id || row.status!=='active' || row.billing_allowed!==true) throw new ForbiddenException('CRM workspace isolation or billing restriction');
+    return {teamId,workspaceInstanceId:row.instance_id,unlimited:await this.hasPaidWorkspaceAi(teamId,row.instance_id)};
+  }
+
+  async settleLeadAi(teamId:string,leadId:string,action:string,eventKey?:string) {
+    const scope=await this.resolveLeadAiScope(teamId,leadId);
+    if (scope.unlimited) {
+      await this.db.query(`INSERT INTO workspace_ai_usage_events(team_id,workspace_instance_id,user_id,action,event_key) VALUES($1,$2,NULL,$3,$4) ON CONFLICT (team_id,workspace_instance_id,action,event_key) WHERE event_key IS NOT NULL DO NOTHING`,[teamId,scope.workspaceInstanceId,action,eventKey || null]);
+      return;
+    }
+    await this.charge(teamId,null,'writing',{metadata:{feature:action,leadId,workspaceInstanceId:scope.workspaceInstanceId},eventKey:eventKey ? `${action}:${eventKey}` : undefined});
+  }
+
+  async guardWorkspaceUser(user:any, action:string) {
+    const scope = await this.getWorkspaceAiEntitlement(user);
+    if (!scope.unlimited) {
+      const gate = await this.canAfford(scope.teamId,action);
+      if (!gate.ok) throw new ForbiddenException('You have used all your AI Units. Add more AI Units or upgrade.');
+    }
+    return scope;
+  }
+
+  async settleWorkspaceUser(user:any, action:string, scope:{teamId:string;workspaceInstanceId:string;unlimited:boolean}, eventKey?:string) {
+    // Keep the captured execution scope, even if the selected workspace changes.
+    const key = eventKey ? `${scope.workspaceInstanceId}:${user.id}:${action}:${eventKey}` : undefined;
+    if (scope.unlimited) {
+      await this.db.query(`INSERT INTO workspace_ai_usage_events(team_id,workspace_instance_id,user_id,action,event_key) VALUES($1,$2,$3,$4,$5) ON CONFLICT (team_id,workspace_instance_id,action,event_key) WHERE event_key IS NOT NULL DO NOTHING`,[scope.teamId,scope.workspaceInstanceId,user.id,action,key || null]);
+      return;
+    }
+    const result = await this.charge(scope.teamId,user.id,action,{metadata:{workspaceInstanceId:scope.workspaceInstanceId},eventKey:key});
+    if (!result.ok) throw new ForbiddenException(result.reason || 'AI settlement failed');
+  }
+
   /** Whether a metered action can currently run (paid plans always can). */
   async canAfford(teamId: string, action: string): Promise<{ ok: boolean; unlimited: boolean; cost: number; totalRemaining: number }> {
     await this.ensureSchema();
@@ -372,13 +445,13 @@ export class AiUnitsService {
     teamId: string,
     userId: string | null,
     action: string,
-    meta: { model?: string; provider?: string; internalCost?: number; metadata?: any } = {},
+    meta: { model?: string; provider?: string; internalCost?: number; metadata?: any; eventKey?: string } = {},
   ): Promise<{ ok: boolean; unlimited?: boolean; reason?: string; charged?: number; totalRemaining?: number }> {
     await this.ensureSchema();
     const plan = await this.usage.resolveTeamPlan(teamId).catch(() => ({ isFree: true } as any));
-    if (!plan.isFree) return { ok: true, unlimited: true, charged: 0 };
-    // Unlimited AI add-on: never deduct while it is active.
-    if (await this.isUnlimitedAiActive(teamId)) return { ok: true, unlimited: true, charged: 0 };
+    const noCharge = !plan.isFree || await this.isUnlimitedAiActive(teamId);
+    const workspaceId = meta.metadata?.workspaceInstanceId;
+    if (noCharge && !(meta.eventKey && workspaceId && userId)) return { ok: true, unlimited: true, charged: 0 };
 
     const config = await this.getConfig();
     const cost = actionCost(config, action);
@@ -386,6 +459,19 @@ export class AiUnitsService {
     const client = await this.db.getClient();
     try {
       await client.query('BEGIN');
+      if (meta.eventKey) {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[`ai-charge:${teamId}:${meta.eventKey}`]);
+        const prior = await client.query(`SELECT 1 FROM ai_unit_ledger WHERE team_id=$1 AND metadata->>'workspaceEventKey'=$2 AND outcome='success' LIMIT 1`,[teamId,meta.eventKey]);
+        if (prior.rows.length) { await client.query('COMMIT'); return {ok:true,charged:0}; }
+        if (workspaceId && userId) {
+          const receipt = await client.query(`SELECT 1 FROM workspace_ai_settlement_receipts WHERE team_id=$1 AND workspace_instance_id=$2 AND user_id=$3 AND action=$4 AND event_key=$5`,[teamId,workspaceId,userId,action,meta.eventKey]);
+          if (receipt.rows.length) { await client.query('COMMIT'); return {ok:true,unlimited:true,charged:0}; }
+          if (noCharge) {
+            await client.query(`INSERT INTO workspace_ai_settlement_receipts(team_id,workspace_instance_id,user_id,action,event_key) VALUES($1,$2,$3,$4,$5)`,[teamId,workspaceId,userId,action,meta.eventKey]);
+            await client.query('COMMIT'); return {ok:true,unlimited:true,charged:0};
+          }
+        }
+      }
       // Lock the row so concurrent charges cannot double-spend.
       const { rows } = await client.query(
         `SELECT free_used, purchased_balance FROM ai_unit_accounts WHERE team_id = $1 FOR UPDATE`,
@@ -427,7 +513,7 @@ export class AiUnitsService {
           meta.model ? String(meta.model).slice(0, 80) : null,
           meta.provider ? String(meta.provider).slice(0, 40) : null,
           typeof meta.internalCost === 'number' ? meta.internalCost : null,
-          JSON.stringify(meta.metadata || {}),
+          JSON.stringify({...meta.metadata, ...(meta.eventKey ? {workspaceEventKey:meta.eventKey} : {})}),
         ],
       );
       await client.query('COMMIT');

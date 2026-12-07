@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import {
   Injectable,
   ForbiddenException,
@@ -260,23 +261,9 @@ export class ProjectsService {
     userTeamId: string | null,
     role: string,
   ): Promise<string[]> {
-    if (role === OWNER_ROLE) {
-      const { rows } = await this.db.query(
-        `SELECT t.id FROM teams t
-          WHERE t.owner_id = $1
-             OR t.id = (SELECT team_id FROM users WHERE id = $1 AND team_id IS NOT NULL LIMIT 1)`,
-        [userId],
-      );
-      const ids = rows.map((r: { id: string }) => r.id);
-      if (ids.length) return ids;
-    }
-    if (userTeamId) return [userTeamId];
-    // Last resort: any team the user owns (covers admins without a set team_id).
-    const { rows } = await this.db.query(
-      `SELECT id FROM teams WHERE owner_id = $1`,
-      [userId],
-    );
-    return rows.map((r: { id: string }) => r.id);
+    if (!userId || !userTeamId) throw new ForbiddenException('Account membership required');
+    await resolveWorkspaceContext(this.db, userTeamId, userId, true);
+    return [userTeamId];
   }
 
   private async resolveReadTeams(user: any): Promise<string[]> {
@@ -318,8 +305,7 @@ export class ProjectsService {
            SELECT owner_id AS uid FROM teams WHERE id = $1
            UNION
            SELECT user_id AS uid FROM team_members WHERE team_id = $1 AND status = 'active'
-           UNION
-           SELECT id AS uid FROM users WHERE team_id = $1
+
          ) m
         WHERE m.uid = $2
         LIMIT 1`,
@@ -332,7 +318,7 @@ export class ProjectsService {
   private async assertFileInTeam(teamId: string, fileId: string): Promise<void> {
     try {
       const { rows } = await this.db.query(
-        `SELECT 1 FROM stored_files WHERE id = $1 AND team_id = $2 LIMIT 1`,
+        `SELECT 1 FROM stored_files WHERE id = $1 AND team_id = $2 AND workspace_instance_id IS NULL LIMIT 1`,
         [fileId, teamId],
       );
       if (!rows.length) throw new BadRequestException('File is not in this team');
@@ -626,8 +612,7 @@ export class ProjectsService {
            SELECT owner_id AS uid FROM teams WHERE id = $1
            UNION
            SELECT user_id AS uid FROM team_members WHERE team_id = $1 AND status = 'active'
-           UNION
-           SELECT id AS uid FROM users WHERE team_id = $1
+
          ) m
          JOIN users u ON u.id = m.uid
         WHERE u.id IS NOT NULL
@@ -673,8 +658,8 @@ export class ProjectsService {
         p.completed_at AS "completedAt", p.created_at AS "createdAt", p.updated_at AS "updatedAt",
         c.name AS "clientName",
         COALESCE(mgr.name, own.name) AS "managerName",
-        (SELECT COUNT(*) FROM team_tasks t WHERE t.project_id = p.id) AS "taskTotal",
-        (SELECT COUNT(*) FROM team_tasks t WHERE t.project_id = p.id AND t.status = 'completed') AS "taskDone",
+        (SELECT COUNT(*) FROM legacy_shared_tasks t WHERE t.project_id = p.id) AS "taskTotal",
+        (SELECT COUNT(*) FROM legacy_shared_tasks t WHERE t.project_id = p.id AND t.status = 'completed') AS "taskDone",
         (SELECT COUNT(*) FROM project_milestones m WHERE m.project_id = p.id) AS "milestoneTotal",
         (SELECT COUNT(*) FROM project_milestones m WHERE m.project_id = p.id AND m.status = 'completed') AS "milestoneDone",
         (SELECT COALESCE(SUM(e.amount),0) FROM project_expenses e WHERE e.project_id = p.id) AS "spent",
@@ -960,9 +945,9 @@ export class ProjectsService {
       await client.query('BEGIN');
       // Detach shared task/time records (do NOT delete the shared tasks) and
       // remove project-owned delivery rows.
-      await client.query(`UPDATE team_tasks SET project_id = NULL WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
+      await client.query(`UPDATE legacy_shared_tasks SET project_id = NULL WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
       await client.query(`UPDATE team_time_entries SET project_id = NULL WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
-      await client.query(`UPDATE stored_files SET project_id = NULL WHERE project_id = $1`, [id]);
+      await client.query(`UPDATE stored_files SET project_id = NULL WHERE project_id = $1 AND workspace_instance_id IS NULL`, [id]);
       await client.query(`DELETE FROM project_deliverables WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
       await client.query(`DELETE FROM project_milestones WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
       await client.query(`DELETE FROM project_expenses WHERE project_id = $1 AND team_id = $2`, [id, teamId]);
@@ -1018,7 +1003,7 @@ export class ProjectsService {
            COUNT(*)::int AS total,
            COUNT(*) FILTER (WHERE status = 'in_progress')::int AS in_progress,
            COUNT(*) FILTER (WHERE status = 'completed' AND completed_at >= date_trunc('month', NOW()))::int AS completed_month
-         FROM team_tasks WHERE team_id = ANY($1)`,
+         FROM legacy_shared_tasks WHERE team_id = ANY($1)`,
         [teams],
       ),
       this.db.query(
@@ -1242,7 +1227,7 @@ export class ProjectsService {
         au.name AS "assigneeName", au.avatar_url AS "assigneeAvatar",
         cu.name AS "createdByName",
         (SELECT COALESCE(SUM(te.minutes),0) FROM team_time_entries te WHERE te.task_id = tt.id) AS "loggedMinutes"
-      FROM team_tasks tt
+      FROM legacy_shared_tasks tt
       LEFT JOIN projects p ON p.id = tt.project_id
       LEFT JOIN users au ON au.id = tt.assigned_to
       LEFT JOIN users cu ON cu.id = tt.created_by
@@ -1286,7 +1271,7 @@ export class ProjectsService {
     const offset = (page - 1) * limit;
 
     const countRes = await this.db.query(
-      `SELECT COUNT(*)::int AS total FROM team_tasks tt WHERE ${where}`,
+      `SELECT COUNT(*)::int AS total FROM legacy_shared_tasks tt WHERE ${where}`,
       values,
     );
     const total = countRes.rows[0]?.total || 0;
@@ -1336,7 +1321,7 @@ export class ProjectsService {
 
     const status = this.normTaskStatus(body.status);
     const { rows } = await this.db.query(
-      `INSERT INTO team_tasks
+      `INSERT INTO legacy_shared_tasks
         (team_id, project_id, title, description, status, priority, task_type,
          assigned_to, created_by, due_date, progress, estimated_minutes, labels, completed_at,
          created_at, updated_at)
@@ -1368,7 +1353,7 @@ export class ProjectsService {
     await this.ensureSchema();
     const teamId = await this.resolveWriteTeam(user);
     const { rows: existRows } = await this.db.query(
-      `SELECT * FROM team_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
+      `SELECT * FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
       [id, teamId],
     );
     if (!existRows.length) throw new NotFoundException('Task not found');
@@ -1431,7 +1416,7 @@ export class ProjectsService {
     set('updated_at', new Date().toISOString());
     values.push(id, teamId);
     await this.db.query(
-      `UPDATE team_tasks SET ${sets.join(', ')} WHERE id = $${i} AND team_id = $${i + 1}`,
+      `UPDATE legacy_shared_tasks SET ${sets.join(', ')} WHERE id = $${i} AND team_id = $${i + 1}`,
       values,
     );
     const eventType =
@@ -1444,7 +1429,7 @@ export class ProjectsService {
     await this.ensureSchema();
     const teamId = await this.resolveWriteTeam(user);
     const { rows } = await this.db.query(
-      `DELETE FROM team_tasks WHERE id = $1 AND team_id = $2 RETURNING id, title`,
+      `DELETE FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 RETURNING id, title`,
       [id, teamId],
     );
     if (!rows.length) throw new NotFoundException('Task not found');
@@ -1459,7 +1444,7 @@ export class ProjectsService {
     if (!(minutes > 0)) throw new BadRequestException('Minutes must be greater than zero');
 
     const { rows: taskRows } = await this.db.query(
-      `SELECT id, project_id, title FROM team_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
+      `SELECT id, project_id, title FROM legacy_shared_tasks WHERE id = $1 AND team_id = $2 LIMIT 1`,
       [taskId, teamId],
     );
     if (!taskRows.length) throw new NotFoundException('Task not found');
@@ -1693,7 +1678,7 @@ export class ProjectsService {
         JOIN projects p ON p.id = d.project_id
         LEFT JOIN project_milestones m ON m.id = d.milestone_id
         LEFT JOIN users ab ON ab.id = d.approved_by
-        LEFT JOIN stored_files sf ON sf.id = d.file_id
+        LEFT JOIN stored_files sf ON sf.id = d.file_id AND sf.team_id=d.team_id AND sf.workspace_instance_id IS NULL
     `;
   }
 
@@ -1941,7 +1926,7 @@ export class ProjectsService {
                 te.created_at AS "createdAt",
                 tt.title AS "taskTitle", p.name AS "projectName", COALESCE(u.name,u.email) AS "userName"
            FROM team_time_entries te
-           LEFT JOIN team_tasks tt ON tt.id = te.task_id
+           LEFT JOIN legacy_shared_tasks tt ON tt.id = te.task_id
            LEFT JOIN projects p ON p.id = te.project_id
            LEFT JOIN users u ON u.id = te.user_id
           WHERE ${tWhere}
@@ -2282,7 +2267,7 @@ export class ProjectsService {
           [teams],
         ),
         this.db.query(
-          `SELECT status, COUNT(*)::int AS n FROM team_tasks WHERE team_id = ANY($1) GROUP BY status ORDER BY n DESC`,
+          `SELECT status, COUNT(*)::int AS n FROM legacy_shared_tasks WHERE team_id = ANY($1) GROUP BY status ORDER BY n DESC`,
           [teams],
         ),
         this.db.query(

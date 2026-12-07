@@ -16,7 +16,7 @@ const ROLES = [
  * (window event `cortexa:open-invite-team`) and from the Day-3 onboarding email
  * CTA deep link (/dashboard/...?invite=team). Sends a real pending invitation +
  * email through the existing team backend. Plan-included users are free; when
- * the plan has no seat left, the customer must explicitly confirm the $97/month
+ * the plan has no seat left, the customer must explicitly confirm the $67/month
  * Nuvei seat add-on before the invitation is sent.
  */
 export default function InviteTeamModal() {
@@ -156,13 +156,13 @@ export default function InviteTeamModal() {
             <div className="itm-success-title">Additional team member</div>
             <div className="itm-success-sub">
               Your plan has no included seats remaining. Adding <b>{pendingInvite?.email}</b>
-              will add <b>$97/month</b> to your Nuvei monthly bill.
+              will add <b>$67/month</b> to your Nuvei monthly bill.
             </div>
             {err && <div className="itm-error">{err}</div>}
             <div className="itm-success-actions">
               <button className="itm-btn itm-btn-ghost" disabled={busy} onClick={() => { setConfirmSeat(false); setPendingInvite(null); }}>Cancel</button>
               <button className="itm-btn itm-btn-primary" disabled={busy} onClick={confirmPaidSeatAndInvite}>
-                {busy ? "Adding…" : "Confirm $97/month & Send Invite"}
+                {busy ? "Adding…" : "Confirm $67/month & Send Invite"}
               </button>
             </div>
           </div>

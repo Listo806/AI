@@ -35,7 +35,9 @@ export class CalendarController {
   }
 
   private userId(user: any): string | null {
-    return user?.id || user?._id || user?.userId || null;
+    const id = user?.id || user?._id || user?.userId;
+    if (!id) throw new ForbiddenException("User identity required");
+    return id;
   }
 
   @Get("appointments")
@@ -51,7 +53,7 @@ export class CalendarController {
       to,
       leadId,
       contactId,
-    });
+    }, this.userId(user) || "");
   }
 
   @Get("stats")
@@ -60,30 +62,31 @@ export class CalendarController {
     @Query("from") from?: string,
     @Query("to") to?: string,
   ) {
-    return this.calendar.stats(this.requireTeam(user), from, to);
+    return this.calendar.stats(this.requireTeam(user), this.userId(user) || "", from, to);
   }
 
   // Active team members for the "Assigned Agent" dropdown.
   @Get("team-members")
   teamMembers(@CurrentUser() user: any) {
-    return this.calendar.teamMembers(this.requireTeam(user));
+    return this.calendar.teamMembers(this.requireTeam(user), this.userId(user) || "");
   }
 
   // Type-ahead search across leads + contacts for linking an appointment to a
   // CRM record.
   @Get("crm-search")
   crmSearch(@CurrentUser() user: any, @Query("q") q = "") {
-    return this.calendar.crmSearch(this.requireTeam(user), q);
+    return this.calendar.crmSearch(this.requireTeam(user), q, this.userId(user) || "");
   }
 
   // AI booking engine (Phase 1) — deterministic, rules-aware slot validation.
   // Read-only preview: returns a decision (slot_found / out_of_hours /
   // conflict / cap_reached / in_past / invalid) without writing anything.
   @Post("booking-engine/preview")
-  previewSlot(
+  async previewSlot(
     @CurrentUser() user: any,
     @Body() body: { desiredStartIso: string },
   ) {
+    await this.calendar.authorize(this.requireTeam(user), this.userId(user) || "");
     return this.bookingEngine.computeSlot(
       this.requireTeam(user),
       body?.desiredStartIso,
@@ -93,7 +96,7 @@ export class CalendarController {
   // Book the slot (re-validates first). Stored status honors auto_confirm /
   // require_human_approval. This does NOT touch the live WhatsApp path.
   @Post("booking-engine/book")
-  bookSlot(
+  async bookSlot(
     @CurrentUser() user: any,
     @Body()
     body: {
@@ -106,6 +109,7 @@ export class CalendarController {
       attendeeEmail?: string;
     },
   ) {
+    await this.calendar.authorize(this.requireTeam(user), this.userId(user) || "");
     return this.bookingEngine.confirmBooking(
       this.requireTeam(user),
       this.userId(user),
@@ -117,7 +121,7 @@ export class CalendarController {
   // Activity log for a single appointment (who did what, and when).
   @Get("appointments/:id/activity")
   activity(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.calendar.getActivity(this.requireTeam(user), id);
+    return this.calendar.getActivity(this.requireTeam(user), id, this.userId(user) || "");
   }
 
   @Post("appointments")
@@ -143,6 +147,6 @@ export class CalendarController {
 
   @Delete("appointments/:id")
   remove(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.calendar.remove(this.requireTeam(user), id);
+    return this.calendar.remove(this.requireTeam(user), id, this.userId(user) || "");
   }
 }

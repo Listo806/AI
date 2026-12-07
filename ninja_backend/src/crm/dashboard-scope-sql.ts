@@ -7,22 +7,24 @@ export function leadScopeWhereClause(
   teamIds: string[],
   userId: string,
   paramOffset: number,
+  workspaceIds: string[] = [],
 ): { clause: string; nextParamIndex: number; params: string[] } {
   if (isGlobal) {
     return { clause: 'TRUE', nextParamIndex: paramOffset, params: [] };
   }
   if (teamIds.length > 0) {
-    const start = paramOffset;
-    const placeholders = teamIds.map((_, i) => `$${start + i}`).join(', ');
-    const createdByIdx = start + teamIds.length;
+    if (teamIds.length !== workspaceIds.length) {
+      return { clause: 'FALSE', nextParamIndex: paramOffset, params: [] };
+    }
+    const pairs = teamIds.map((_, i) => `(l.team_id = $${paramOffset + i * 2} AND l.workspace_instance_id = $${paramOffset + i * 2 + 1})`);
     return {
-      clause: `(l.team_id IN (${placeholders}) OR l.created_by = $${createdByIdx})`,
-      nextParamIndex: createdByIdx + 1,
-      params: [...teamIds, userId],
+      clause: `(${pairs.join(' OR ')})`,
+      nextParamIndex: paramOffset + teamIds.length * 2,
+      params: teamIds.flatMap((id, i) => [id, workspaceIds[i]]),
     };
   }
   return {
-    clause: `l.created_by = $${paramOffset}`,
+    clause: `l.team_id IS NULL AND l.created_by = $${paramOffset}`,
     nextParamIndex: paramOffset + 1,
     params: [userId],
   };

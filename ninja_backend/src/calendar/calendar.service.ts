@@ -1,3 +1,5 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from '../workspaces/workspace-context';
+import { ForbiddenException } from '@nestjs/common';
 import {
   Injectable,
   Logger,
@@ -68,10 +70,12 @@ export class CalendarService {
 
   async list(
     teamId: string,
-    opts: { from?: string; to?: string; leadId?: string; contactId?: string } = {},
+    opts: { from?: string; to?: string; leadId?: string; contactId?: string },
+    userId: string,
   ) {
-    const clauses = ["a.team_id = $1"];
-    const params: any[] = [teamId];
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const clauses = ["a.team_id = $1", "a.workspace_instance_id = $2"];
+    const params: any[] = [teamId, workspace];
     if (opts.from) {
       params.push(opts.from);
       clauses.push(`a.end_at >= $${params.length}`);
@@ -102,9 +106,9 @@ export class CalendarService {
         p.title  AS property_title
       FROM appointments a
       LEFT JOIN users ua    ON ua.id = a.assigned_to
-      LEFT JOIN leads l     ON l.id  = a.lead_id     AND l.team_id = a.team_id
-      LEFT JOIN contacts c  ON c.id  = a.contact_id  AND c.team_id = a.team_id
-      LEFT JOIN properties p ON p.id = a.property_id AND p.team_id = a.team_id
+      LEFT JOIN leads l     ON l.id  = a.lead_id     AND l.team_id = a.team_id AND l.workspace_instance_id = a.workspace_instance_id
+      LEFT JOIN contacts c  ON c.id  = a.contact_id  AND c.team_id = a.team_id AND c.workspace_instance_id = a.workspace_instance_id
+      LEFT JOIN properties p ON p.id = a.property_id AND p.team_id = a.team_id AND p.workspace_instance_id = a.workspace_instance_id
       WHERE ${clauses.join(" AND ")}
       ORDER BY a.start_at ASC
       `,
@@ -114,9 +118,10 @@ export class CalendarService {
     return rows.map(this.serialize);
   }
 
-  async stats(teamId: string, from?: string, to?: string) {
-    const clauses = ["team_id = $1"];
-    const params: any[] = [teamId];
+  async stats(teamId: string, userId: string, from?: string, to?: string) {
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const clauses = ["team_id = $1", "workspace_instance_id = $2"];
+    const params: any[] = [teamId, workspace];
     if (from) {
       params.push(from);
       clauses.push(`start_at >= $${params.length}`);
@@ -144,7 +149,8 @@ export class CalendarService {
   }
 
   // Active team members, for the "Assigned Agent" dropdown.
-  async teamMembers(teamId: string) {
+  async teamMembers(teamId: string, userId: string) {
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
     const { rows } = await this.db.query(
       `
       SELECT u.id, u.name, u.email, tm.role
@@ -153,9 +159,10 @@ export class CalendarService {
       WHERE tm.team_id = $1
         AND tm.status = 'active'
         AND u.is_active = true
+        AND (EXISTS (SELECT 1 FROM teams t WHERE t.id=tm.team_id AND t.owner_id=u.id) OR EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=tm.team_id AND w.workspace_instance_id=$2 AND w.user_id=u.id))
       ORDER BY (tm.role = 'owner') DESC, u.name ASC NULLS LAST, u.email ASC
       `,
-      [teamId],
+      [teamId, workspace],
     );
     return rows.map((r) => ({
       id: r.id,
@@ -166,7 +173,8 @@ export class CalendarService {
   }
 
   // Search across leads + contacts for the appointment "Contact / Lead" picker.
-  async crmSearch(teamId: string, q: string) {
+  async crmSearch(teamId: string, q: string, userId: string) {
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
     const term = `%${(q || "").trim()}%`;
     const { rows } = await this.db.query(
       `
@@ -174,7 +182,7 @@ export class CalendarService {
         SELECT id, 'lead'::text AS kind, name, email, phone
         FROM leads
         WHERE team_id = $1
-          AND ($2 = '%%' OR name ILIKE $2 OR email ILIKE $2 OR phone ILIKE $2)
+          AND workspace_instance_id = $3 AND ($2 = '%%' OR name ILIKE $2 OR email ILIKE $2 OR phone ILIKE $2)
         ORDER BY updated_at DESC
         LIMIT 15
       )
@@ -183,12 +191,12 @@ export class CalendarService {
         SELECT id, 'contact'::text AS kind, name, email, phone
         FROM contacts
         WHERE team_id = $1
-          AND ($2 = '%%' OR name ILIKE $2 OR email ILIKE $2 OR phone ILIKE $2)
+          AND workspace_instance_id = $3 AND ($2 = '%%' OR name ILIKE $2 OR email ILIKE $2 OR phone ILIKE $2)
         ORDER BY updated_at DESC
         LIMIT 15
       )
       `,
-      [teamId, term],
+      [teamId, term, workspace],
     );
     return rows.map((r) => ({
       id: r.id,
@@ -199,16 +207,30 @@ export class CalendarService {
     }));
   }
 
+  async authorize(teamId: string, userId: string) {
+    return resolveWorkspaceContext(this.db, teamId, userId, true);
+  }
+
+  private async resolveBackgroundBooking(teamId: string, leadId: string) {
+    const { rows } = await this.db.query(`SELECT e.id FROM leads l JOIN workspace_entitlements e ON e.team_id=l.team_id AND e.id=l.workspace_instance_id
+      WHERE l.id=$1 AND l.team_id=$2 AND e.status='active'
+      AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id)
+      AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts rc WHERE rc.team_id=e.team_id AND rc.workspace_instance_id=e.id AND (rc.status NOT IN ('active','past_due') OR rc.next_billing_at IS NULL OR rc.next_billing_at<=now()))`, [leadId, teamId]);
+    if (!rows.length) throw new ForbiddenException('Background booking scope unavailable');
+    return rows[0].id;
+  }
+
   async create(teamId: string, userId: string | null, body: any) {
+    const workspace = userId ? await resolveWorkspaceContext(this.db, teamId, userId, true) : await this.resolveBackgroundBooking(teamId, body.leadId);
     const type = TYPES.includes(body.type) ? body.type : "other";
     const status = STATUSES.includes(body.status) ? body.status : "pending";
 
     // Validate every CRM link belongs to THIS team before storing it, so the
     // enriched list() join can never surface another team's lead/contact/agent.
-    const leadId = await this.resolveTeamRef("leads", body.leadId, teamId);
-    const contactId = await this.resolveTeamRef("contacts", body.contactId, teamId);
-    const propertyId = await this.resolveTeamRef("properties", body.propertyId, teamId);
-    const assignedTo = await this.resolveTeamMember(body.assignedTo, teamId);
+    const leadId = await this.resolveTeamRef("leads", body.leadId, teamId, workspace);
+    const contactId = await this.resolveTeamRef("contacts", body.contactId, teamId, workspace);
+    const propertyId = await this.resolveTeamRef("properties", body.propertyId, teamId, workspace);
+    const assignedTo = await this.resolveTeamMember(body.assignedTo, teamId, workspace);
 
     // Mirror to the team's connected Google Calendar (best-effort; a missing
     // connection or API error must not block creating the appointment).
@@ -234,9 +256,9 @@ export class CalendarService {
         team_id, created_by, assigned_to, lead_id, contact_id, property_id,
         title, type, status, location, notes, attendee_name, attendee_email,
         start_at, end_at, timezone, all_day, reminder_minutes_before,
-        google_event_id
+        google_event_id, workspace_instance_id
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
       RETURNING *
       `,
       [
@@ -259,6 +281,7 @@ export class CalendarService {
         Boolean(body.allDay),
         this.normalizeReminder(body.reminderMinutesBefore),
         googleEventId,
+        workspace,
       ],
     );
 
@@ -283,25 +306,26 @@ export class CalendarService {
     body: any,
     actorId: string | null = null,
   ) {
-    const existing = await this.getOwned(teamId, id);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, actorId || "", true);
+    const existing = await this.getOwned(teamId, id, workspace);
 
     // Re-validate any CRM link that is being changed against this team; existing
     // values were already validated when they were set.
     const leadId =
       body.leadId !== undefined
-        ? await this.resolveTeamRef("leads", body.leadId, teamId)
+        ? await this.resolveTeamRef("leads", body.leadId, teamId, workspace)
         : existing.lead_id;
     const contactId =
       body.contactId !== undefined
-        ? await this.resolveTeamRef("contacts", body.contactId, teamId)
+        ? await this.resolveTeamRef("contacts", body.contactId, teamId, workspace)
         : existing.contact_id;
     const propertyId =
       body.propertyId !== undefined
-        ? await this.resolveTeamRef("properties", body.propertyId, teamId)
+        ? await this.resolveTeamRef("properties", body.propertyId, teamId, workspace)
         : existing.property_id;
     const assignedTo =
       body.assignedTo !== undefined
-        ? await this.resolveTeamMember(body.assignedTo, teamId)
+        ? await this.resolveTeamMember(body.assignedTo, teamId, workspace)
         : existing.assigned_to;
 
     const pick = (key: string, col: string) =>
@@ -357,7 +381,7 @@ export class CalendarService {
           reminder_minutes_before=$16,
           reminder_sent_at = CASE WHEN $17 THEN NULL ELSE reminder_sent_at END,
           updated_at=NOW()
-      WHERE id=$18 AND team_id=$19
+      WHERE id=$18 AND team_id=$19 AND workspace_instance_id=$20
       RETURNING *
       `,
       [
@@ -380,6 +404,7 @@ export class CalendarService {
         resetReminder,
         id,
         teamId,
+        workspace,
       ],
     );
 
@@ -403,8 +428,9 @@ export class CalendarService {
     return this.serialize(rows[0]);
   }
 
-  async remove(teamId: string, id: string) {
-    const existing = await this.getOwned(teamId, id);
+  async remove(teamId: string, id: string, userId: string) {
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const existing = await this.getOwned(teamId, id, workspace);
 
     if (existing.google_event_id) {
       try {
@@ -415,8 +441,8 @@ export class CalendarService {
     }
 
     await this.db.query(
-      `DELETE FROM appointments WHERE id = $1 AND team_id = $2`,
-      [id, teamId],
+      `DELETE FROM appointments WHERE id = $1 AND team_id = $2 AND workspace_instance_id=$3`,
+      [id, teamId, workspace],
     );
 
     return { success: true };
@@ -424,46 +450,17 @@ export class CalendarService {
 
   // Return the id only if that record exists AND belongs to this team; else null.
   // Prevents linking (and later enriching) another team's lead/contact/property.
-  private async resolveTeamRef(
-    table: "leads" | "contacts" | "properties",
-    id: any,
-    teamId: string,
-  ): Promise<string | null> {
+  private async resolveTeamRef(table: "leads" | "contacts" | "properties", id: any, teamId: string, workspace: string): Promise<string | null> {
     if (!id) return null;
-    try {
-      const { rows } = await this.db.query(
-        `SELECT 1 FROM ${table} WHERE id = $1 AND team_id = $2 LIMIT 1`,
-        [id, teamId],
-      );
-      return rows[0] ? id : null;
-    } catch {
-      return null;
-    }
+    const { rows } = await this.db.query(`SELECT 1 FROM ${table} WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3`, [id, teamId, workspace]);
+    if (!rows.length) throw new ForbiddenException('CRM reference outside workspace');
+    return id;
   }
 
-  // Return the userId only if they are an active member (or the owner) of this
-  // team; else null. Keeps assigned_to from pointing at a foreign/nonexistent user.
-  private async resolveTeamMember(
-    userId: any,
-    teamId: string,
-  ): Promise<string | null> {
+  private async resolveTeamMember(userId: any, teamId: string, workspace: string): Promise<string | null> {
     if (!userId) return null;
-    try {
-      const { rows } = await this.db.query(
-        `
-        SELECT 1
-        FROM team_members
-        WHERE user_id = $1 AND team_id = $2 AND status = 'active'
-        UNION
-        SELECT 1 FROM teams WHERE id = $2 AND owner_id = $1
-        LIMIT 1
-        `,
-        [userId, teamId],
-      );
-      return rows[0] ? userId : null;
-    } catch {
-      return null;
-    }
+    await assertWorkspaceAssignee(this.db, teamId, workspace, userId, userId);
+    return userId;
   }
 
   private normalizeReminder(value: any): number {
@@ -473,10 +470,10 @@ export class CalendarService {
     return Math.min(Math.round(n), 60 * 24 * 7);
   }
 
-  private async getOwned(teamId: string, id: string) {
+  private async getOwned(teamId: string, id: string, workspace: string) {
     const { rows } = await this.db.query(
-      `SELECT * FROM appointments WHERE id = $1 AND team_id = $2 LIMIT 1`,
-      [id, teamId],
+      `SELECT * FROM appointments WHERE id = $1 AND team_id = $2 AND workspace_instance_id=$3 LIMIT 1`,
+      [id, teamId, workspace],
     );
     if (!rows[0]) {
       throw new NotFoundException("Appointment not found");
@@ -560,7 +557,9 @@ export class CalendarService {
     }
   }
 
-  async getActivity(teamId: string, appointmentId: string) {
+  async getActivity(teamId: string, appointmentId: string, userId: string) {
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    await this.getOwned(teamId, appointmentId, workspace);
     const { rows } = await this.db.query(
       `
       SELECT aa.id, aa.action, aa.detail, aa.created_at, aa.actor_id,
@@ -601,6 +600,8 @@ export class CalendarService {
         LEFT JOIN users ua ON ua.id = a.assigned_to
         LEFT JOIN users cu ON cu.id = a.created_by
         WHERE a.reminder_sent_at IS NULL
+          AND a.workspace_instance_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM workspace_entitlements e WHERE e.team_id=a.team_id AND e.id=a.workspace_instance_id AND e.status='active')
           AND COALESCE(a.reminder_minutes_before, 0) > 0
           AND a.status IN ('pending', 'confirmed')
           AND a.start_at > NOW()

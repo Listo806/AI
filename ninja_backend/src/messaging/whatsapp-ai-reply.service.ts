@@ -172,7 +172,7 @@ export class WhatsAppAiReplyService {
     leadContext?: string,
   ): Promise<{ reply: string; messageId?: string; logMetadata?: Record<string, unknown> }> {
     const conv = await this.conversations.findById(conversationId);
-    if (!conv) {
+    if (!conv || conv.lead_id !== leadId) {
       this.logger.warn(`replyWithAi: conversation ${conversationId} not found`);
       return { reply: '' };
     }
@@ -185,7 +185,12 @@ export class WhatsAppAiReplyService {
       `SELECT team_id as "teamId" FROM leads WHERE id = $1`,
       [leadId],
     );
+    if (!leadRows.length) return { reply: '' };
     const teamId = leadRows[0]?.teamId;
+    if (teamId) {
+      try { await this.aiUnits.resolveLeadAiScope(teamId,leadId); }
+      catch { this.logger.warn('replyWithAi: workspace access unavailable'); return { reply: '' }; }
+    }
 
     const leadStateBefore = await this.leadState.getState(leadId);
     if (leadStateBefore === 'escalated_to_human') {
@@ -363,6 +368,12 @@ export class WhatsAppAiReplyService {
       return { reply: '' };
     }
 
+    if (teamId) {
+      try {
+        const scope=await this.aiUnits.resolveLeadAiScope(teamId,leadId);
+        if (!scope.unlimited && !(await this.aiUnits.canAfford(teamId,'writing')).ok) return {reply:''};
+      } catch { return {reply:''}; }
+    }
     let reply: string;
     try {
       const result = await this.aiAssistant.chat({ messages: chatMessages });
@@ -382,7 +393,7 @@ export class WhatsAppAiReplyService {
         lead_state_before: leadStateBefore,
         lead_state_after: await this.leadState.getState(leadId),
       };
-      if (teamId) await this.logAiActivity(teamId, leadId, 'auto_reply', 'whatsapp', 'sent', logMeta);
+      if (teamId) await this.logAiActivity(teamId, leadId, 'auto_reply', 'whatsapp', 'sent', logMeta, sent.messageId);
       return { reply, messageId: sent.messageId, logMetadata: logMeta };
     } catch (err: any) {
       this.logger.error(`replyWithAi: Twilio send failed: ${err?.message}`);
@@ -397,11 +408,12 @@ export class WhatsAppAiReplyService {
     channel: string,
     outcome: string,
     metadata?: Record<string, unknown>,
+    eventKey?: string,
   ): Promise<void> {
     try {
       await this.db.query(
-        `INSERT INTO ai_activity (team_id, action, lead_id, channel, outcome, metadata, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        `INSERT INTO ai_activity (team_id, action, lead_id, channel, outcome, metadata, created_at, workspace_instance_id)
+         SELECT $1, $2, l.id, $4, $5, $6, NOW(), l.workspace_instance_id FROM leads l WHERE l.team_id=$1 AND l.id=$3`,
         [teamId, action, leadId, channel, outcome, metadata ? JSON.stringify(metadata) : null],
       );
     } catch (err: any) {
@@ -410,9 +422,9 @@ export class WhatsAppAiReplyService {
     // Charge AI Units for a real AI-generated auto-reply (best-effort, only for
     // metered Free accounts — paid plans are never charged). Never affects the
     // reply itself and never surfaces an out-of-units state to the lead.
-    if (action === 'auto_reply' && teamId) {
+    if (action === 'auto_reply' && outcome === 'sent' && teamId) {
       this.aiUnits
-        .charge(teamId, null, 'writing', { metadata: { feature: 'whatsapp_ai', channel } })
+        .settleLeadAi(teamId, leadId, 'whatsapp_ai', eventKey)
         .catch(() => {});
     }
   }

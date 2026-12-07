@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { CrmService } from './crm.service';
@@ -34,7 +35,8 @@ export class DashboardAggregationService {
     activityLimit = 30,
   ): Promise<DashboardAggregateResponse> {
     const { isGlobal, teamIds } = await this.crm.resolveDashboardDataScope(userId, teamId, role);
-    const { clause, params: leadParams } = leadScopeWhereClause(isGlobal, teamIds, userId, 1);
+    const workspaceIds = isGlobal ? [] : await Promise.all(teamIds.map(id => resolveWorkspaceContext(this.db, id, userId, false)));
+    const { clause, params: leadParams } = leadScopeWhereClause(isGlobal, teamIds, userId, 1, workspaceIds);
 
     const leadsSql = `
       SELECT
@@ -51,7 +53,7 @@ export class DashboardAggregationService {
         COUNT(*)::int AS total,
         COALESCE(SUM(c.unread_count), 0)::int AS unread_sum
       FROM whatsapp_qr_conversations c
-      INNER JOIN leads l ON l.id = c.lead_id
+      INNER JOIN leads l ON l.id = c.lead_id AND c.team_id IS NOT DISTINCT FROM l.team_id
       WHERE ${clause}
     `;
 
@@ -65,9 +67,9 @@ export class DashboardAggregationService {
       aiTodaySql = `
         SELECT COUNT(*)::int AS n
         FROM ai_activity
-        WHERE team_id = ANY($1::uuid[]) AND ${aiTodayClause}
+        WHERE (team_id, workspace_instance_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[])) AND ${aiTodayClause}
       `;
-      aiTodayParams = [teamIds];
+      aiTodayParams = [teamIds, workspaceIds];
     } else {
       aiTodaySql = `SELECT 0::int AS n`;
       aiTodayParams = [];
@@ -77,7 +79,7 @@ export class DashboardAggregationService {
       this.db.query(leadsSql, leadParams),
       this.db.query(convSql, leadParams),
       this.db.query(aiTodaySql, aiTodayParams),
-      this.activityFeed.getRecentActivity(isGlobal, teamIds, activityLimit),
+      this.activityFeed.getRecentActivity(isGlobal, teamIds, activityLimit, workspaceIds),
     ]);
 
     const lr = leadsRes.rows[0] || {};

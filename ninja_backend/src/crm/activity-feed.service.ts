@@ -58,21 +58,21 @@ export class ActivityFeedService {
     isGlobal: boolean,
     teamIds: string[],
     limit: number,
+    workspaceIds: string[] = [],
   ): Promise<NormalizedActivityItem[]> {
     const cap = Math.min(Math.max(limit, 1), 80);
     const params: unknown[] = [];
     let teamFilterEvents = '';
     let teamFilterAi = '';
     if (!isGlobal) {
-      if (teamIds.length === 0) {
+      if (teamIds.length === 0 || teamIds.length !== workspaceIds.length) {
         return [];
       }
-      params.push(teamIds);
-      teamFilterEvents = `WHERE e.team_id = ANY($1::uuid[])`;
-      teamFilterAi = `WHERE a.team_id = ANY($1::uuid[])`;
+      params.push(teamIds, workspaceIds);
+      teamFilterEvents = `WHERE (e.team_id,e.workspace_instance_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))`;
+      teamFilterAi = `WHERE (a.team_id,a.workspace_instance_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))`;
     }
 
-    const limitParam = isGlobal ? 1 : 2;
     if (isGlobal) {
       params.push(cap);
     } else {
@@ -108,7 +108,7 @@ export class ActivityFeedService {
         ${teamFilterAi}
       ) x
       ORDER BY ts DESC
-      LIMIT $2
+      LIMIT $3
     `;
 
     const { rows } = await this.db.query(sql, params);
@@ -160,7 +160,8 @@ export class ActivityFeedService {
       if (teamIds.length === 0) return out;
       params.push(teamIds);
       evFilter += ' AND e.team_id = ANY($2::uuid[])';
-      aiFilter += ' AND a.team_id = ANY($2::uuid[])';
+      aiFilter += ' AND a.team_id = ANY($2::uuid[]) AND EXISTS (SELECT 1 FROM leads l WHERE l.id = a.lead_id AND l.team_id = a.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM a.workspace_instance_id)';
+      evFilter += ' AND EXISTS (SELECT 1 FROM leads l WHERE l.id = e.entity_id AND l.team_id = e.team_id)';
     }
 
     const sql = `

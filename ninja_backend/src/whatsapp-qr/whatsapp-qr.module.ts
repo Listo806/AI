@@ -1,3 +1,5 @@
+import { AuthModule } from '../auth/auth.module';
+import { AiUnitsModule } from '../ai-units/ai-units.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '../config/config.module';
 import { DatabaseModule } from '../database/database.module';
@@ -25,7 +27,7 @@ import { PlansModule } from '../plans/plans.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, SubscriptionsModule, AiAssistantModule, CrmModule, AiCenterModule, PlansModule, NotificationsModule],
+  imports: [AuthModule, AiUnitsModule, ConfigModule, DatabaseModule, SubscriptionsModule, AiAssistantModule, CrmModule, AiCenterModule, PlansModule, NotificationsModule],
   controllers: [WhatsAppQrController],
   providers: [
     PaymentGuard,

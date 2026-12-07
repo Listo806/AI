@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '../config/config.service';
 import { DatabaseService } from '../database/database.service';
@@ -25,12 +26,13 @@ export class InstagramDmService {
     if (!conn) throw new BadRequestException('Instagram not connected. Connect via OAuth first.');
 
     const { rows } = await this.db.query(
-      `SELECT id, instagram_id, team_id, created_by FROM leads WHERE id = $1`,
+      `SELECT id, instagram_id, team_id, created_by, workspace_instance_id FROM leads WHERE id = $1`,
       [leadId],
     );
     if (!rows.length) throw new BadRequestException('Lead not found');
     const lead = rows[0];
-    const allowed = lead.team_id === teamId || lead.created_by === userId;
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const allowed = lead.team_id === (teamId || null) && lead.workspace_instance_id === workspace && (teamId != null || lead.created_by === userId);
     if (!allowed) throw new BadRequestException('Lead not found');
 
     const recipientId = lead.instagram_id;

@@ -1,3 +1,5 @@
+import { DatabaseService } from "../database/database.service";
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
 import {
   Controller,
   Get,
@@ -7,6 +9,7 @@ import {
   Query,
   UseGuards,
   BadRequestException,
+  ForbiddenException,
   NotFoundException,
   Req,
   UseInterceptors,
@@ -46,6 +49,7 @@ export class WhatsAppQrController {
     private readonly messages: WhatsAppQrMessageService,
     private readonly outbound: WhatsAppQrOutboundService,
     private readonly usage: UsageService,
+    private readonly db: DatabaseService,
   ) {}
 
   private async resolveConnectedHandle(
@@ -62,6 +66,10 @@ export class WhatsAppQrController {
     },
   ) {
     const teamId = user.teamId || user.team_id || conversation.team_id || null;
+    if (teamId) {
+      const workspace = await resolveWorkspaceContext(this.db,teamId,user.id,true);
+      await resolveWorkspaceContext(this.db,teamId,conversation.user_id,true).then(id => {if(id!==workspace) throw new ForbiddenException('WhatsApp session scope mismatch');});
+    } else if (conversation.user_id !== user.id) throw new ForbiddenException('WhatsApp session ownership mismatch');
     const originalHasAuth = await this.sockets.hasStoredAuth(
       conversation.user_id,
     );
@@ -86,7 +94,7 @@ export class WhatsAppQrController {
       connected: handle?.connected === true,
     });
 
-    if (handle?.connected) {
+    if (handle?.connected && handle.sessionId === conversation.session_id) {
       return {
         handle,
         conversation,
@@ -117,7 +125,7 @@ export class WhatsAppQrController {
 
         handle = this.sockets.getHandle(conversation.user_id);
 
-        if (handle?.connected) {
+        if (handle?.connected && handle.sessionId === conversation.session_id) {
           break;
         }
       }
@@ -128,7 +136,7 @@ export class WhatsAppQrController {
       connected: handle?.connected === true,
     });
 
-    if (handle?.connected) {
+    if (handle?.connected && handle.sessionId === conversation.session_id) {
       return {
         handle,
         conversation,
@@ -170,6 +178,8 @@ export class WhatsAppQrController {
       };
     }
 
+    if (teamId) await resolveWorkspaceContext(this.db,teamId,connectedSession.user_id,true);
+    else if (connectedSession.user_id !== user.id) throw new ForbiddenException('WhatsApp session ownership mismatch');
     let connectedHandle = null;
 
     try {
@@ -181,7 +191,7 @@ export class WhatsAppQrController {
       console.error("[WA SEND] restore fallback socket failed", error);
     }
 
-    if (!connectedHandle?.connected) {
+    if (!connectedHandle?.connected || connectedHandle.sessionId !== connectedSession.id) {
       for (let attempt = 0; attempt < 15; attempt += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 400));
 
@@ -200,7 +210,7 @@ export class WhatsAppQrController {
       connected: connectedHandle?.connected === true,
     });
 
-    if (!connectedHandle?.connected) {
+    if (!connectedHandle?.connected || connectedHandle.sessionId !== connectedSession.id) {
       await this.sessions.setStatus(connectedSession.id, "disconnected");
 
       return {

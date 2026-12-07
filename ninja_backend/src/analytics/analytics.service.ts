@@ -193,7 +193,7 @@ export class AnalyticsService {
              count(*) FILTER (WHERE f.completed_at >= $2 AND f.completed_at < $3 AND f.due_date IS NOT NULL AND f.completed_at <= f.due_date)::int AS on_time,
              count(*) FILTER (WHERE f.completed_at >= $2 AND f.completed_at < $3 AND f.due_date IS NOT NULL AND f.completed_at > f.due_date)::int AS late,
              count(*) FILTER (WHERE f.due_date >= $2 AND f.due_date < $3 AND f.due_date < now() AND f.status NOT IN ('completed','cancelled'))::int AS missed
-           FROM lead_tasks f JOIN leads l ON l.id=f.lead_id
+           FROM lead_tasks f JOIN leads l ON l.id=f.lead_id AND l.team_id=f.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM f.workspace_instance_id
            WHERE l.team_id=$1${scoped('l')}`),
         workspaceId ? Promise.resolve(null) :
           q(`SELECT count(*) FILTER (WHERE t.due_date >= $2 AND t.due_date < $3 AND lower(t.task_type) IN ('follow_up','follow-up','followup'))::int AS due,
@@ -202,7 +202,7 @@ export class AnalyticsService {
                count(*) FILTER (WHERE t.due_date >= $2 AND t.due_date < $3 AND t.due_date < now() AND t.status NOT IN ('completed','cancelled') AND lower(t.task_type) IN ('follow_up','follow-up','followup'))::int AS missed
              FROM team_tasks t WHERE t.team_id=$1`,params.slice(0,3)),
         q(`SELECT tm.user_id AS id,coalesce(u.name,u.email) AS name,
-             (SELECT count(*)::int FROM lead_tasks lt JOIN leads l ON l.id=lt.lead_id
+             (SELECT count(*)::int FROM lead_tasks lt JOIN leads l ON l.id=lt.lead_id AND l.team_id=lt.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM lt.workspace_instance_id
               WHERE l.team_id=$1 AND lt.assigned_to=tm.user_id AND lt.status='completed'
                 AND lt.completed_at >= $2 AND lt.completed_at < $3${scoped('l')}) AS tasks_completed,
              (SELECT count(*)::int FROM lead_messages m JOIN leads l ON l.id=m.lead_id
@@ -220,7 +220,7 @@ export class AnalyticsService {
               ON reply.responded_at IS NOT NULL) AS avg_response_minutes,
              (SELECT round(100.0 * count(*) FILTER (WHERE lt.completed_at <= lt.due_date)
                       / nullif(count(*),0),1)
-              FROM lead_tasks lt JOIN leads l ON l.id=lt.lead_id
+              FROM lead_tasks lt JOIN leads l ON l.id=lt.lead_id AND l.team_id=lt.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM lt.workspace_instance_id
               WHERE l.team_id=$1 AND lt.assigned_to=tm.user_id AND lt.status='completed'
                 AND lt.completed_at >= $2 AND lt.completed_at < $3 AND lt.due_date IS NOT NULL${scoped('l')}) AS followup_completion
            FROM team_members tm JOIN users u ON u.id=tm.user_id

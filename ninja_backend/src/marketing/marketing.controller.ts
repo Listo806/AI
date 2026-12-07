@@ -1,5 +1,5 @@
 import {
-  Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, ParseUUIDPipe, Header,
+  Controller, Req, Get, Post, Put, Delete, Body, Param, Query, UseGuards, ParseUUIDPipe, Header,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
@@ -465,8 +465,8 @@ export class MarketingController {
 
   @Post('automations/:id/run')
   @ApiOperation({ summary: 'Apply an automation to an entity (idempotent, team-scoped)' })
-  async runAutomation(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RunMktAutomationDto, @CurrentUser() user: any) {
-    return this.marketing.runAutomation(id, dto, user.id, user.teamId ?? null, user.role ?? 'owner');
+  async runAutomation(@Req() req: any, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RunMktAutomationDto, @CurrentUser() user: any) {
+    return this.marketing.runAutomation(id, dto, user.id, user.teamId ?? null, user.role ?? 'owner', req.workspaceInstanceId);
   }
 
   // ─── Content ─────────────────────────────────────────────────────────────────

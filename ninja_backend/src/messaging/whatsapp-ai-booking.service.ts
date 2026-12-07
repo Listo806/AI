@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { AiAssistantService } from '../integrations/ai/ai-assistant.service';
 import {
@@ -9,6 +9,7 @@ import {
 import { LeadStateService } from '../leads/services/lead-state.service';
 import { TwilioWhatsAppService } from './twilio-whatsapp.service';
 import { LeadMessage } from './lead-messages.service';
+import { AiUnitsService } from '../ai-units/ai-units.service';
 import { UsageService } from '../plans/usage.service';
 
 /**
@@ -63,6 +64,7 @@ export class WhatsAppAiBookingService {
     private readonly leadState: LeadStateService,
     private readonly twilioWhatsApp: TwilioWhatsAppService,
     private readonly usage: UsageService,
+    private readonly aiUnits: AiUnitsService,
   ) {}
 
   /**
@@ -133,14 +135,35 @@ export class WhatsAppAiBookingService {
 
   // ── Entry points ──────────────────────────────────────────────────────────
 
+  private async assertBookingScope(ctx: FlowCtx) {
+    const { rows } = await this.db.query(`SELECT 1 FROM conversations c JOIN leads l ON l.id=c.lead_id
+      WHERE c.id=$1 AND l.id=$2 AND l.team_id=$3 AND c.status='open' AND c.ownership='ai' AND c.ai_enabled=true`,
+      [ctx.conversationId,ctx.leadId,ctx.teamId]);
+    if (!rows.length || ctx.history.some(m => m.lead_id!==ctx.leadId || m.conversation_id!==ctx.conversationId)) throw new ForbiddenException('Booking conversation scope mismatch');
+    const scope=await this.aiUnits.resolveLeadAiScope(ctx.teamId,ctx.leadId);
+    if (!(await this.planAllowsBooking(ctx.teamId)) || !(await this.getRules(ctx.teamId)).bookingEnabled) throw new ForbiddenException('Booking disabled');
+    return scope;
+  }
+
+  private async extractForBooking(ctx: FlowCtx) {
+    const scope=await this.assertBookingScope(ctx);
+    if (!scope.unlimited && !(await this.aiUnits.canAfford(ctx.teamId,'writing')).ok) throw new ForbiddenException('Insufficient AI Units');
+    const inbound = [...ctx.history].reverse().find(m => m.direction === 'inbound' && m.sender_type === 'lead');
+    if (!inbound?.id) throw new ForbiddenException('Booking inbound message required');
+    const { rows } = await this.db.query(`SELECT id FROM lead_messages WHERE id=$1 AND lead_id=$2 AND conversation_id=$3 AND direction='inbound' AND sender_type='lead'`,[inbound.id,ctx.leadId,ctx.conversationId]);
+    if (!rows.length) throw new ForbiddenException('Booking inbound message scope mismatch');
+    return this.extractDesiredTimeIso(ctx.rules,ctx.history,ctx,`${ctx.conversationId}:${inbound.id}`);
+  }
+
   /**
    * The lead just became qualified. If their qualifying message already names a
    * time, try to book it; otherwise offer a viewing and wait for a time.
    */
   async onQualified(ctx: FlowCtx): Promise<BookingTurnResult> {
+    await this.assertBookingScope(ctx);
     await this.setPromptCount(ctx.leadId, 0);
 
-    const iso = await this.extractDesiredTimeIso(ctx.rules, ctx.history);
+    const iso = await this.extractForBooking(ctx);
     if (iso) {
       return this.validateAndRespond(ctx, iso);
     }
@@ -161,7 +184,7 @@ export class WhatsAppAiBookingService {
 
     // A concrete time wins even if the phrasing mentions an agent
     // ("can an agent call me tomorrow at 3?").
-    const iso = await this.extractDesiredTimeIso(ctx.rules, ctx.history);
+    const iso = await this.extractForBooking(ctx);
     if (iso) {
       return this.validateAndRespond(ctx, iso);
     }
@@ -186,7 +209,7 @@ export class WhatsAppAiBookingService {
 
     // A scheduling change takes priority; only treat it as a human hand-off when
     // there is no new time in the message.
-    const iso = await this.extractDesiredTimeIso(ctx.rules, ctx.history);
+    const iso = await this.extractForBooking(ctx);
     if (!iso) {
       if (this.wantsHuman(ctx.history)) {
         return { handled: true, ...(await this.escalate(ctx, 'lead_requested', es)) };
@@ -194,6 +217,7 @@ export class WhatsAppAiBookingService {
       return { handled: false };
     }
 
+    await this.assertBookingScope(ctx);
     const decision = await this.bookingEngine.computeSlot(ctx.teamId, iso);
     if (decision.status === 'slot_found') {
       const moved = await this.reschedule(ctx.teamId, ctx.leadId, decision);
@@ -221,6 +245,7 @@ export class WhatsAppAiBookingService {
     desiredIso: string,
   ): Promise<BookingTurnResult> {
     const es = this.isSpanish(ctx.history);
+    await this.assertBookingScope(ctx);
     const decision = await this.bookingEngine.computeSlot(ctx.teamId, desiredIso);
 
     if (decision.status === 'slot_found') {
@@ -340,6 +365,8 @@ export class WhatsAppAiBookingService {
   private async extractDesiredTimeIso(
     rules: AppointmentRules,
     history: LeadMessage[],
+    ctx?: FlowCtx,
+    eventKey?: string,
   ): Promise<string | null> {
     const tz = rules.timezone;
     const nowLocal = this.nowInZone(tz);
@@ -374,6 +401,10 @@ export class WhatsAppAiBookingService {
         ],
       });
       raw = res.message || '';
+      if (ctx && raw.trim()) {
+        try { await this.aiUnits.settleLeadAi(ctx.teamId,ctx.leadId,'whatsapp_booking_extraction',eventKey); }
+        catch { this.logger.warn('Booking AI usage settlement failed'); }
+      }
     } catch (err: any) {
       this.logger.warn(`time extraction chat failed: ${err?.message}`);
       return null;
@@ -430,6 +461,7 @@ export class WhatsAppAiBookingService {
     outcomeState: string,
     extraMeta: Record<string, unknown>,
   ): Promise<BookingTurnResult> {
+    await this.assertBookingScope(ctx);
     const logMetadata: Record<string, unknown> = {
       ...extraMeta,
       lead_state_before: ctx.leadStateBefore,
@@ -467,8 +499,8 @@ export class WhatsAppAiBookingService {
   ): Promise<void> {
     try {
       await this.db.query(
-        `INSERT INTO ai_activity (team_id, action, lead_id, channel, outcome, metadata, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+        `INSERT INTO ai_activity (team_id, action, lead_id, channel, outcome, metadata, created_at, workspace_instance_id)
+         SELECT $1,$2,l.id,$4,$5,$6,NOW(),l.workspace_instance_id FROM leads l WHERE l.team_id=$1 AND l.id=$3`,
         [teamId, action, leadId, 'whatsapp', outcome, JSON.stringify(metadata)],
       );
     } catch (err: any) {

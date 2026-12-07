@@ -1,3 +1,5 @@
+import { AiUnitsModule } from '../ai-units/ai-units.module';
+import { LegacyCrmScopeGuard } from "../workspaces/legacy-crm-scope.guard";
 import { Module, forwardRef } from '@nestjs/common';
 import { ConfigModule } from '../config/config.module';
 import { LeadsService } from './leads.service';
@@ -22,9 +24,10 @@ import { PaymentGuard } from '../auth/guards/payment.guard';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [ConfigModule, AnalyticsModule, SubscriptionsModule, PlansModule, IntegrationsModule, IntelligenceModule, forwardRef(() => MessagingModule), WebhooksModule, AwsModule, NotificationsModule],
+  imports: [AiUnitsModule, ConfigModule, AnalyticsModule, SubscriptionsModule, PlansModule, IntegrationsModule, IntelligenceModule, forwardRef(() => MessagingModule), WebhooksModule, AwsModule, NotificationsModule],
   controllers: [AILeadController, LeadsController],
   providers: [
+    LegacyCrmScopeGuard,
     PaymentGuard,
     LeadsService,
     LeadAIService,

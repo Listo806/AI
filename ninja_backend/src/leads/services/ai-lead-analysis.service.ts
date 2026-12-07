@@ -1,7 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { completeExecution } from './ai-execution-completion';
+import { classifySettlement, executionEventKey, settlementEvidenceSql } from './ai-execution-reconciliation';
+import { createHash, randomUUID } from 'crypto';
+import { withLeadAnalysisLock } from './lead-analysis-lock';
+import { Injectable, Logger, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { LeadAIService, LeadContext } from '../lead-ai.service';
 import { AiAssistantService } from '../../integrations/ai/ai-assistant.service';
+import { AiUnitsService } from '../../ai-units/ai-units.service';
 import { LeadStatus } from '../entities/lead.entity';
 
 export type IntentLabel = 'browsing' | 'low_intent' | 'medium_intent' | 'high_intent' | 'ready_to_buy';
@@ -34,6 +40,9 @@ export interface LeadAIAnalysis {
 
 @Injectable()
 export class AILeadAnalysisService {
+  private readonly inFlight = new Map<string, Promise<LeadAIAnalysis>>();
+  private nextCacheCleanup = 0;
+  private nextExecutionCleanup = 0;
   private readonly logger = new Logger(AILeadAnalysisService.name);
 
   // Rate limits (per team)
@@ -46,41 +55,71 @@ export class AILeadAnalysisService {
     private readonly db: DatabaseService,
     private readonly leadAIService: LeadAIService,
     private readonly aiAssistant: AiAssistantService,
+    private readonly aiUnits: AiUnitsService,
   ) {}
 
   /**
    * Get or generate AI analysis for a lead
-   * Returns cached analysis if available and fresh, otherwise generates new
+   * Only cache results generated from the authorized workspace context.
    */
-  async getOrGenerateAnalysis(leadId: string, teamId: string | null): Promise<LeadAIAnalysis> {
-    // Check cache first
-    const cached = await this.getCachedAnalysis(leadId);
-    if (cached) {
-      // Check if cache is stale (older than 24 hours or lead was updated)
-      const lead = await this.getLead(leadId);
-      if (lead && cached.updated_at >= lead.updated_at) {
-        return cached;
-      }
+  async getOrGenerateAnalysis(leadId: string, user: any): Promise<LeadAIAnalysis> {
+    const lead = await this.getAuthorizedLead(leadId, user);
+    const context = await this.buildLeadContext(leadId, lead);
+    const fingerprint = createHash('sha256').update(JSON.stringify({ version: 1, context, buyerId: lead.buyer_id, propertyId: lead.property_id })).digest('hex');
+    const key = [lead.team_id, lead.workspace_instance_id, leadId, user.id, fingerprint];
+    const flightKey = JSON.stringify(key);
+    let flight = this.inFlight.get(flightKey);
+    if (!flight) {
+      flight = this.readOrGenerate(key, leadId, lead, user, context);
+      this.inFlight.set(flightKey, flight);
     }
-
-    // Generate new analysis
-    return await this.generateAnalysis(leadId, teamId);
+    try {
+      const result = await flight;
+      const current = await this.getAuthorizedLead(leadId, user);
+      if (current.team_id !== lead.team_id || current.workspace_instance_id !== lead.workspace_instance_id) throw new ForbiddenException('Workspace changed');
+      return result;
+    } finally {
+      if (this.inFlight.get(flightKey) === flight) this.inFlight.delete(flightKey);
+    }
   }
 
-  /**
-   * Generate AI analysis for a lead
-   * Rule-based score is source of truth, AI can adjust ±10
-   */
-  private async generateAnalysis(leadId: string, teamId: string | null): Promise<LeadAIAnalysis> {
-    // Get lead data
-    const lead = await this.getLead(leadId);
-    if (!lead) {
-      throw new Error(`Lead ${leadId} not found`);
+  private async readOrGenerate(key: string[], leadId: string, lead: any, user: any, context: LeadContext): Promise<LeadAIAnalysis> {
+    if (Date.now() >= this.nextCacheCleanup) {
+      this.nextCacheCleanup = Date.now() + 60000;
+      try {
+        await this.db.query(`DELETE FROM workspace_lead_ai_cache WHERE (team_id,workspace_instance_id,lead_id,user_id) IN (SELECT team_id,workspace_instance_id,lead_id,user_id FROM workspace_lead_ai_cache WHERE expires_at<=now() ORDER BY expires_at LIMIT 500) AND expires_at<=now()`);
+      } catch (error) { this.logger.warn('AI cache cleanup failed', error); }
     }
+    return withLeadAnalysisLock(key.slice(0, 4), async (assertLock) => {
+      const freshLead = await this.getAuthorizedLead(leadId, user);
+      if (freshLead.team_id !== lead.team_id || freshLead.workspace_instance_id !== lead.workspace_instance_id) throw new ForbiddenException('Workspace changed');
+      const freshContext = await this.buildLeadContext(leadId, freshLead);
+      const freshFingerprint = createHash('sha256').update(JSON.stringify({ version: 1, context: freshContext, buyerId: freshLead.buyer_id, propertyId: freshLead.property_id })).digest('hex');
+      if (freshFingerprint !== key[4]) throw new ServiceUnavailableException('Lead context changed; retry analysis');
+      const cached = await this.db.query(`SELECT analysis FROM workspace_lead_ai_cache WHERE team_id=$1 AND workspace_instance_id=$2 AND lead_id=$3 AND user_id=$4 AND fingerprint=$5 AND expires_at>now()`, key);
+      let result: LeadAIAnalysis;
+      if (cached.rows.length) {
+        const value = cached.rows[0].analysis;
+        result = { ...value, updated_at: new Date(value.updated_at) };
+      } else {
+        assertLock();
+        result = await this.generateAnalysis(leadId, lead, user, context);
+      }
+      const current = await this.getAuthorizedLead(leadId, user);
+      if (current.team_id !== lead.team_id || current.workspace_instance_id !== lead.workspace_instance_id) throw new ForbiddenException('Workspace changed');
+      if (!cached.rows.length) {
+        assertLock();
+        await this.db.query(`INSERT INTO workspace_lead_ai_cache(team_id,workspace_instance_id,lead_id,user_id,fingerprint,analysis,expires_at)
+          VALUES ($1,$2,$3,$4,$5,$6::jsonb,now()+interval '5 minutes')
+          ON CONFLICT(team_id,workspace_instance_id,lead_id,user_id) DO UPDATE SET fingerprint=EXCLUDED.fingerprint,analysis=EXCLUDED.analysis,expires_at=EXCLUDED.expires_at`, [...key, JSON.stringify(result)]);
+      }
+      return result;
+    });
+  }
 
+  private async generateAnalysis(leadId: string, lead: any, user: any, context: LeadContext): Promise<LeadAIAnalysis> {
+    const teamId = lead.team_id;
     // Build lead context
-    const context = await this.buildLeadContext(leadId, lead);
-
     // Calculate rule-based score (source of truth)
     const ruleBasedScore = this.leadAIService.calculateAIScore(context);
 
@@ -91,7 +130,7 @@ export class AILeadAnalysisService {
       if (teamId && !(await this.checkRateLimits(teamId))) {
         this.logger.warn(`Rate limit exceeded for team ${teamId}, using rule-based score only`);
       } else {
-        aiAdjustment = await this.getAIAdjustment(leadId, context, ruleBasedScore, teamId);
+        aiAdjustment = await this.getAIAdjustment(leadId, context, ruleBasedScore, teamId, user, lead.workspace_instance_id);
         // Clamp adjustment to ±10
         aiAdjustment = Math.max(-10, Math.min(10, aiAdjustment));
       }
@@ -110,7 +149,7 @@ export class AILeadAnalysisService {
     let summary: AISummary;
     try {
       if (teamId && await this.checkRateLimits(teamId)) {
-        summary = await this.generateAISummary(leadId, context, teamId);
+        summary = await this.generateAISummary(leadId, context, teamId, user, lead.workspace_instance_id);
       } else {
         summary = this.generateRuleBasedSummary(context);
       }
@@ -123,7 +162,7 @@ export class AILeadAnalysisService {
     let nextAction: NextAction;
     try {
       if (teamId && await this.checkRateLimits(teamId)) {
-        nextAction = await this.generateAINextAction(leadId, context, finalScore, teamId);
+        nextAction = await this.generateAINextAction(leadId, context, finalScore, teamId, user, lead.workspace_instance_id);
       } else {
         nextAction = this.generateRuleBasedNextAction(context);
       }
@@ -131,17 +170,6 @@ export class AILeadAnalysisService {
       this.logger.warn(`AI next action generation failed for lead ${leadId}, using rule-based:`, error);
       nextAction = this.generateRuleBasedNextAction(context);
     }
-
-    // Cache the analysis
-    await this.cacheAnalysis(leadId, {
-      score: finalScore,
-      intent_label,
-      priority,
-      ai_adjustment: aiAdjustment,
-      summary,
-      next_action: nextAction,
-      updated_at: new Date(),
-    });
 
     return {
       score: finalScore,
@@ -179,6 +207,7 @@ export class AILeadAnalysisService {
     context: LeadContext,
     baseScore: number,
     teamId: string | null,
+    user: any, workspaceId: string,
   ): Promise<number> {
     if (!this.aiAssistant['isConfigured']) {
       return 0;
@@ -188,7 +217,7 @@ export class AILeadAnalysisService {
     const prompt = this.buildAdjustmentPrompt(context, baseScore);
 
     try {
-      const response = await this.aiAssistant.chat({
+      const response = await this.scopedChat(user, teamId, workspaceId, {
         messages: [
           {
             role: 'system',
@@ -199,14 +228,12 @@ export class AILeadAnalysisService {
             content: prompt,
           },
         ],
-        context: { teamId },
+        context: { teamId: teamId || undefined },
       });
 
       // Parse JSON response
       const parsed = this.parseJSONResponse(response.message);
       if (parsed && typeof parsed.adjustment === 'number') {
-        const tokens = this.tokenCountFromUsage(response.usage);
-        if (teamId) await this.recordRateLimitUsage(teamId, tokens);
         return Math.max(-10, Math.min(10, parsed.adjustment));
       }
     } catch (error) {
@@ -219,7 +246,7 @@ export class AILeadAnalysisService {
   /**
    * Generate AI summary (structured JSON)
    */
-  private async generateAISummary(leadId: string, context: LeadContext, teamId: string | null): Promise<AISummary> {
+  private async generateAISummary(leadId: string, context: LeadContext, teamId: string | null, user: any, workspaceId: string): Promise<AISummary> {
     if (!this.aiAssistant['isConfigured']) {
       return this.generateRuleBasedSummary(context);
     }
@@ -227,7 +254,7 @@ export class AILeadAnalysisService {
     const prompt = this.buildSummaryPrompt(context);
 
     try {
-      const response = await this.aiAssistant.chat({
+      const response = await this.scopedChat(user, teamId, workspaceId, {
         messages: [
           {
             role: 'system',
@@ -238,13 +265,11 @@ export class AILeadAnalysisService {
             content: prompt,
           },
         ],
-        context: { teamId },
+        context: { teamId: teamId || undefined },
       });
 
       const parsed = this.parseJSONResponse(response.message);
       if (parsed && this.validateSummary(parsed)) {
-        const tokens = this.tokenCountFromUsage(response.usage);
-        if (teamId) await this.recordRateLimitUsage(teamId, tokens);
         return parsed;
       }
     } catch (error) {
@@ -262,6 +287,7 @@ export class AILeadAnalysisService {
     context: LeadContext,
     score: number,
     teamId: string | null,
+    user: any, workspaceId: string,
   ): Promise<NextAction> {
     if (!this.aiAssistant['isConfigured']) {
       return this.generateRuleBasedNextAction(context);
@@ -270,7 +296,7 @@ export class AILeadAnalysisService {
     const prompt = this.buildNextActionPrompt(context, score);
 
     try {
-      const response = await this.aiAssistant.chat({
+      const response = await this.scopedChat(user, teamId, workspaceId, {
         messages: [
           {
             role: 'system',
@@ -281,13 +307,11 @@ export class AILeadAnalysisService {
             content: prompt,
           },
         ],
-        context: { teamId },
+        context: { teamId: teamId || undefined },
       });
 
       const parsed = this.parseJSONResponse(response.message);
       if (parsed && this.validateNextAction(parsed)) {
-        const tokens = this.tokenCountFromUsage(response.usage);
-        if (teamId) await this.recordRateLimitUsage(teamId, tokens);
         return parsed;
       }
     } catch (error) {
@@ -364,25 +388,13 @@ export class AILeadAnalysisService {
    * Build lead context from lead data and integrations
    */
   private async buildLeadContext(leadId: string, lead: any): Promise<LeadContext> {
-    // Get buyer intent score (Milestone 1)
-    let buyerIntentScore: number | null = null;
-    if (lead.buyer_id) {
-      const intentResult = await this.db.query(
-        `SELECT score FROM buyer_intent_scores WHERE buyer_id = $1`,
-        [lead.buyer_id],
-      );
-      if (intentResult.rows.length > 0) {
-        buyerIntentScore = parseFloat(intentResult.rows[0].score.toString());
-      }
-    }
-
     // Get property data
     let propertyPrice: number | null = null;
     let propertyType: string | null = null;
     if (lead.property_id) {
       const propertyResult = await this.db.query(
-        `SELECT price, type FROM properties WHERE id = $1`,
-        [lead.property_id],
+        `SELECT price, type FROM properties WHERE id = $1 AND team_id=$2 AND workspace_instance_id=$3`,
+        [lead.property_id, lead.team_id, lead.workspace_instance_id],
       );
       if (propertyResult.rows.length > 0) {
         propertyPrice = propertyResult.rows[0].price ? parseFloat(propertyResult.rows[0].price.toString()) : null;
@@ -394,8 +406,8 @@ export class AILeadAnalysisService {
     let engagementCount = 0;
     if (lead.buyer_id) {
       const engagementResult = await this.db.query(
-        `SELECT COUNT(*) as count FROM buyer_events WHERE buyer_id = $1`,
-        [lead.buyer_id],
+        `SELECT COUNT(*) as count FROM buyer_events b JOIN properties p ON p.id=b.property_id WHERE b.buyer_id=$1 AND p.team_id=$2 AND p.workspace_instance_id=$3`,
+        [lead.buyer_id, lead.team_id, lead.workspace_instance_id],
       );
       engagementCount = engagementResult.rows[0]?.count ? parseInt(String(engagementResult.rows[0].count), 10) : 0;
     }
@@ -518,6 +530,28 @@ Return JSON with: action (call/whatsapp/email/wait/assign_agent), reason (string
     );
   }
 
+  /** Local engagement estimate; never reads global buyer scores. */
+  async getScopedBuyerIntent(lead: any): Promise<number | null> {
+    if (!lead.buyer_id || !lead.team_id || !lead.workspace_instance_id) return null;
+    const { rows } = await this.db.query(`SELECT b.event_type,b.created_at FROM buyer_events b
+      JOIN properties p ON p.id=b.property_id
+      WHERE b.buyer_id=$1 AND p.team_id=$2 AND p.workspace_instance_id=$3
+      AND b.created_at IS NOT NULL AND b.created_at<=now()
+      ORDER BY b.created_at ASC,b.id ASC`, [lead.buyer_id,lead.team_id,lead.workspace_instance_id]);
+    const weights: Record<string,number> = {property_search:2,filters_applied:3,listing_view:4,favorite_added:5,favorite_removed:-2,saved_search:8,revisit:6,contacted:25};
+    let score = 0;
+    let previous: number | null = null;
+    for (const row of rows) {
+      if (!Object.prototype.hasOwnProperty.call(weights,row.event_type)) continue;
+      const at = new Date(row.created_at).getTime();
+      if (!Number.isFinite(at)) continue;
+      if (previous !== null) score *= Math.pow(0.95,Math.max(0,at-previous)/86400000);
+      score = Math.max(0,Math.min(100,score+weights[row.event_type]));
+      previous = at;
+    }
+    return previous === null ? null : Math.round(score*Math.pow(0.95,Math.max(0,Date.now()-previous)/86400000)*100)/100;
+  }
+
   /** Public for MessageDraftService and other consumers. */
   async canUseAI(teamId: string): Promise<boolean> {
     return this.checkRateLimits(teamId);
@@ -595,72 +629,130 @@ Return JSON with: action (call/whatsapp/email/wait/assign_agent), reason (string
   }
 
   /**
-   * Get lead data
+   * Resolve the selected workspace before reading any lead data.
    */
-  private async getLead(leadId: string): Promise<any | null> {
-    const { rows } = await this.db.query(
-      `SELECT id, name, email, phone, status, source, property_id, buyer_id,
-              last_contacted_at, last_activity_at, last_action_type, last_action_at,
-              created_at, updated_at, team_id
-       FROM leads WHERE id = $1`,
-      [leadId],
-    );
-    return rows.length > 0 ? rows[0] : null;
+  async getAuthorizedLead(leadId: string, user: any): Promise<any> {
+    const scope = await this.aiUnits.getWorkspaceAiEntitlement(user);
+    const { rows } = await this.db.query(`SELECT * FROM leads WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3`, [leadId, scope.teamId, scope.workspaceInstanceId]);
+    if (!rows.length) throw new NotFoundException('Lead not found');
+    return rows[0];
   }
 
-  /**
-   * Get cached analysis
-   */
-  private async getCachedAnalysis(leadId: string): Promise<LeadAIAnalysis | null> {
-    const { rows } = await this.db.query(
-      `SELECT score, intent_label, priority, ai_adjustment, summary_json, next_action_json, updated_at
-       FROM lead_ai_analysis WHERE lead_id = $1`,
-      [leadId],
-    );
+  // Request-driven, bounded maintenance. Ambiguous provider outcomes are retained for review.
+  private async maintainExecutions(): Promise<void> {
+    if (Date.now() < this.nextExecutionCleanup) return;
+    this.nextExecutionCleanup = Date.now() + 60000;
+    try {
+      await this.db.query(`WITH stale AS (SELECT execution_id FROM workspace_ai_execution_ledger WHERE status='processing' AND updated_at<now()-interval '15 minutes' ORDER BY updated_at LIMIT 500 FOR UPDATE SKIP LOCKED) UPDATE workspace_ai_execution_ledger e SET status='failed',failure_reason='processing_timeout',updated_at=now() FROM stale WHERE e.execution_id=stale.execution_id AND e.status='processing'`);
+      await this.db.query(`WITH expired AS (SELECT execution_id FROM workspace_ai_execution_ledger WHERE status='completed' AND updated_at<now()-interval '7 days' ORDER BY updated_at LIMIT 500 FOR UPDATE SKIP LOCKED) DELETE FROM workspace_ai_execution_ledger e USING expired WHERE e.execution_id=expired.execution_id AND e.status='completed'`);
+    } catch (error) { this.logger.warn('AI execution maintenance failed', error); }
+  }
 
-    if (rows.length === 0) {
-      return null;
+  private reconciliationRunning = false;
+
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async reconcileExecutions(): Promise<void> {
+    if (this.reconciliationRunning) return;
+    this.reconciliationRunning = true;
+    try {
+      await this.maintainExecutions();
+      const candidates = await this.db.query(`SELECT execution_id FROM workspace_ai_execution_ledger
+        WHERE status='response_ready' AND updated_at<now()-interval '5 minutes'
+        AND (last_reconciled_at IS NULL OR last_reconciled_at<now()-interval '30 minutes')
+        ORDER BY last_reconciled_at NULLS FIRST, updated_at LIMIT 100`);
+      for (const candidate of candidates.rows) {
+        const client = await this.db.getClient();
+        try {
+          await client.query('BEGIN');
+          const execution = (await client.query(`SELECT * FROM workspace_ai_execution_ledger
+            WHERE execution_id=$1 AND status='response_ready' AND updated_at<now()-interval '5 minutes'
+            AND (last_reconciled_at IS NULL OR last_reconciled_at<now()-interval '30 minutes') FOR UPDATE SKIP LOCKED`, [candidate.execution_id])).rows[0];
+          if (execution) {
+            const eventKey = executionEventKey(execution.workspace_instance_id, execution.user_id, execution.execution_id);
+            const evidence = (await client.query(settlementEvidenceSql, [execution.team_id, execution.workspace_instance_id, execution.user_id, eventKey])).rows[0];
+            if (!evidence) throw new Error('Settlement evidence unavailable');
+            const state = classifySettlement(execution.unlimited, Number(evidence.usage_count), Number(evidence.charge_count), Number(evidence.receipt_count));
+            if (state === 'recorded' && execution.response) {
+              await completeExecution(client, execution.execution_id, execution.team_id, this.tokenCountFromUsage(execution.response.usage));
+            } else {
+              await client.query(`UPDATE workspace_ai_execution_ledger SET last_reconciled_at=now(),reconciliation_state=$2 WHERE execution_id=$1`, [execution.execution_id, execution.response ? state : 'response_missing']);
+            }
+          }
+          await client.query('COMMIT');
+        } catch (error) {
+          await client.query('ROLLBACK');
+          this.logger.warn('Scheduled AI reconciliation failed for an execution');
+        } finally { client.release(); }
+      }
+      const report = await this.db.query(`SELECT status, reconciliation_state, count(*)::int AS count FROM workspace_ai_execution_ledger WHERE status='failed' OR (status='response_ready' AND updated_at<now()-interval '5 minutes') GROUP BY status,reconciliation_state`);
+      if (report.rows.length) this.logger.warn(`AI execution review summary: ${JSON.stringify(report.rows)}`);
+    } catch (error) { this.logger.warn('Scheduled AI reconciliation failed'); }
+    finally { this.reconciliationRunning = false; }
+  }
+
+  async scopedChat(user: any, teamId: string | null, workspaceId: string, request: Parameters<AiAssistantService['chat']>[0]) {
+    if (!teamId) throw new ForbiddenException('Workspace required');
+    const scope = await this.aiUnits.getWorkspaceAiEntitlement(user);
+    if (scope.teamId !== teamId || scope.workspaceInstanceId !== workspaceId) throw new ForbiddenException('Workspace changed');
+    const hash = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+    const key = [teamId, workspaceId, user.id, hash];
+    await this.maintainExecutions();
+    const existing = await this.db.query(`SELECT status FROM workspace_ai_execution_ledger WHERE team_id=$1 AND workspace_instance_id=$2 AND user_id=$3 AND request_hash=$4 AND (status<>'completed' OR updated_at>=now()-interval '5 minutes')`, key);
+    if (!existing.rows.length) {
+      if (!(await this.checkRateLimits(teamId))) throw new ForbiddenException('AI rate limit exceeded');
+      const gated = await this.aiUnits.guardWorkspaceUser(user, 'writing');
+      if (gated.teamId !== teamId || gated.workspaceInstanceId !== workspaceId || gated.unlimited !== scope.unlimited) throw new ForbiddenException('Workspace changed');
     }
-
-    const row = rows[0];
-    return {
-      score: row.score,
-      intent_label: row.intent_label,
-      priority: row.priority,
-      ai_adjustment: row.ai_adjustment,
-      summary: row.summary_json,
-      next_action: row.next_action_json,
-      updated_at: row.updated_at,
-    };
-  }
-
-  /**
-   * Cache analysis
-   */
-  private async cacheAnalysis(leadId: string, analysis: LeadAIAnalysis): Promise<void> {
-    await this.db.query(
-      `INSERT INTO lead_ai_analysis 
-       (lead_id, score, intent_label, priority, ai_adjustment, summary_json, next_action_json, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (lead_id)
-       DO UPDATE SET
-         score = $2,
-         intent_label = $3,
-         priority = $4,
-         ai_adjustment = $5,
-         summary_json = $6,
-         next_action_json = $7,
-         updated_at = $8`,
-      [
-        leadId,
-        analysis.score,
-        analysis.intent_label,
-        analysis.priority,
-        analysis.ai_adjustment,
-        JSON.stringify(analysis.summary),
-        JSON.stringify(analysis.next_action),
-        analysis.updated_at,
-      ],
-    );
+    const executionId = randomUUID();
+    const claim = existing.rows.length ? { rows: [] } : await this.db.query(`INSERT INTO workspace_ai_execution_ledger(team_id,workspace_instance_id,user_id,request_hash,execution_id,status,unlimited)
+      VALUES($1,$2,$3,$4,$5,'processing',$6)
+      ON CONFLICT(team_id,workspace_instance_id,user_id,request_hash) DO UPDATE SET execution_id=EXCLUDED.execution_id,status='processing',unlimited=EXCLUDED.unlimited,response=NULL,failure_reason=NULL,last_reconciled_at=NULL,reconciliation_state=NULL,updated_at=now()
+      WHERE workspace_ai_execution_ledger.status='completed' AND workspace_ai_execution_ledger.updated_at<now()-interval '5 minutes'
+      RETURNING execution_id`, [...key, executionId, scope.unlimited]);
+    if (claim.rows.length) {
+      try {
+        const response = await this.aiAssistant.chat(request);
+        const saved = await this.db.query(`UPDATE workspace_ai_execution_ledger SET status='response_ready',response=$2::jsonb,updated_at=now() WHERE execution_id=$1 AND status='processing' RETURNING execution_id`, [executionId, JSON.stringify(response)]);
+        if (!saved.rows.length) throw new ServiceUnavailableException('AI execution expired; review required');
+      } catch (error) {
+        // Provider outcome may be ambiguous: never automatically replay it.
+        await this.db.query(`UPDATE workspace_ai_execution_ledger SET status='failed',failure_reason='provider_outcome_unknown',updated_at=now() WHERE execution_id=$1 AND status='processing'`, [executionId]);
+        throw error;
+      }
+    }
+    const { rows } = await this.db.query(`SELECT execution_id,status,unlimited,response FROM workspace_ai_execution_ledger WHERE team_id=$1 AND workspace_instance_id=$2 AND user_id=$3 AND request_hash=$4`, key);
+    const execution = rows[0];
+    if (!execution || !['response_ready','completed'].includes(execution.status) || !execution.response) throw new ServiceUnavailableException('AI execution pending or requires review');
+    if (execution.unlimited !== scope.unlimited) throw new ServiceUnavailableException('AI execution entitlement changed; review required');
+    if (execution.status === 'response_ready') {
+      const current = await this.aiUnits.getWorkspaceAiEntitlement(user);
+      if (current.teamId !== teamId || current.workspaceInstanceId !== workspaceId || current.unlimited !== execution.unlimited) throw new ForbiddenException('Workspace changed');
+      const eventKey = executionEventKey(workspaceId, user.id, execution.execution_id);
+      const evidence = await this.db.query(settlementEvidenceSql, [teamId, workspaceId, user.id, eventKey]);
+      const row = evidence.rows[0];
+      if (!row) throw new ServiceUnavailableException('AI settlement evidence unavailable');
+      const state = classifySettlement(execution.unlimited, Number(row.usage_count), Number(row.charge_count), Number(row.receipt_count));
+      if (state === 'conflict') {
+        this.logger.warn('AI execution settlement conflict; manual review required');
+        throw new ServiceUnavailableException('AI settlement requires review');
+      }
+      // A previous charge may have committed before the execution status did.
+      if (state === 'missing') {
+        await this.aiUnits.settleWorkspaceUser(user, 'writing', scope, `lead-ai:${execution.execution_id}`);
+        const verified = (await this.db.query(settlementEvidenceSql, [teamId, workspaceId, user.id, eventKey])).rows[0];
+        if (!verified || classifySettlement(execution.unlimited, Number(verified.usage_count), Number(verified.charge_count), Number(verified.receipt_count)) !== 'recorded') throw new ServiceUnavailableException('AI settlement requires review');
+      }
+      // Count rate usage and complete the execution in one transaction.
+      const client = await this.db.getClient();
+      try {
+        await client.query('BEGIN');
+        await completeExecution(client, execution.execution_id, teamId, this.tokenCountFromUsage(execution.response.usage));
+        await client.query('COMMIT');
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    }
+    const current = await this.aiUnits.getWorkspaceAiEntitlement(user);
+    if (current.teamId !== teamId || current.workspaceInstanceId !== workspaceId || current.unlimited !== execution.unlimited) throw new ForbiddenException('Workspace changed');
+    return execution.response as Awaited<ReturnType<AiAssistantService['chat']>>;
   }
 }

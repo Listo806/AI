@@ -193,7 +193,7 @@ export default function CheckoutPage() {
   const nuveiPlan = (config?.plans || []).find((p) => p.key === nuveiPlanKey) || null;
   const directPaid = selectedPlan === "solo" && searchParams.get("source") === "direct-paid";
   const billing = searchParams.get("billing") === "annual" ? "annual" : "monthly";
-  const directAmount = billing === "annual" ? 804 : 127;
+  const directAmount = billing === "annual" ? 804 : 157;
   const renewalText = lang === "es" ? "Renovación automática hasta cancelar" : lang === "pt" ? "Renovação automática até cancelar" : "Automatically renews until canceled";
   const directLabel = lang === "es" ? (billing === "annual" ? "Suscripción anual" : "Suscripción mensual") : lang === "pt" ? (billing === "annual" ? "Assinatura anual" : "Assinatura mensal") : (billing === "annual" ? "Annual subscription" : "Monthly subscription");
   const setupFee = directPaid ? directAmount : nuveiPlan ? nuveiPlan.activation : plan.startPrice;

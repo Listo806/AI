@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
+import { Injectable, ForbiddenException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { CrmService } from "../crm/crm.service";
 import { ActivityFeedService } from "../crm/activity-feed.service";
@@ -96,6 +97,44 @@ export class WhatsAppQrConversationService {
     apiKey: process.env.OPENAI_API_KEY,
   });
 
+  // QR connections are still account-level: do not enable multi-instance access yet.
+  private async appendWorkspaceScope(user: {id:string; teamId?:string|null; team_id?:string|null; role:string}, params:any[], where:string[], target:'conversation'|'lead'|'contact') {
+    if (['admin','super_admin'].includes(String(user.role).toLowerCase())) return;
+    const teamId = user.teamId || user.team_id || null;
+    if (!teamId) {
+      params.push(user.id);
+      const u = `$${params.length}`;
+      where.push(target === 'conversation' ? `c.team_id IS NULL AND c.user_id=${u} AND (c.lead_id IS NULL OR EXISTS (SELECT 1 FROM leads sl WHERE sl.id=c.lead_id AND sl.team_id IS NULL AND sl.created_by=${u})) AND (c.contact_id IS NULL OR EXISTS (SELECT 1 FROM contacts sc WHERE sc.id=c.contact_id AND sc.team_id IS NULL AND sc.created_by=${u}))` : `${target === 'lead' ? 'l' : 'ct'}.team_id IS NULL AND ${target === 'lead' ? 'l' : 'ct'}.created_by=${u}`);
+      return;
+    }
+    const workspace = await resolveWorkspaceContext(this.db, teamId, user.id, true);
+    params.push(teamId, workspace);
+    const t = `$${params.length-1}`, w = `$${params.length}`;
+    const match = (alias:string) => `${alias}.team_id=${t} AND ${alias}.workspace_instance_id=${w}`;
+    where.push(target === 'conversation' ? `c.team_id=${t} AND (c.lead_id IS NOT NULL OR c.contact_id IS NOT NULL) AND (c.lead_id IS NULL OR EXISTS (SELECT 1 FROM leads sl WHERE sl.id=c.lead_id AND ${match('sl')})) AND (c.contact_id IS NULL OR EXISTS (SELECT 1 FROM contacts sc WHERE sc.id=c.contact_id AND ${match('sc')}))` : match(target === 'lead' ? 'l' : 'ct'));
+  }
+
+  async assertConnectionScope(userId: string, sessionId: string, teamId: string | null) {
+    const { rows } = await this.db.query(`SELECT 1 FROM whatsapp_qr_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.status='connected' AND u.is_active=true AND u.team_id IS NOT DISTINCT FROM $3::uuid`, [sessionId,userId,teamId]);
+    if (!rows.length) throw new ForbiddenException('WhatsApp connection scope mismatch');
+    return teamId ? resolveWorkspaceContext(this.db,teamId,userId,true) : null;
+  }
+  async assertEntityScope(params: {userId:string;sessionId:string;teamId:string|null;leadId?:string|null;contactId?:string|null;propertyId?:string|null}) {
+    const workspace = await this.assertConnectionScope(params.userId,params.sessionId,params.teamId);
+    if (!params.leadId && !params.contactId) throw new ForbiddenException('CRM entity required');
+    for (const [table,id] of [['leads',params.leadId],['contacts',params.contactId],['properties',params.propertyId]]) {
+      if (!id) continue;
+      const {rows} = await this.db.query(`SELECT 1 FROM ${table} WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`,[id,params.teamId,workspace,params.userId]);
+      if (!rows.length) throw new ForbiddenException('WhatsApp CRM entity scope mismatch');
+    }
+  }
+  async assertOutboundScope(params: {userId:string;sessionId:string;teamId:string|null;conversationId:string;leadId?:string|null;contactId?:string|null;contactPhone:string}, ai=false) {
+    await this.assertEntityScope(params);
+    const {rows} = await this.db.query(`SELECT property_id FROM whatsapp_qr_conversations WHERE id=$1 AND session_id=$2 AND user_id=$3 AND team_id IS NOT DISTINCT FROM $4::uuid AND lead_id IS NOT DISTINCT FROM $5::uuid AND contact_id IS NOT DISTINCT FROM $6::uuid AND regexp_replace(contact_phone,'[^0-9]','','g')=regexp_replace($7,'[^0-9]','','g') AND (NOT $8::boolean OR (ai_enabled=true AND owner_type='ai'))`,[params.conversationId,params.sessionId,params.userId,params.teamId,params.leadId??null,params.contactId??null,params.contactPhone,ai]);
+    if (!rows.length) throw new ForbiddenException('WhatsApp conversation scope mismatch');
+    if (rows[0].property_id) await this.assertEntityScope({...params,propertyId:rows[0].property_id});
+  }
+
   async findScopedByLeadId(
     user: {
       id: string;
@@ -132,6 +171,7 @@ export class WhatsAppQrConversationService {
       }
     }
 
+    await this.appendWorkspaceScope(user, params, where, "conversation");
     const { rows } = await this.db.query(
       `
       SELECT
@@ -207,6 +247,7 @@ export class WhatsAppQrConversationService {
       }
     }
 
+    await this.appendWorkspaceScope(user, leadParams, leadWhere, "lead");
     const { rows: leadRows } = await this.db.query(
       `
     SELECT
@@ -265,112 +306,7 @@ export class WhatsAppQrConversationService {
       );
     }
 
-    const reusableParams: any[] = [contactPhone];
-    const reusableWhere: string[] = [
-      `
-    regexp_replace(
-      COALESCE(c.contact_phone, ''),
-      '[^0-9]',
-      '',
-      'g'
-    ) = regexp_replace(
-      $1,
-      '[^0-9]',
-      '',
-      'g'
-    )
-    `,
-    ];
-
-    if (!isGlobal) {
-      reusableParams.push(user.id);
-      const userIndex = reusableParams.length;
-
-      if (teamIds.length > 0) {
-        reusableParams.push(teamIds);
-        const teamIndex = reusableParams.length;
-
-        reusableWhere.push(`
-        (
-          c.user_id = $${userIndex}
-          OR c.team_id = ANY($${teamIndex}::uuid[])
-        )
-      `);
-      } else {
-        reusableWhere.push(`c.user_id = $${userIndex}`);
-      }
-    }
-
-    const { rows: reusableRows } = await this.db.query(
-      `
-    SELECT
-      c.id,
-      c.session_id,
-      c.user_id,
-      c.team_id,
-      c.lead_id,
-      c.contact_id,
-      c.contact_phone,
-      c.owner_type,
-      c.ai_enabled,
-      c.unread_count,
-      c.property_id
-    FROM whatsapp_qr_conversations c
-    WHERE ${reusableWhere.join(" AND ")}
-    ORDER BY
-      c.last_message_at DESC NULLS LAST,
-      c.updated_at DESC NULLS LAST
-    LIMIT 1
-    `,
-      reusableParams,
-    );
-
-    const reusableConversation = reusableRows[0] || null;
-    const conversationTeamId = lead.team_id || user.teamId || null;
-
-    if (reusableConversation) {
-      const { rows: updatedRows } = await this.db.query(
-        `
-      UPDATE whatsapp_qr_conversations
-      SET
-        session_id = $2,
-        user_id = $3,
-        team_id = COALESCE($4, team_id),
-        lead_id = $5,
-        contact_id = COALESCE($6, contact_id),
-        contact_phone = $7,
-        property_id = COALESCE($8, property_id),
-        owner_type = 'human',
-        ai_enabled = false,
-        updated_at = NOW()
-      WHERE id = $1
-      RETURNING
-        id,
-        session_id,
-        user_id,
-        team_id,
-        lead_id,
-        contact_id,
-        contact_phone,
-        owner_type,
-        ai_enabled,
-        unread_count
-      `,
-        [
-          reusableConversation.id,
-          session.id,
-          session.user_id,
-          conversationTeamId,
-          lead.id,
-          lead.contact_id || null,
-          contactPhone,
-          lead.property_id || null,
-        ],
-      );
-
-      return updatedRows[0] || null;
-    }
-
+    const conversationTeamId = lead.team_id ?? null;
     const created = await this.getOrCreate({
       sessionId: session.id,
       userId: session.user_id,
@@ -442,6 +378,7 @@ export class WhatsAppQrConversationService {
       }
     }
 
+    await this.appendWorkspaceScope(user, params, where, "conversation");
     const { rows } = await this.db.query(
       `
         SELECT
@@ -540,11 +477,12 @@ export class WhatsAppQrConversationService {
     sessionId: string;
     userId: string;
     teamId: string | null;
-    leadId: string;
+    leadId: string | null;
     contactId?: string | null;
     contactPhone: string;
     propertyId?: string | null;
   }): Promise<{ row: QrConversationRow; created: boolean }> {
+    await this.assertEntityScope(params);
     const { rows: existingRows } = await this.db.query(
       `
       SELECT
@@ -561,7 +499,9 @@ export class WhatsAppQrConversationService {
         c.property_id
       FROM whatsapp_qr_conversations c
       WHERE
-        c.lead_id = $1
+        c.team_id IS NOT DISTINCT FROM $5::uuid AND c.user_id=$2 AND c.session_id=$4
+        AND c.lead_id IS NOT DISTINCT FROM $1::uuid AND c.contact_id IS NOT DISTINCT FROM $6::uuid
+        AND (c.lead_id = $1
 
         OR (
           c.user_id = $2
@@ -593,6 +533,7 @@ export class WhatsAppQrConversationService {
           )
         )
 
+        )
       ORDER BY
         CASE
           WHEN c.lead_id = $1 THEN 0
@@ -602,7 +543,7 @@ export class WhatsAppQrConversationService {
         c.updated_at DESC NULLS LAST
       LIMIT 1
       `,
-      [params.leadId, params.userId, params.contactPhone, params.sessionId],
+      [params.leadId, params.userId, params.contactPhone, params.sessionId, params.teamId, params.contactId??null],
     );
 
     const existing = existingRows[0] || null;
@@ -620,7 +561,7 @@ export class WhatsAppQrConversationService {
         contact_phone = $7,
         property_id = COALESCE($8, property_id),
         updated_at = NOW()
-      WHERE id = $1
+      WHERE id = $1 AND session_id=$2 AND user_id=$3 AND team_id IS NOT DISTINCT FROM $4::uuid
       RETURNING
         id,
         session_id,
@@ -646,6 +587,7 @@ export class WhatsAppQrConversationService {
         ],
       );
 
+      if (!updatedRows.length) throw new ForbiddenException("Conversation changed");
       return {
         row: updatedRows[0],
         created: false,
@@ -817,6 +759,7 @@ export class WhatsAppQrConversationService {
       }
     }
 
+    await this.appendWorkspaceScope(user, params, where, "conversation");
     const { rows } = await this.db.query(
       `
     SELECT
@@ -1027,6 +970,7 @@ export class WhatsAppQrConversationService {
       }
     }
 
+    await this.appendWorkspaceScope(user, values, where, "conversation");
     const { rows } = await this.db.query(
       `
       SELECT
@@ -2042,6 +1986,7 @@ Rules:
       }
     }
 
+    await this.appendWorkspaceScope(user, params, where, "contact");
     const { rows: contactRows } = await this.db.query(
       `
     SELECT
@@ -2117,7 +2062,7 @@ Rules:
     const created = await this.getOrCreate({
       sessionId: session.id,
       userId: session.user_id,
-      teamId: contact.team_id || user.teamId || null,
+      teamId: contact.team_id ?? null,
       leadId: linkedLeadId,
       contactId: contact.id,
       contactPhone,

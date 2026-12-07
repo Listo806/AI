@@ -10,6 +10,7 @@ export interface UploadFileDto {
   folder?: string;
   userId: string;
   teamId?: string;
+  workspaceInstanceId?: string | null;
 }
 
 // Identity of whoever is asking to read a file. Required by getFile/getSignedUrl
@@ -108,6 +109,31 @@ export class StorageService {
     }
   }
 
+  private async businessFileScope(teamId: string, userId: string): Promise<string> {
+    const { rows } = await this.db.query(`SELECT e.id FROM workspace_entitlements e JOIN teams t ON t.id=e.team_id
+      LEFT JOIN workspace_instance_selection s ON s.team_id=e.team_id AND s.user_id=$2
+      WHERE e.team_id=$1 AND e.workspace_id='business' AND e.status='active'
+      AND (s.workspace_instance_id=e.id OR (s.workspace_instance_id IS NULL AND (SELECT count(*) FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.status='active')=1))
+      AND (t.owner_id=$2 OR (EXISTS(SELECT 1 FROM team_members m WHERE m.team_id=e.team_id AND m.user_id=$2 AND m.status='active') AND EXISTS(SELECT 1 FROM workspace_instance_members w WHERE w.team_id=e.team_id AND w.workspace_instance_id=e.id AND w.user_id=$2)))`,[teamId,userId]);
+    if (rows.length!==1) throw new NotFoundException('Business workspace not found');
+    return rows[0].id;
+  }
+
+  private isBusinessFolder(folder?: string | null): boolean {
+    return folder==='business-suite' || !!folder?.startsWith('business-suite/');
+  }
+
+  private async assertScopedFile(row:any, requester?:FileRequester):Promise<void> {
+    if (row.folder?.startsWith('team-workspace/')) {
+      if (!requester?.userId || !row.team_id || row.workspace_instance_id) throw new NotFoundException('File not found');
+      await this.ensureCanAccessTeamWorkspaceFiles(row.team_id, requester);
+      return;
+    }
+    if (!row.workspace_instance_id && !this.isBusinessFolder(row.folder)) return;
+    if (String(requester?.role||'').toLowerCase()==='super_admin') return;
+    if (!requester?.userId || !row.team_id || !row.workspace_instance_id || await this.businessFileScope(row.team_id,requester.userId)!==row.workspace_instance_id) throw new NotFoundException('File not found');
+  }
+
   /**
    * Upload a file to S3
    */
@@ -117,6 +143,11 @@ export class StorageService {
     }
 
     const { file, folder, userId, teamId } = uploadDto;
+    if (folder?.startsWith('team-workspace/')) {
+      if (!teamId || folder !== `team-workspace/${teamId}`) throw new BadRequestException('Invalid team folder');
+      await this.ensureCanAccessTeamWorkspaceFiles(teamId, {userId, teamId});
+    }
+    const instance = this.isBusinessFolder(folder) ? await this.businessFileScope(teamId || '',userId) : null;
 
     if (!file) {
       throw new BadRequestException('No file provided');
@@ -164,8 +195,8 @@ export class StorageService {
       // Store file metadata in database
       const { rows } = await this.db.query(
         `INSERT INTO stored_files (
-          id, original_name, file_name, url, s3_key, mime_type, size, folder, user_id, team_id, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+          id, original_name, file_name, url, s3_key, mime_type, size, folder, user_id, team_id, workspace_instance_id, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
         RETURNING id, original_name as "originalName", file_name as "fileName", url, s3_key as "key",
                   mime_type as "mimeType", size, folder, user_id as "userId", team_id as "teamId", created_at as "createdAt"`,
         [
@@ -179,6 +210,7 @@ export class StorageService {
           folder || null,
           userId,
           teamId || null,
+          instance,
         ],
       );
 
@@ -204,6 +236,11 @@ export class StorageService {
     }
 
     const { file, folder, userId, teamId } = uploadDto;
+    if (folder?.startsWith('team-workspace/')) {
+      if (!teamId || folder !== `team-workspace/${teamId}`) throw new BadRequestException('Invalid team folder');
+      await this.ensureCanAccessTeamWorkspaceFiles(teamId, {userId, teamId});
+    }
+    const instance = this.isBusinessFolder(folder) ? await this.businessFileScope(teamId || '',userId) : null;
     if (!file) {
       throw new BadRequestException('No file provided');
     }
@@ -243,8 +280,8 @@ export class StorageService {
 
       const { rows } = await this.db.query(
         `INSERT INTO stored_files (
-          id, original_name, file_name, url, s3_key, mime_type, size, folder, user_id, team_id, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
+          id, original_name, file_name, url, s3_key, mime_type, size, folder, user_id, team_id, workspace_instance_id, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
         RETURNING id, original_name as "originalName", file_name as "fileName", url, s3_key as "key",
                   mime_type as "mimeType", size, folder, user_id as "userId", team_id as "teamId", created_at as "createdAt"`,
         [
@@ -258,6 +295,7 @@ export class StorageService {
           folder || null,
           userId,
           teamId || null,
+          instance,
         ],
       );
 
@@ -301,17 +339,18 @@ export class StorageService {
   // ownerTeamId). Access is granted to the uploader, to any member of the team the
   // file was uploaded under, or to platform support (super_admin). A denial is
   // reported as 404 (not 403) so file ids cannot be enumerated by an attacker.
-  private assertCanAccessFile(
+  private async assertCanAccessFile(
     ownerUserId: string | null | undefined,
     ownerTeamId: string | null | undefined,
     requester: FileRequester | undefined,
-  ): void {
+  ): Promise<void> {
     const role = String(requester?.role || '').toLowerCase();
     if (role === 'super_admin') return;
     if (ownerUserId && requester?.userId && ownerUserId === requester.userId) {
       return;
     }
     if (ownerTeamId && requester?.teamId && ownerTeamId === requester.teamId) {
+      await this.ensureCanAccessTeamWorkspaceFiles(ownerTeamId, requester);
       return;
     }
     throw new NotFoundException('File not found');
@@ -332,7 +371,7 @@ export class StorageService {
 
     // Get file from database
     const { rows } = await this.db.query(
-      `SELECT s3_key, user_id, team_id FROM stored_files WHERE id = $1`,
+      `SELECT s3_key, user_id, team_id, folder, workspace_instance_id FROM stored_files WHERE id = $1`,
       [fileId],
     );
 
@@ -340,7 +379,8 @@ export class StorageService {
       throw new NotFoundException('File not found');
     }
 
-    this.assertCanAccessFile(rows[0].user_id, rows[0].team_id, requester);
+    await this.assertScopedFile(rows[0],requester);
+    await this.assertCanAccessFile(rows[0].user_id, rows[0].team_id, requester);
 
     const key = rows[0].s3_key;
 
@@ -438,7 +478,7 @@ export class StorageService {
 
     // Get file from database
     const { rows } = await this.db.query(
-      `SELECT s3_key, user_id FROM stored_files WHERE id = $1`,
+      `SELECT s3_key, user_id, team_id, folder, workspace_instance_id FROM stored_files WHERE id = $1`,
       [fileId],
     );
 
@@ -446,6 +486,7 @@ export class StorageService {
       throw new NotFoundException('File not found');
     }
 
+    await this.assertScopedFile(rows[0],{userId});
     // Verify ownership (or admin check could be added)
     if (rows[0].user_id !== userId) {
       throw new BadRequestException('You do not have permission to delete this file');
@@ -478,7 +519,7 @@ export class StorageService {
   async listFiles(userId: string, teamId?: string, folder?: string): Promise<StoredFile[]> {
     let query = `SELECT id, original_name as "originalName", file_name as "fileName", url, s3_key as "key",
                         mime_type as "mimeType", size, folder, user_id as "userId", team_id as "teamId", 
-                        created_at as "createdAt"
+                        created_at as "createdAt", workspace_instance_id, team_id
                  FROM stored_files WHERE user_id = $1`;
     const params: any[] = [userId];
     let paramCount = 2;
@@ -496,7 +537,9 @@ export class StorageService {
     query += ` ORDER BY created_at DESC`;
 
     const { rows } = await this.db.query(query, params);
-    return rows;
+    const visible: StoredFile[]=[];
+    for (const row of rows) { try { await this.assertScopedFile(row,{userId}); visible.push(row); } catch(error) { if (!(error instanceof NotFoundException)) throw error; } }
+    return visible;
   }
 
   /**
@@ -507,7 +550,7 @@ export class StorageService {
     const { rows } = await this.db.query(
       `SELECT id, original_name as "originalName", file_name as "fileName", url, s3_key as "key",
               mime_type as "mimeType", size, folder, user_id as "userId", team_id as "teamId",
-              created_at as "createdAt"
+              created_at as "createdAt", workspace_instance_id, team_id
        FROM stored_files WHERE id = $1`,
       [fileId],
     );
@@ -516,7 +559,8 @@ export class StorageService {
       throw new NotFoundException('File not found');
     }
 
-    this.assertCanAccessFile(rows[0].userId, rows[0].teamId, requester);
+    await this.assertScopedFile(rows[0],requester);
+    await this.assertCanAccessFile(rows[0].userId, rows[0].teamId, requester);
 
     return rows[0];
   }
@@ -620,9 +664,9 @@ export class StorageService {
     if (taskId) {
       const { rows } = await this.db.query(
         `SELECT id, project_id
-           FROM team_tasks
+           FROM legacy_shared_tasks
           WHERE id = $1
-            AND team_id = $2
+            AND team_id = $2 AND workspace_instance_id IS NULL
           LIMIT 1`,
         [taskId, teamId],
       );
@@ -633,7 +677,6 @@ export class StorageService {
 
       if (
         projectId &&
-        rows[0].project_id &&
         String(rows[0].project_id) !== String(projectId)
       ) {
         throw new BadRequestException(
@@ -724,7 +767,7 @@ export class StorageService {
       teamId,
     });
 
-    const conditions: string[] = ['sf.team_id = $1'];
+    const conditions: string[] = ['sf.team_id = $1', 'sf.workspace_instance_id IS NULL', "sf.folder LIKE 'team-workspace/%'"];
     const values: any[] = [teamId];
     let i = 2;
 
@@ -774,7 +817,7 @@ export class StorageService {
        LEFT JOIN projects p
          ON p.id = sf.project_id
         AND p.team_id = sf.team_id
-       LEFT JOIN team_tasks tt
+       LEFT JOIN legacy_shared_tasks tt
          ON tt.id = sf.task_id
         AND tt.team_id = sf.team_id
        LEFT JOIN users u
@@ -803,6 +846,7 @@ export class StorageService {
          FROM stored_files
         WHERE id = $1
           AND team_id = $2
+          AND workspace_instance_id IS NULL AND folder LIKE 'team-workspace/%'
         LIMIT 1`,
       [fileId, teamId],
     );
@@ -841,6 +885,7 @@ export class StorageService {
          FROM stored_files
         WHERE id = $1
           AND team_id = $2
+          AND workspace_instance_id IS NULL AND folder LIKE 'team-workspace/%'
         LIMIT 1`,
       [fileId, teamId],
     );

@@ -70,6 +70,7 @@ export class BaileysSocketService
     }
 
     const existing = this.handles.get(userId);
+    if (existing && existing.sessionId !== sessionId) throw new Error("WhatsApp socket session mismatch");
     if (existing?.connected) return existing;
 
     const authResult = await this.redisAuth.useRedisAuthState(userId);
@@ -500,9 +501,10 @@ export class BaileysSocketService
     userId: string,
     toE164: string,
     text: string,
+    expectedSessionId: string,
   ): Promise<string | null> {
     const ctx = this.contexts.get(userId);
-    if (!ctx?.sock) {
+    if (!ctx?.sock || ctx.sessionId !== expectedSessionId || !this.handles.get(userId)?.connected) {
       throw new Error("WhatsApp QR socket not connected");
     }
     const digits = String(toE164 || "").replace(/\D/g, "");
@@ -525,9 +527,10 @@ export class BaileysSocketService
     userId: string,
     toE164: string,
     audioBase64: string,
+    expectedSessionId: string,
   ): Promise<string | null> {
     const ctx = this.contexts.get(userId);
-    if (!ctx?.sock) {
+    if (!ctx?.sock || ctx.sessionId !== expectedSessionId || !this.handles.get(userId)?.connected) {
       throw new Error("WhatsApp QR socket not connected");
     }
     const digits = String(toE164 || "").replace(/\D/g, "");

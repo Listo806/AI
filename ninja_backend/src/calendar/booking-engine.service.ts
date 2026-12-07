@@ -140,7 +140,7 @@ export class BookingEngineService {
       `SELECT timezone, working_days, start_time, end_time, booking_duration,
               buffer_before, buffer_after, max_daily_bookings, allow_weekends,
               auto_confirm, require_human_approval, booking_enabled, reminder_minutes
-         FROM ai_agent_appointment_rules WHERE team_id = $1 LIMIT 1`,
+         FROM ai_instance_appointment_rules_read WHERE team_id = $1 LIMIT 1`,
       [teamId],
     );
     const r = rows[0];
@@ -247,6 +247,7 @@ export class BookingEngineService {
     const { rows: conflicts } = await this.db.query(
       `SELECT id FROM appointments
         WHERE team_id = $1
+          AND workspace_instance_id IN (SELECT e.id FROM workspace_entitlements e WHERE e.team_id=$1 AND e.status='active' AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id))
           AND status NOT IN ('canceled', 'completed')
           AND start_at < $3::timestamptz
           AND end_at   > $2::timestamptz
@@ -280,6 +281,7 @@ export class BookingEngineService {
     const { rows: dayRows } = await this.db.query(
       `SELECT COUNT(*)::int AS c FROM appointments
         WHERE team_id = $1
+          AND workspace_instance_id IN (SELECT e.id FROM workspace_entitlements e WHERE e.team_id=$1 AND e.status='active' AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id))
           AND status NOT IN ('canceled', 'completed')
           AND start_at >= $2::timestamptz
           AND start_at <= $3::timestamptz`,

@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
@@ -19,11 +20,13 @@ export class CrmProjectsService {
     userId: string,
     teamId: string | null,
   ): Promise<ProjectProgress> {
+    if (!teamId) throw new ForbiddenException("Account required");
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
     const project = await this.getProjectIfAllowed(projectId, teamId);
     if (!project) throw new NotFoundException('Project not found');
 
-    const teamFilter = teamId ? 'AND p.team_id = $2' : 'AND p.created_by = $2';
-    const params = teamId ? [projectId, teamId] : [projectId, userId];
+    const teamFilter = 'AND p.team_id = $2 AND p.workspace_instance_id = $3';
+    const params = [projectId, teamId, workspace];
 
     const totalResult = await this.db.query(
       `SELECT COUNT(*)::int AS total FROM properties p

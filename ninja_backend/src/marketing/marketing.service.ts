@@ -1970,7 +1970,7 @@ export class MarketingService {
 
   // Apply an automation to an entity, idempotently. The unique run key guarantees the
   // action fires AT MOST ONCE per (automation, entity) — retries never duplicate it.
-  async runAutomation(id: string, dto: any, userId: string, userTeamId: string | null, role: string): Promise<any> {
+  async runAutomation(id: string, dto: any, userId: string, userTeamId: string | null, role: string, workspaceInstanceId?: string): Promise<any> {
     await this.ensureSchema();
     const accessible = await this.getAccessibleTeamIds(userId, userTeamId, role);
     if (!accessible.length) throw new NotFoundException('Automation not found');
@@ -1982,6 +1982,15 @@ export class MarketingService {
     const auto = rows[0];
     if (auto.status !== 'Active') throw new BadRequestException('Automation is not active');
     const teamId = auto.team_id;
+    // Account-scoped automation data is safe only for a single marketing instance.
+    if (!['super_admin','super-admin'].includes(role.toLowerCase())) {
+      const access = await this.db.query(`SELECT e.id FROM workspace_entitlements e JOIN teams t ON t.id=e.team_id
+        WHERE e.team_id=$1 AND e.id=$2 AND e.workspace_id='marketing' AND e.status='active'
+        AND (SELECT count(*) FROM workspace_entitlements w WHERE w.team_id=e.team_id AND w.workspace_id='marketing')=1
+        AND (t.owner_id=$3 OR (EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$3 AND lower(m.status::text)='active') AND EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=e.team_id AND m.workspace_instance_id=e.id AND m.user_id=$3)))
+        AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts c WHERE c.team_id=e.team_id AND c.workspace_instance_id=e.id AND (c.status NOT IN ('active','past_due') OR c.next_billing_at IS NULL OR c.next_billing_at<=now()))`,[teamId,workspaceInstanceId || null,userId]);
+      if (!access.rows.length) throw new ForbiddenException('Automation workspace access unavailable');
+    }
     this.assertUuidOrBlank(dto.entityId, 'entity');
     // A supplied entity must be a lead in THIS account — never trust the id blindly.
     if (dto.entityId) {

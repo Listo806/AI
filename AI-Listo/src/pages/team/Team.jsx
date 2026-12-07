@@ -2447,7 +2447,7 @@ export default function TeamWorkspace() {
     }
   };
 
-  // "Add a seat" opens a confirmation first (each seat is a $97/month charge).
+  // "Add a seat" opens a confirmation first (each seat is a $67/month charge).
   const handleAddSeatClick = () => {
     if (addingSeat) return;
     setAddSeatError("");
@@ -7199,7 +7199,7 @@ export default function TeamWorkspace() {
           <div style={SEAT_CARD} onClick={(e) => e.stopPropagation()}>
             <h3 style={SEAT_TITLE}>Add Team Seat</h3>
             <p style={SEAT_TEXT}>
-              Each additional team member costs $97/month and will be added to
+              Each additional team member costs $67/month and will be added to
               your existing subscription.
             </p>
             {addSeatError && (
@@ -7236,7 +7236,7 @@ export default function TeamWorkspace() {
                 onClick={handleAddSeatConfirmed}
                 disabled={addingSeat}
               >
-                {addingSeat ? "Adding..." : "Add Seat ($97/month)"}
+                {addingSeat ? "Adding..." : "Add Seat ($67/month)"}
               </button>
             </div>
           </div>

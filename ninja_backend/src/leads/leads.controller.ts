@@ -1,3 +1,4 @@
+import { LegacyCrmScopeGuard } from "../workspaces/legacy-crm-scope.guard";
 import {
   Controller,
   Get,
@@ -135,7 +136,7 @@ export class LeadsController {
   @ApiResponse({ status: 401, description: "Unauthorized" })
   @ApiResponse({ status: 403, description: "Active subscription required" })
   async create(@Body() createLeadDto: CreateLeadDto, @CurrentUser() user: any) {
-    return this.leadsService.create(createLeadDto, user.id, user.teamId);
+    return this.leadsService.create(createLeadDto, user.id, user.teamId || user.team_id || null);
   }
 
   @Get()
@@ -200,12 +201,13 @@ export class LeadsController {
   @ApiResponse({ status: 403, description: "CRM access required" })
   @ApiResponse({ status: 404, description: "Lead not found" })
   async getEmailThread(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.assertLeadAccess(id, user);
-    return { data: await this.leadMessages.getEmailThread(id) };
+    const teamId = user.teamId || user.team_id || null;
+    const workspaceId = await this.leadsService.assertLeadAccess(id, user.id, teamId, false);
+    return { data: await this.leadMessages.findByWorkspaceLead(id, teamId, workspaceId, user.id, "email") };
   }
 
   @Get(":id/messages")
-  @UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard)
+  @UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard, LegacyCrmScopeGuard)
   @ApiBearerAuth("JWT-auth")
   @ApiOperation({
     summary: "Get all messages (WhatsApp + email) for a lead timeline",
@@ -215,8 +217,9 @@ export class LeadsController {
   @ApiResponse({ status: 403, description: "CRM access required" })
   @ApiResponse({ status: 404, description: "Lead not found" })
   async getMessages(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.assertLeadAccess(id, user);
-    return { data: await this.leadMessages.findByLead(id) };
+    const teamId = user.teamId || user.team_id || null;
+    const workspaceId = await this.leadsService.assertLeadAccess(id, user.id, teamId);
+    return { data: await this.leadMessages.findByWorkspaceLead(id, teamId, workspaceId, user.id) };
   }
 
   @Get(":id")
@@ -228,8 +231,7 @@ export class LeadsController {
   @ApiResponse({ status: 404, description: "Lead not found" })
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     // Enforce tenant ownership: a lead is only readable by its team / creator.
-    await this.assertLeadAccess(id, user);
-    return this.leadsService.findById(id);
+    return this.leadsService.findScopedById(id, user.id, user.teamId || user.team_id || null);
   }
 
   @Put(":id")
@@ -246,7 +248,7 @@ export class LeadsController {
     @Body() updateLeadDto: UpdateLeadDto,
     @CurrentUser() user: any,
   ) {
-    return this.leadsService.update(id, updateLeadDto, user.id, user.teamId);
+    return this.leadsService.update(id, updateLeadDto, user.id, user.teamId || user.team_id || null);
   }
 
   @Post(":id/convert-to-contact")
@@ -315,16 +317,12 @@ export class LeadsController {
   @ApiResponse({ status: 403, description: "CRM access required" })
   @ApiResponse({ status: 404, description: "Lead not found" })
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.leadsService.delete(id, user.id, user.teamId);
+    await this.leadsService.delete(id, user.id, user.teamId || user.team_id || null);
     return { message: "Lead deleted successfully" };
   }
 
   private async assertLeadAccess(leadId: string, user: any): Promise<void> {
-    const lead = await this.leadsService.findById(leadId);
-    if (!lead) throw new NotFoundException("Lead not found");
-    if (lead.teamId !== user.teamId && lead.createdBy !== user.id) {
-      throw new ForbiddenException("You do not have access to this lead");
-    }
+    await this.leadsService.assertLeadAccess(leadId, user?.id, user?.teamId || user?.team_id || null);
   }
 
   @Get(":id/events")
@@ -338,7 +336,6 @@ export class LeadsController {
   ) {
     // Previously unguarded: anyone could read any lead's timeline by ID. Now
     // requires auth + tenant ownership.
-    await this.assertLeadAccess(id, user);
     return this.leadsService.getLeadEvents(
       id,
       user,
@@ -359,13 +356,14 @@ export class LeadsController {
   }
 
   @Post(":id/upload-message-file")
-  @UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard)
+  @UseGuards(JwtAuthGuard, CrmAccessGuard, PaymentGuard, LegacyCrmScopeGuard)
   @UseInterceptors(FileInterceptor("file"))
   async uploadLeadMessageFile(
     @Param("id") id: string,
     @UploadedFile() file: Express.Multer.File,
     @Req() req: any,
   ) {
+    await this.assertLeadAccess(id, req.user);
     const uploaded = await this.s3Service.uploadFile(file);
 
     return this.leadsService.createLeadEvent(

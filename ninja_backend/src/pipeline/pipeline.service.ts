@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from "../workspaces/workspace-context";
 import {
   ForbiddenException,
   Injectable,
@@ -25,30 +26,30 @@ export class PipelineService {
   });
   constructor(private readonly db: DatabaseService) {}
 
-  private getScope(userId: string, teamId?: string | null, agentId = "all", workspaceId?: string) {
+  private async getScope(userId: string, teamId?: string | null, agentId = "all", workspaceId?: string) {
     const params: any[] = [];
 
     if (teamId) {
-      params.push(teamId);
+      params.push(teamId, await resolveWorkspaceContext(this.db, teamId, userId, false));
 
-      let where = `d.team_id = $1`;
+      let where = `d.team_id = $1 AND d.workspace_instance_id = $2`;
 
       if (agentId && agentId !== "all") {
         params.push(agentId);
-        where += ` AND d.assigned_to = $2`;
+        where += ` AND d.assigned_to = $${params.length}`;
       }
 
-      if (workspaceId) { params.push(workspaceId); where += ` AND d.workspace_id = $${params.length}::uuid`; }
+      if (workspaceId && workspaceId !== params[1]) throw new ForbiddenException("Select the active workspace first");
       return { where, params };
     }
 
     params.push(userId);
 
-    let where = `d.created_by = $1`;
+    let where = `d.team_id IS NULL AND d.workspace_instance_id IS NULL AND d.created_by = $1`;
 
     if (agentId && agentId !== "all") {
       params.push(agentId);
-      where += ` AND d.assigned_to = $2`;
+      where += ` AND d.assigned_to = $${params.length}`;
     }
 
     if (workspaceId) { params.push(workspaceId); where += ` AND d.workspace_id = $${params.length}::uuid`; }
@@ -59,9 +60,9 @@ export class PipelineService {
   async getWorkspaces(userId: string, teamId?: string | null) {
     // Only expose workspace IDs already associated with deals the caller can access.
     // Empty workspaces must be provisioned by the workspace module, not guessed here.
-    const scope = this.getScope(userId, teamId);
-    const { rows } = await this.db.query(`SELECT DISTINCT d.workspace_id::text AS id
-      FROM deals d WHERE ${scope.where} AND d.workspace_id IS NOT NULL
+    const scope = await this.getScope(userId, teamId);
+    const { rows } = await this.db.query(`SELECT DISTINCT d.workspace_instance_id::text AS id
+      FROM deals d WHERE ${scope.where} AND d.workspace_instance_id IS NOT NULL
       ORDER BY id`, scope.params);
     return rows;
   }
@@ -69,10 +70,10 @@ export class PipelineService {
   // The current data model has one configured pipeline per workspace.
   // Expose actual accessible workspace pipelines; never invent extra pipelines.
   async listPipelines(userId: string, teamId?: string | null, workspaceId?: string) {
-    const scope = this.getScope(userId, teamId, 'all', workspaceId);
+    const scope = await this.getScope(userId, teamId, 'all', workspaceId);
     const { rows } = await this.db.query(`
-      SELECT DISTINCT d.workspace_id::text AS "workspaceId"
-      FROM deals d WHERE ${scope.where} AND d.workspace_id IS NOT NULL
+      SELECT DISTINCT d.workspace_instance_id::text AS "workspaceId"
+      FROM deals d WHERE ${scope.where} AND d.workspace_instance_id IS NOT NULL
       ORDER BY "workspaceId"`, scope.params);
     return rows.map((row: any) => ({
       id: `workspace:${row.workspaceId}`, workspaceId: row.workspaceId,
@@ -86,50 +87,54 @@ export class PipelineService {
       throw new ForbiddenException('Deal is not in your active team');
     }
     const { rows: members } = await this.db.query(`
-      SELECT id FROM users WHERE id=$1::uuid AND team_id=$2::uuid AND is_active=true LIMIT 1`,
-      [assigneeId, teamId]);
+      SELECT u.id FROM users u JOIN teams t ON t.id=$2::uuid
+      WHERE u.id=$1::uuid AND u.is_active=true AND (t.owner_id=u.id OR (
+        EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=u.id AND lower(m.status::text)='active')
+        AND EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=t.id AND w.user_id=u.id AND w.workspace_instance_id=$3))) LIMIT 1`,
+      [assigneeId, teamId, deal.workspaceInstanceId]);
     if (!members.length) throw new ForbiddenException('Assignee is not an active member of this team');
     const { rows } = await this.db.query(`
       UPDATE deals SET assigned_to=$1::uuid, updated_at=NOW()
-      WHERE id=$2::uuid AND team_id=$3::uuid
+      WHERE id=$2::uuid AND team_id=$3::uuid AND workspace_instance_id=$4
       RETURNING id, assigned_to AS "assignedTo", team_id AS "teamId"`,
-      [assigneeId, id, teamId]);
+      [assigneeId, id, teamId, deal.workspaceInstanceId]);
     if (!rows.length) throw new NotFoundException('Deal not found');
-    await this.createEvent({ eventType: 'deal.updated', entityId: id, userId,
+    await this.createEvent({ eventType: 'deal.updated', entityId: id, userId, teamId,
       metadata: { action: 'assigned', assignedTo: assigneeId } });
     return rows[0];
   }
 
   async getConfiguredStages(userId: string, teamId?: string | null, workspaceId?: string) {
-    if (!workspaceId) return PIPELINE_STAGES;
-    const { rows: allowed } = await this.db.query(`SELECT 1 FROM deals d
-      WHERE ${this.getScope(userId, teamId, 'all', workspaceId).where} LIMIT 1`,
-      this.getScope(userId, teamId, 'all', workspaceId).params);
-    if (!allowed.length) throw new ForbiddenException('Workspace not accessible for this pipeline');
+    if (!teamId) return PIPELINE_STAGES;
+    const instance = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    if (workspaceId && workspaceId !== instance) {
+      throw new ForbiddenException('Workspace not accessible for this pipeline');
+    }
     const { rows } = await this.db.query(`SELECT stage_key AS key, label, color, position
-      FROM pipeline_workspace_stages WHERE workspace_id=$1::uuid ORDER BY position`, [workspaceId]);
+      FROM pipeline_instance_stages WHERE team_id=$1 AND workspace_instance_id=$2 ORDER BY position`, [teamId, instance]);
     return rows.length ? rows : PIPELINE_STAGES;
   }
 
   async saveConfiguredStages(userId: string, teamId: string | null | undefined, workspaceId: string,
     stages: Array<{key:string;label:string;color?:string}>) {
+    if (!teamId) throw new ForbiddenException('Account required');
     await this.getConfiguredStages(userId, teamId, workspaceId);
-    if (!Array.isArray(stages) || stages.length < 2 || stages.length > 20 ||
-        stages.some(s => !/^[a-z][a-z0-9_]{0,39}$/.test(s.key) || !s.label || s.label.length > 80) ||
+    const instance = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    // Existing deals CHECK and AI metrics require the six canonical keys.
+    if (!Array.isArray(stages) || stages.length !== PIPELINE_STAGES.length ||
+        stages.some(s => !s || !PIPELINE_STAGES.some(p => p.key === s.key) || typeof s.label !== 'string' || !s.label.trim() || s.label.length > 80) ||
         new Set(stages.map(s=>s.key)).size !== stages.length) {
-      throw new ForbiddenException('Invalid stage configuration');
-    }
-    const existing = await this.db.query(`SELECT DISTINCT stage FROM deals
-      WHERE workspace_id=$1::uuid AND team_id=$2`, [workspaceId, teamId]);
-    if (existing.rows.some((r:any) => !stages.some(s => s.key === r.stage))) {
-      throw new ForbiddenException('Move existing deals before removing a stage');
+      throw new ForbiddenException('All six canonical stages are required');
     }
     await this.db.transaction(async (client) => {
-      await client.query('DELETE FROM pipeline_workspace_stages WHERE workspace_id=$1::uuid', [workspaceId]);
+      const { rows } = await client.query(`SELECT e.id FROM workspace_entitlements e JOIN teams t ON t.id=e.team_id
+        WHERE e.team_id=$1 AND e.id=$2 AND e.status='active' AND t.owner_id=$3 FOR UPDATE OF e`, [teamId, instance, userId]);
+      if (!rows.length) throw new ForbiddenException('Only the account owner can configure stages');
+      await client.query('DELETE FROM pipeline_instance_stages WHERE team_id=$1 AND workspace_instance_id=$2', [teamId, instance]);
       for (let i=0; i<stages.length; i++) {
         const stage=stages[i];
-        await client.query(`INSERT INTO pipeline_workspace_stages(workspace_id,stage_key,label,color,position)
-          VALUES($1::uuid,$2,$3,$4,$5)`, [workspaceId,stage.key,stage.label,
+        await client.query(`INSERT INTO pipeline_instance_stages(team_id,workspace_instance_id,stage_key,label,color,position)
+          VALUES($1,$2,$3,$4,$5,$6)`, [teamId,instance,stage.key,stage.label.trim(),
           /^#[0-9a-fA-F]{6}$/.test(stage.color||'') ? stage.color : '#3b82f6',i+1]);
       }
     });
@@ -488,7 +493,7 @@ export class PipelineService {
   }
 
   async getPipeline(userId: string, teamId?: string | null) {
-    const scope = this.getScope(userId, teamId);
+    const scope = await this.getScope(userId, teamId);
 
     const { rows } = await this.db.query(
       `
@@ -516,7 +521,7 @@ export class PipelineService {
         u.email AS "assignedEmail"
 
       FROM deals d
-      LEFT JOIN leads l ON l.id = d.lead_id
+      LEFT JOIN leads l ON l.id = d.lead_id AND l.team_id IS NOT DISTINCT FROM d.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
       LEFT JOIN users u ON u.id = d.assigned_to
       WHERE ${scope.where}
       ORDER BY d.position ASC, d.created_at DESC
@@ -524,7 +529,7 @@ export class PipelineService {
       scope.params,
     );
 
-    return PIPELINE_STAGES.map((stage) => {
+    return (await this.getConfiguredStages(userId, teamId)).map((stage) => {
       const deals = rows.filter((deal) => deal.stage === stage.key);
 
       return {
@@ -583,7 +588,7 @@ export class PipelineService {
     agentId = "all",
     workspaceId?: string,
   ) {
-    const scope = this.getScope(userId, teamId, agentId, workspaceId);
+    const scope = await this.getScope(userId, teamId, agentId, workspaceId);
 
     const configuredStages = await this.getConfiguredStages(userId, teamId, workspaceId);
     const statsPeriod = this.getForecastPeriodSql("month");
@@ -614,12 +619,12 @@ export class PipelineService {
         score_event.created_at AS "latestScoreAt"
 
       FROM deals d
-      LEFT JOIN leads l ON l.id = d.lead_id
+      LEFT JOIN leads l ON l.id = d.lead_id AND l.team_id IS NOT DISTINCT FROM d.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
       LEFT JOIN LATERAL (
             SELECT metadata, created_at
             FROM events e
             WHERE e.entity_type = 'deal'
-                AND e.entity_id = d.id
+                AND e.entity_id = d.id AND e.team_id IS NOT DISTINCT FROM d.team_id AND e.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
                 AND e.event_type = 'deal.ai_score_reviewed'
             ORDER BY e.created_at DESC
             LIMIT 1
@@ -671,7 +676,7 @@ export class PipelineService {
           (ARRAY_AGG(e.metadata->>'newStage' ORDER BY e.created_at DESC))[1] AS latest_stage,
           MAX(e.created_at) AS latest_moved_at
         FROM events e
-        WHERE e.entity_type = 'deal' AND e.entity_id = d.id
+        WHERE e.entity_type = 'deal' AND e.entity_id = d.id AND e.team_id IS NOT DISTINCT FROM d.team_id AND e.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
           AND e.event_type = 'deal.stage_changed'
       ) history ON TRUE
       WHERE ${scope.where} AND d.stage NOT IN ('won', 'lost')
@@ -689,6 +694,8 @@ export class PipelineService {
         AND EXISTS (
           SELECT 1 FROM deals d
           WHERE d.lead_id = t.lead_id
+            AND d.team_id IS NOT DISTINCT FROM t.team_id
+            AND d.workspace_instance_id IS NOT DISTINCT FROM t.workspace_instance_id
             AND d.stage NOT IN ('won', 'lost')
             AND ${scope.where}
         )
@@ -709,7 +716,7 @@ export class PipelineService {
           (ARRAY_AGG(e.metadata->>'newStage' ORDER BY e.created_at DESC))[1] AS latest_stage,
           MAX(e.created_at) AS latest_moved_at
         FROM events e
-        WHERE e.entity_type = 'deal' AND e.entity_id = d.id
+        WHERE e.entity_type = 'deal' AND e.entity_id = d.id AND e.team_id IS NOT DISTINCT FROM d.team_id AND e.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
           AND e.event_type = 'deal.stage_changed'
       ) history ON TRUE
       WHERE ${scope.where}
@@ -724,7 +731,7 @@ export class PipelineService {
     // Marketing automations are team-scoped, not workspace-scoped. Expose
     // observed status only, never infer that a scheduled job is healthy.
     const automationHealth = [] as Array<{title: string; state: string; lastRunAt?: string | null}>;
-    if (teamId) {
+    if (teamId && (await this.db.query(`SELECT COUNT(*)::int AS count FROM workspace_entitlements WHERE team_id=$1`, [teamId])).rows[0]?.count === 1) {
       const { rows: automationRows } = await this.db.query(`
         SELECT a.name, a.status, a.last_run_at AS "lastRunAt",
           r.status AS "lastRunStatus"
@@ -1100,11 +1107,18 @@ export class PipelineService {
       throw new ForbiddenException("Team is required to create deals");
     }
 
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    if (dto.leadId) {
+      const { rows } = await this.db.query(`SELECT 1 FROM leads WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3`, [dto.leadId, teamId, workspace]);
+      if (!rows.length) throw new ForbiddenException("Lead not in active workspace");
+    }
+    await assertWorkspaceAssignee(this.db, teamId, workspace, dto.assignedTo || userId, userId);
     const stage = dto.stage || "new";
 
     const { rows } = await this.db.query(
       `
       INSERT INTO deals (
+        workspace_instance_id,
         team_id,
         name,
         value,
@@ -1118,6 +1132,7 @@ export class PipelineService {
         updated_at
       )
       VALUES (
+        $9,
         $1,
         $2,
         $3,
@@ -1126,7 +1141,7 @@ export class PipelineService {
           (
             SELECT MAX(position) + 1
             FROM deals
-            WHERE team_id = $1 AND stage = $4
+            WHERE team_id = $1 AND stage = $4 AND workspace_instance_id=$9
           ),
           0
         ),
@@ -1160,6 +1175,7 @@ export class PipelineService {
         dto.notes || null,
         userId,
         dto.assignedTo || userId,
+        workspace,
       ],
     );
 
@@ -1212,6 +1228,7 @@ export class PipelineService {
     }
 
     if (dto.assignedTo !== undefined) {
+      if (dto.assignedTo) await assertWorkspaceAssignee(this.db, deal.teamId, deal.workspaceInstanceId, dto.assignedTo, userId);
       updates.push(`assigned_to = $${index++}`);
       values.push(dto.assignedTo || null);
     }
@@ -1219,13 +1236,13 @@ export class PipelineService {
     if (!updates.length) return deal;
 
     updates.push(`updated_at = NOW()`);
-    values.push(id);
+    values.push(id, deal.teamId, deal.workspaceInstanceId);
 
     const { rows } = await this.db.query(
       `
       UPDATE deals
       SET ${updates.join(", ")}
-      WHERE id = $${index}
+      WHERE id = $${index} AND team_id IS NOT DISTINCT FROM $${index+1} AND workspace_instance_id IS NOT DISTINCT FROM $${index+2}
       RETURNING
         id,
         team_id AS "teamId",
@@ -1243,6 +1260,7 @@ export class PipelineService {
       values,
     );
 
+    if (!rows.length) throw new NotFoundException("Deal not found");
     await this.createEvent({
       eventType: "deal.updated",
       entityId: id,
@@ -1269,7 +1287,7 @@ export class PipelineService {
     const position =
       dto.position !== undefined
         ? dto.position
-        : await this.getNextPosition(deal.teamId, dto.stage);
+        : await this.getNextPosition(deal.teamId, dto.stage, deal.workspaceInstanceId);
 
     const { rows } = await this.db.query(
       `
@@ -1278,7 +1296,7 @@ export class PipelineService {
         stage = $1,
         position = $2,
         updated_at = NOW()
-      WHERE id = $3
+      WHERE id = $3 AND team_id IS NOT DISTINCT FROM $4 AND workspace_instance_id IS NOT DISTINCT FROM $5
       RETURNING
         id,
         team_id AS "teamId",
@@ -1293,9 +1311,10 @@ export class PipelineService {
         created_at AS "createdAt",
         updated_at AS "updatedAt"
       `,
-      [dto.stage, position, id],
+      [dto.stage, position, id, deal.teamId, deal.workspaceInstanceId],
     );
 
+    if (!rows.length) throw new NotFoundException("Deal not found");
     await this.createEvent({
       eventType: "deal.stage_changed",
       entityId: id,
@@ -1315,10 +1334,11 @@ export class PipelineService {
   async deleteDeal(id: string, userId: string, teamId?: string | null) {
     const deal = await this.findDealForUser(id, userId, teamId);
 
-    await this.db.query(`DELETE FROM deals WHERE id = $1`, [id]);
+    await this.db.query(`DELETE FROM deals WHERE id = $1 AND team_id IS NOT DISTINCT FROM $2 AND workspace_instance_id IS NOT DISTINCT FROM $3`, [id, deal.teamId, deal.workspaceInstanceId]);
 
     await this.createEvent({
       eventType: "deal.deleted",
+      workspaceInstanceId: deal.workspaceInstanceId,
       entityId: id,
       userId,
       teamId: deal.teamId,
@@ -1356,11 +1376,11 @@ export class PipelineService {
       created_at AS "createdAt"
     FROM events
     WHERE entity_type = 'deal'
-      AND entity_id = $1
+      AND entity_id = $1 AND team_id IS NOT DISTINCT FROM $4::uuid AND workspace_instance_id IS NOT DISTINCT FROM $5::uuid
     ORDER BY created_at DESC
     LIMIT $2 OFFSET $3
     `,
-      [deal.id, safeLimit, safeOffset],
+      [deal.id, safeLimit, safeOffset, deal.teamId, deal.workspaceInstanceId],
     );
 
     const { rows: countRows } = await this.db.query(
@@ -1368,9 +1388,9 @@ export class PipelineService {
     SELECT COUNT(*)::int AS total
     FROM events
     WHERE entity_type = 'deal'
-      AND entity_id = $1
+      AND entity_id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid
     `,
-      [deal.id],
+      [deal.id, deal.teamId, deal.workspaceInstanceId],
     );
 
     const total = Number(countRows[0]?.total || 0);
@@ -1395,10 +1415,12 @@ export class PipelineService {
     userId: string,
     teamId?: string | null,
   ) {
+    const scope = await this.getScope(userId, teamId);
     const { rows } = await this.db.query(
       `
       SELECT
         id,
+        workspace_instance_id AS "workspaceInstanceId",
         team_id AS "teamId",
         name,
         value,
@@ -1410,11 +1432,11 @@ export class PipelineService {
         assigned_to AS "assignedTo",
         created_at AS "createdAt",
         updated_at AS "updatedAt"
-      FROM deals
-      WHERE id = $1
+      FROM deals d
+      WHERE ${scope.where} AND d.id = $${scope.params.length + 1}
       LIMIT 1
       `,
-      [id],
+      [...scope.params, id],
     );
 
     if (!rows.length) {
@@ -1423,24 +1445,17 @@ export class PipelineService {
 
     const deal = rows[0];
 
-    const isCreator = deal.createdBy === userId;
-    const isSameTeam = teamId && deal.teamId === teamId;
-
-    if (!isCreator && !isSameTeam) {
-      throw new ForbiddenException("You do not have access to this deal");
-    }
-
     return deal;
   }
 
-  private async getNextPosition(teamId: string, stage: string) {
+  private async getNextPosition(teamId: string, stage: string, workspace: string | null) {
     const { rows } = await this.db.query(
       `
       SELECT COALESCE(MAX(position) + 1, 0)::int AS position
       FROM deals
-      WHERE team_id = $1 AND stage = $2
+      WHERE team_id IS NOT DISTINCT FROM $1 AND stage = $2 AND workspace_instance_id IS NOT DISTINCT FROM $3
       `,
-      [teamId, stage],
+      [teamId, stage, workspace],
     );
 
     return rows[0]?.position || 0;
@@ -1452,6 +1467,7 @@ export class PipelineService {
     userId: string;
     teamId?: string | null;
     metadata?: any;
+    workspaceInstanceId?: string | null;
   }) {
     await this.db.query(
       `
@@ -1461,9 +1477,9 @@ export class PipelineService {
         entity_id,
         user_id,
         team_id,
-        metadata
+        metadata, workspace_instance_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
       `,
       [
         params.eventType,
@@ -1472,6 +1488,7 @@ export class PipelineService {
         params.userId,
         params.teamId || null,
         JSON.stringify(params.metadata || {}),
+        params.workspaceInstanceId || null,
       ],
     );
   }
@@ -1502,12 +1519,12 @@ export class PipelineService {
       u.email AS "assignedEmail"
 
     FROM deals d
-    LEFT JOIN leads l ON l.id = d.lead_id
+    LEFT JOIN leads l ON l.id = d.lead_id AND l.team_id IS NOT DISTINCT FROM d.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
     LEFT JOIN users u ON u.id = d.assigned_to
-    WHERE d.id = $1
+    WHERE d.id = $1 AND d.team_id IS NOT DISTINCT FROM $2 AND d.workspace_instance_id IS NOT DISTINCT FROM $3
     LIMIT 1
     `,
-      [id],
+      [id, deal.teamId, deal.workspaceInstanceId],
     );
 
     const dealDetail = detailRows[0] || deal;
@@ -1520,11 +1537,11 @@ export class PipelineService {
       created_at AS "createdAt"
     FROM events
     WHERE entity_type = 'deal'
-      AND entity_id = $1
+      AND entity_id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid
     ORDER BY created_at DESC
     LIMIT 10
     `,
-      [id],
+      [id, deal.teamId, deal.workspaceInstanceId],
     );
 
     const aiContext = {
@@ -1648,6 +1665,7 @@ Return JSON with this exact shape:
       entityId: id,
       userId,
       teamId: deal.teamId,
+      workspaceInstanceId: deal.workspaceInstanceId,
       metadata: {
         title: "AI score reviewed",
         sub: `${result.tag} deal • ${result.score}% • ${result.risk} risk`,
@@ -1667,7 +1685,8 @@ Return JSON with this exact shape:
       throw new ForbiddenException("Team is required to analyze pipeline");
     }
 
-    const dashboard = await this.getDashboard(userId, teamId, "month");
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    const dashboard = await this.getDashboard(userId, teamId, "month", "all", workspace);
 
     const aiContext = {
       summary: dashboard.summary,
@@ -1778,16 +1797,18 @@ Rules:
       };
     }
 
+    if (await resolveWorkspaceContext(this.db, teamId, userId, false) !== workspace) throw new ForbiddenException("Workspace selection changed");
     await this.db.query(
       `
     INSERT INTO ai_activity (
       team_id,
+      workspace_instance_id,
       action,
       outcome,
       metadata,
       created_at
     )
-    VALUES ($1, $2, $3, $4, NOW())
+    VALUES ($1, $5, $2, $3, $4, NOW())
     `,
       [
         teamId,
@@ -1797,6 +1818,7 @@ Rules:
           userId,
           ...result,
         }),
+        workspace,
       ],
     );
 
@@ -1811,7 +1833,8 @@ Rules:
       throw new ForbiddenException("Team is required to prioritize deals");
     }
 
-    const dashboard = await this.getDashboard(userId, teamId, "month");
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    const dashboard = await this.getDashboard(userId, teamId, "month", "all", workspace);
 
     const deals = dashboard.columns.flatMap((col) =>
       col.deals.map((deal) => ({
@@ -1896,17 +1919,20 @@ Rules:
     }
 
     const prioritizedDeals = Array.isArray(result.prioritizedDeals)
-      ? result.prioritizedDeals.slice(0, 10)
+      ? result.prioritizedDeals.filter((item: any) => item && deals.some(d => d.id === item.dealId)).slice(0, 10)
       : [];
 
     for (const item of prioritizedDeals) {
       if (!item.dealId) continue;
+      const deal = await this.findDealForUser(item.dealId, userId, teamId);
+      if (deal.workspaceInstanceId !== workspace) throw new ForbiddenException("Workspace selection changed");
 
       await this.createEvent({
         eventType: "deal.ai_prioritized",
         entityId: item.dealId,
         userId,
         teamId,
+        workspaceInstanceId: workspace,
         metadata: {
           title: `AI priority #${item.priorityRank}`,
           sub: item.recommendedAction || item.reason || "Prioritized by AI",
@@ -1918,16 +1944,18 @@ Rules:
       });
     }
 
+    if (await resolveWorkspaceContext(this.db, teamId, userId, false) !== workspace) throw new ForbiddenException("Workspace selection changed");
     await this.db.query(
       `
     INSERT INTO ai_activity (
       team_id,
+      workspace_instance_id,
       action,
       outcome,
       metadata,
       created_at
     )
-    VALUES ($1, $2, $3, $4, NOW())
+    VALUES ($1, $5, $2, $3, $4, NOW())
     `,
       [
         teamId,
@@ -1938,6 +1966,7 @@ Rules:
           summary: result.summary || "Pipeline prioritized by AI.",
           prioritizedDeals,
         }),
+        workspace,
       ],
     );
 
@@ -1960,12 +1989,12 @@ Rules:
     SELECT metadata
     FROM events
     WHERE entity_type = 'deal'
-      AND entity_id = $1
+      AND entity_id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid
       AND event_type = 'deal.ai_score_reviewed'
     ORDER BY created_at DESC
     LIMIT 1
     `,
-      [id],
+      [id, deal.teamId, deal.workspaceInstanceId],
     );
 
     const latestAi = rows[0]?.metadata || {};
@@ -1984,6 +2013,7 @@ Rules:
       entityId: id,
       userId,
       teamId: deal.teamId,
+      workspaceInstanceId: deal.workspaceInstanceId,
       metadata: {
         title: "AI suggestions sent",
         sub: `${nextActions.length} suggested action${nextActions.length > 1 ? "s" : ""} logged`,
@@ -2022,11 +2052,11 @@ Rules:
       l.notes AS "leadNotes"
 
     FROM deals d
-    LEFT JOIN leads l ON l.id = d.lead_id
-    WHERE d.id = $1
+    LEFT JOIN leads l ON l.id = d.lead_id AND l.team_id IS NOT DISTINCT FROM d.team_id AND l.workspace_instance_id IS NOT DISTINCT FROM d.workspace_instance_id
+    WHERE d.id = $1 AND d.team_id IS NOT DISTINCT FROM $2 AND d.workspace_instance_id IS NOT DISTINCT FROM $3
     LIMIT 1
     `,
-      [id],
+      [id, deal.teamId, deal.workspaceInstanceId],
     );
 
     const context = rows[0] || deal;
@@ -2091,6 +2121,7 @@ Return ONLY valid JSON:
       entityId: id,
       userId,
       teamId: deal.teamId,
+      workspaceInstanceId: deal.workspaceInstanceId,
       metadata: {
         title: "AI follow-up generated",
         sub: result.recommendedTask || "Follow-up content created",
@@ -2108,6 +2139,7 @@ Return ONLY valid JSON:
       return [];
     }
 
+    const instance = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const { rows } = await this.db.query(
       `
     SELECT
@@ -2118,13 +2150,15 @@ Return ONLY valid JSON:
     FROM users u
     LEFT JOIN deals d
       ON d.assigned_to = u.id
-      AND d.team_id = $1
-    WHERE u.team_id = $1
-      AND u.is_active = true
+      AND d.team_id = $1 AND d.workspace_instance_id=$2
+    JOIN teams t ON t.id=$1
+    WHERE u.is_active = true AND (t.owner_id=u.id OR (
+      EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=u.id AND lower(m.status::text)='active')
+      AND EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=t.id AND w.workspace_instance_id=$2 AND w.user_id=u.id)))
     GROUP BY u.id, u.name, u.email
     ORDER BY "totalDeals" DESC, name ASC
     `,
-      [teamId],
+      [teamId, instance],
     );
 
     return rows;

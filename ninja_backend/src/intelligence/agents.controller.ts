@@ -1,11 +1,19 @@
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { DatabaseService } from '../database/database.service';
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import {
   Controller,
   Get,
   Param,
+  Query,
+  DefaultValuePipe,
+  ParseIntPipe,
+  ParseUUIDPipe,
   UseGuards,
   NotFoundException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
+import { EngagementTrackingService } from './services/engagement-tracking.service';
 import { AgentPriorityFeedService } from './services/agent-priority-feed.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PaymentGuard } from '../auth/guards/payment.guard';
@@ -17,7 +25,9 @@ import { VaRestrictionGuard } from '../auth/guards/va-restriction.guard';
 @ApiBearerAuth('JWT-auth')
 export class AgentsController {
   constructor(
+    private readonly db: DatabaseService,
     private readonly priorityFeedService: AgentPriorityFeedService,
+    private readonly engagementTracking: EngagementTrackingService,
   ) {}
 
   /**
@@ -65,11 +75,23 @@ export class AgentsController {
     }
   })
   @ApiResponse({ status: 404, description: 'Agent not found' })
-  async getPriorityFeed(@Param('id') agentId: string) {
-    const feed = await this.priorityFeedService.getPriorityFeed(agentId);
+  async getPriorityFeed(@Param('id') agentId: string, @CurrentUser() user: any) {
+    if (agentId !== user?.id) throw new NotFoundException('Agent not found');
+    const teamId = user?.teamId || user?.team_id;
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, user.id, true);
+    const feed = await this.priorityFeedService.getPriorityFeed(agentId, teamId, workspaceId);
+    if (await resolveWorkspaceContext(this.db, teamId, user.id, true) !== workspaceId) throw new NotFoundException('Workspace changed');
     return {
       success: true,
       data: feed,
     };
+  }
+  @Get(':id/buyers/:buyerId/engagement-history')
+  async getEngagementHistory(@Param('id', ParseUUIDPipe) agentId: string, @Param('buyerId', ParseUUIDPipe) buyerId: string, @CurrentUser() user: any, @Query('limit', new DefaultValuePipe(50), ParseIntPipe) limit: number) {
+    if (agentId !== user?.id) throw new NotFoundException('Agent not found');
+    const teamId = user?.teamId || user?.team_id;
+    const workspaceId = await resolveWorkspaceContext(this.db, teamId, user.id, true);
+    const data = await this.engagementTracking.getEngagementHistory(agentId, buyerId, limit, teamId, workspaceId);
+    return { success: true, data };
   }
 }

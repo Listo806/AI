@@ -73,6 +73,15 @@ export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [workspacePanelOpen, setWorkspacePanelOpen] = useState(false);
+  const [workspaceActivated, setWorkspaceActivated] = useState(false);
+  useEffect(() => {
+    if (!sessionStorage.getItem("crm-workspace-activated")) return;
+    sessionStorage.removeItem("crm-workspace-activated");
+    setWorkspaceActivated(true);
+    const timer = setTimeout(() => setWorkspaceActivated(false), 5000);
+    return () => clearTimeout(timer);
+  }, []);
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const accountRole = String(user?.role || "").toLowerCase();
@@ -170,6 +179,7 @@ export default function DashboardLayout() {
 
   useEffect(() => {
     setSidebarOpen(false);
+    setWorkspacePanelOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -201,13 +211,15 @@ export default function DashboardLayout() {
 
   const closeSidebar = () => {
     setSidebarOpen(false);
+    setWorkspacePanelOpen(false);
   };
 
   const handleSidebarToggle = () => {
     const isMobile = window.innerWidth < 1025;
     
     if (isMobile) {
-      setSidebarOpen(!sidebarOpen);
+      if (sidebarOpen) closeSidebar();
+      else setSidebarOpen(true);
     } else {
       setSidebarCollapsed(!sidebarCollapsed);
     }
@@ -243,14 +255,17 @@ export default function DashboardLayout() {
   return (
     <PlanProvider>
     <AiUnitsProvider>
-    <div className={`crm-root ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+    <div className={`crm-root ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${workspacePanelOpen ? 'workspace-panel-open' : ''}`}>
       <Sidebar
         isOpen={sidebarOpen} 
         onClose={closeSidebar}
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
+        workspacePanelOpen={workspacePanelOpen}
+        onToggleWorkspacePanel={() => setWorkspacePanelOpen((open) => !open)}
       />
       <div className="crm-main">
+        {workspaceActivated && <div className="crm-workspace-success" role="status">Workspace activated successfully.</div>}
         <header className="crm-header">
           <div className="crm-header-left">
             <button 

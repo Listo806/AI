@@ -112,7 +112,7 @@ export class PropertiesController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
   async requestLuxury(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.propertiesService.requestLuxury(id, user.id, user.role);
+    return this.propertiesService.requestLuxury(id, user.id, user.role, user.teamId);
   }
 
   @Post()
@@ -300,6 +300,19 @@ export class PropertiesController {
     );
   }
 
+  @Get("private/:id")
+  @UseGuards(JwtAuthGuard)
+  async findPrivate(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.propertiesService.findAuthorized(id, user.id, user.teamId, user.role);
+  }
+
+  @Get("private/:id/media")
+  @UseGuards(JwtAuthGuard)
+  async getPrivateMedia(@Param("id") id: string, @CurrentUser() user: any) {
+    await this.propertiesService.findAuthorized(id, user.id, user.teamId, user.role);
+    return this.propertiesService.getMedia(id);
+  }
+
   @Get(":id")
   @ApiOperation({
     summary:
@@ -310,7 +323,7 @@ export class PropertiesController {
   @ApiResponse({ status: 404, description: "Property not found" })
   async findOne(@Param("id") id: string) {
     const property = await this.propertiesService.findById(id);
-    if (!property) {
+    if (!property || property.status !== "published") {
       throw new NotFoundException("Property not found");
     }
     return property;
@@ -391,6 +404,8 @@ export class PropertiesController {
   @ApiParam({ name: "id", description: "Property ID" })
   @ApiResponse({ status: 200, description: "Media retrieved successfully" })
   async getMedia(@Param("id") propertyId: string) {
+    const property = await this.propertiesService.findById(propertyId);
+    if (!property || property.status !== "published") throw new NotFoundException("Property not found");
     return this.propertiesService.getMedia(propertyId);
   }
 

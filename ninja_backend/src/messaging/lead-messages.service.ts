@@ -104,6 +104,16 @@ export class LeadMessagesService {
     return rows.map(this.mapRow);
   }
 
+  /** CRM timeline reads must be scoped to the authorized parent lead. */
+  async findByWorkspaceLead(leadId: string, teamId: string | null, workspaceId: string | null, userId: string, channel?: MessageChannel): Promise<LeadMessage[]> {
+    const { rows } = await this.db.query(`SELECT m.* FROM lead_messages m JOIN leads l ON l.id=m.lead_id
+      WHERE l.id=$1 AND l.team_id IS NOT DISTINCT FROM $2::uuid
+      AND l.workspace_instance_id IS NOT DISTINCT FROM $3::uuid
+      AND ($2::uuid IS NOT NULL OR l.created_by=$4)
+      AND ($5::text IS NULL OR m.channel=$5) ORDER BY m.created_at ASC`, [leadId, teamId, workspaceId, userId, channel ?? null]);
+    return rows.map(this.mapRow);
+  }
+
   /**
    * Find messages by conversation (for WhatsApp AI reply context and API).
    * Returns last N messages in chronological order (oldest first).
@@ -112,7 +122,7 @@ export class LeadMessagesService {
     const { rows } = await this.db.query(
       `SELECT id, lead_id, channel, direction, external_id, body, subject, status, metadata, sender_type, agent_id, conversation_id, message_type, media_url, meta, created_at, updated_at
        FROM lead_messages
-       WHERE conversation_id = $1
+       WHERE conversation_id = $1 AND lead_id = (SELECT lead_id FROM conversations WHERE id=$1)
        ORDER BY created_at DESC
        LIMIT $2`,
       [conversationId, limit],

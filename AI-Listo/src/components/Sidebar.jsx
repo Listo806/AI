@@ -1,4 +1,6 @@
-import { NavLink, useLocation } from "react-router-dom";
+import WorkspaceBankQuote from "./WorkspaceBankQuote";
+import WorkspaceMembers from "./WorkspaceMembers";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { isInternalAccount } from "../utils/internalAccess";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../context/AuthContext";
@@ -92,16 +94,23 @@ export default function Sidebar({
   onClose,
   isCollapsed = false,
   onToggleCollapse,
+  workspacePanelOpen = false,
+  onToggleWorkspacePanel,
 }) {
   const { t } = useTranslation();
   const { user, loading } = useAuth();
+  const navigate = useNavigate();
+  const [manageWorkspace, setManageWorkspace] = useState(null);
+  const [ownedWorkspaces, setOwnedWorkspaces] = useState([]);
+  const [switchBusy, setSwitchBusy] = useState(false);
+  const [switchError, setSwitchError] = useState("");
+  const [selectedInstance, setSelectedInstance] = useState("");
   const plan = usePlan();
   const aiUnits = useAiUnits();
   // A nav item is locked when it maps to a plan feature the account lacks. Fails
   // open: usePlan returns "allowed" while loading / on error, so no badge flashes
   // for users who actually have access.
   const isLocked = (item) => !!item?.feature && !plan.hasFeature(item.feature);
-  if (loading) return null;
   const location = useLocation();
 
   const [aiCenterOpen, setAiCenterOpen] = useState(() => {
@@ -114,6 +123,7 @@ export default function Sidebar({
   });
 
   const [hoveredWorkspace, setHoveredWorkspace] = useState(null);
+  useEffect(() => { if (!workspacePanelOpen) setHoveredWorkspace(null); }, [workspacePanelOpen]);
 
   // Super Admin QA mode:
   // false = internal/admin view (all workspaces available to Super Admin)
@@ -134,6 +144,7 @@ export default function Sidebar({
 
   useEffect(() => {
     let alive = true;
+    setOwnedWorkspaces([]);
     (async () => {
       try {
         const access = await workspaceApi.getAccess();
@@ -143,6 +154,12 @@ export default function Sidebar({
             map[w.id] = !!w.entitled;
           });
           setWsEntitled(map);
+          const result = await workspaceApi.getInstances();
+          if (alive) {
+            const instances = Array.isArray(result?.instances) ? result.instances : [];
+            setOwnedWorkspaces(instances);
+            setSelectedInstance(instances.find(w => w.selected)?.workspaceInstanceId || "");
+          }
         }
       } catch (_e) {
         /* fail closed — leave map empty so badges read LOCKED */
@@ -178,7 +195,7 @@ export default function Sidebar({
 
   // Locked customer workspaces must never be activated for free from the sidebar.
   // Navigate to the workspace route; WorkspaceGate then handles entitlement, any
-  // included promotional credit, and the $97/month Paddle checkout. Super-admins
+  // included promotional credit, and the $67/month Paddle checkout. Super-admins
   // are reported as entitled by /workspaces/access and therefore open directly.
   const activateWorkspace = useCallback((ws) => {
     setWsError(null);
@@ -247,7 +264,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa contacts, CRM, team, AI, automation, analytics, and business data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/business-workspace",
     },
     {
@@ -294,7 +311,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa leads, pipeline, contacts, AI, automation, analytics and CRM data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/sales-workspace",
     },
     {
@@ -347,7 +364,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa customers, contacts, AI, automation, analytics, team data, and CRM activity.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/e-commerce-workspace",
     },
     {
@@ -401,7 +418,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa customers, contacts, WhatsApp, AI, automation, analytics, and CRM data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/customer-service-workspace",
     },
     {
@@ -459,7 +476,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa CRM, customers, contacts, AI, automation, analytics, and business data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/team",
     },
     {
@@ -506,7 +523,7 @@ export default function Sidebar({
           "New leads flow straight into your existing Cortexa pipeline, contacts, AI, and automation.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/generator",
     },
     {
@@ -561,7 +578,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa leads, pipeline, contacts, AI, automation, WhatsApp, analytics, and CRM data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/real-estate-workspace",
     },
     {
@@ -613,7 +630,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa leads, pipeline, contacts, AI, automation, WhatsApp, analytics, and CRM data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/financial-services",
     },
     {
@@ -665,7 +682,7 @@ export default function Sidebar({
           "Works seamlessly with your existing Cortexa leads, pipeline, contacts, AI, automation, WhatsApp, analytics and CRM data.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/insurance-workspace",
     },
     {
@@ -727,7 +744,7 @@ export default function Sidebar({
         ],
       ],
 
-      price: 97,
+      price: 67,
       path: "/dashboard/aesthetic-wellness",
     },
     {
@@ -780,7 +797,7 @@ export default function Sidebar({
           "Works with your existing Cortexa CRM, conversations, leads, calendar, team, AI, automation, analytics, subscriptions, and administration.",
         ],
       ],
-      price: 97,
+      price: 67,
       path: "/dashboard/clinic-medical",
     },
   ];
@@ -853,15 +870,15 @@ export default function Sidebar({
 
   // Sidebar workspace id -> backend catalog id. The only divergence is Financial
   // (sidebar "financial" vs catalog "financial_services").
-  const catalogIdFor = (id) => (id === "financial" ? "financial_services" : id);
+  const catalogIdFor = (id) => ({ financial: "financial_services" }[id] || id);
 
   // A workspace is ACTIVE (green) only when the account genuinely holds it, driven by
   // the LIVE entitlement data — never hard-coded. Team is core; platform support sees
   // everything; Lead Generator uses its own add-on entitlement for now; every other
-  // paid workspace is ACTIVE only when the team owns the $97 add-on.
+  // paid workspace is ACTIVE only when the team owns the $67 add-on.
   const isWorkspaceActive = (workspace) => {
     // GLOBAL RULE: every paid Workspace (Team included) is LOCKED unless the account
-    // holds a verified $97 entitlement. No base plan (Free/Solo/Business/Scale) ever
+    // holds a verified $67 entitlement. No base plan (Free/Solo/Business/Scale) ever
     // includes a Workspace. Platform support (super_admin) sees everything for
     // support, except while previewing the customer experience.
 
@@ -874,7 +891,7 @@ export default function Sidebar({
     if (isSuperAdminAccount) {
       return true;
     }
-    // Lead Generator now uses the SAME workspace entitlement as every other $97
+    // Lead Generator now uses the SAME workspace entitlement as every other $67
     // workspace (catalog id "lead-generator"), no separate add-on system.
     return !!wsEntitled[catalogIdFor(workspace?.id)];
   };
@@ -885,7 +902,7 @@ export default function Sidebar({
       : t("nav.workspaces.locked");
 
   // Every workspace routes to its page; WorkspaceGate + the backend guard enforce
-  // access and present the $97 add-on purchase when the team is not entitled.
+  // access and present the $67 add-on purchase when the team is not entitled.
   const canOpenWorkspace = (workspace) => !!workspace?.path;
 
   // Helpful while wiring backend/add-on feature keys. Remove later if desired.
@@ -1025,7 +1042,7 @@ export default function Sidebar({
     typeof user?.role === "string" ? user.role.toLowerCase() : user?.role;
   const isDeveloper = role === "developer";
   const showAllWorkspaces = isInternalAccount(user) || role === "super_admin";
-  const selectedWorkspace = workspaceItems.find((ws) => ({ business: "business-suite", ecommerce: "e-commerce", financial: "financial_services" }[ws.id] || ws.id) === user?.selectedWorkspaceId);
+  const selectedWorkspace = workspaceItems.find((ws) => ({ financial: "financial_services" }[ws.id] || ws.id) === (ownedWorkspaces.find(w => w.workspaceInstanceId === selectedInstance)?.id || user?.selectedWorkspaceId));
   const isFullAccessRole =
     isInternalAccount(user) || ["super_admin", "admin", "developer"].includes(role);
 
@@ -1043,7 +1060,7 @@ export default function Sidebar({
     "user",
     "developer",
   ].includes(role);
-  console.log("USER IN SIDEBAR:", user);
+
   // One operational sidebar for every non-VA role (admins included). Admin pages
   // (Listings/Users/Teams/Plans) now live in the profile dropdown, not here.
   // Order: Dashboard, WhatsApp, Leads, Pipeline, Contacts, Analytics, Properties,
@@ -1130,6 +1147,7 @@ export default function Sidebar({
   }
 
   const showAiCenterAndBottom = canSeeAiCenter;
+  if (loading) return null;
 
   return (
     <>
@@ -1172,9 +1190,32 @@ export default function Sidebar({
         </div>
 
         <nav className="crm-nav">
+          {!isCollapsed && ownedWorkspaces.length > 0 && (
+            <div className="crm-owned-workspace-switcher">
+              <label htmlFor="crm-owned-workspace">Your workspaces</label>
+              <select id="crm-owned-workspace" value={selectedInstance} disabled={switchBusy} onChange={async event => {
+                const workspace = ownedWorkspaces.find(w => w.workspaceInstanceId === event.target.value);
+                if (!workspace || switchBusy) return;
+                setSwitchBusy(true); setSwitchError("");
+                try {
+                  await workspaceApi.selectInstance(workspace.workspaceInstanceId);
+                  setSelectedInstance(workspace.workspaceInstanceId);
+                  onClose?.();
+                  window.location.assign(workspace.route);
+                } catch (error) { setSwitchError(error?.message || "Unable to switch workspace"); }
+                finally { setSwitchBusy(false); }
+              }}>
+                <option value="" disabled>Switch workspace</option>
+                {ownedWorkspaces.map(w => <option key={w.workspaceInstanceId} value={w.workspaceInstanceId}>{w.name}</option>)}
+              </select>
+              {selectedInstance && <button type="button" className="crm-nav-link" onClick={() => setManageWorkspace(ownedWorkspaces.find(w => w.workspaceInstanceId === selectedInstance) || null)}>Manage workspace access</button>}
+              {switchError && <div role="alert" style={{ color: "#fca5a5" }}>{switchError}</div>}
+            </div>
+          )}
           {/*!isCollapsed && <div className="crm-nav-fix-label">{t("nav.core")}</div>*/}
           <NavLink
             to={selectedWorkspace?.path || "/dashboard"}
+            end
             className={({ isActive }) => `crm-nav-link crm-selected-workspace ${isActive ? "active" : ""}`}
             onClick={onClose}
             title={isCollapsed ? "Dashboard" : undefined}
@@ -1182,7 +1223,7 @@ export default function Sidebar({
             <SidebarIcon name="home" className="crm-nav-icon" />
             {!isCollapsed && <span className="crm-nav-label">Dashboard</span>}
           </NavLink>
-          {navItems.filter((item) => !["/dashboard/home", "/dashboard/analytics"].includes(item.path)).map((item, index) => (
+          {navItems.filter((item) => !["/dashboard/home", "/dashboard/analytics", "/dashboard/ai-cortexa-setup"].includes(item.path)).map((item, index) => (
             <span key={`${item.path}-${index}`} style={{ display: "contents" }}>
               <NavLink
                 to={item.path}
@@ -1241,7 +1282,7 @@ export default function Sidebar({
             <>
               {/*!isCollapsed && <div className="crm-nav-fix-label">{t("nav.ai_agent")}</div>*/}
               {/*<div className="crm-nav-group crm-nav-group-ai">*/}
-              {isCollapsed ? (
+              {isCollapsed && !navItems.some(item => item.path === "/dashboard/ai-cortexa") ? (
                 <NavLink
                   to="/dashboard/ai-cortexa"
                   className={({ isActive }) =>
@@ -1283,6 +1324,10 @@ export default function Sidebar({
             </>
           )}
 
+          {canSeeAiCenter && <NavLink to="/dashboard/ai-cortexa-setup" className={({ isActive }) => `crm-nav-link ${isActive ? "active" : ""}`} onClick={onClose} title="Setup">
+            <SidebarIcon name="settings" className="crm-nav-icon" />
+            {!isCollapsed && <span className="crm-nav-label">{t("nav.setup", "Setup")}</span>}
+          </NavLink>}
           <NavLink
             to="/account/settings"
             className={({ isActive }) =>
@@ -1327,74 +1372,12 @@ export default function Sidebar({
             )}
           </button>
 
+          <button type="button" className="crm-nav-link crm-add-workspace-link" aria-expanded={workspacePanelOpen} aria-controls="crm-add-workspace-panel" title="Add workspace" onClick={onToggleWorkspacePanel}>
+            <SidebarIcon name="layers" className="crm-nav-icon" />
+            {!isCollapsed && <span className="crm-nav-label">Add workspace</span>}
+          </button>
           {!isCollapsed && showAllWorkspaces && (
-            <section
-              className="crm-workspaces-section"
-              onMouseLeave={() => setHoveredWorkspace(null)}
-            >
-              <div className="crm-workspaces-heading">
-                <span>{t("nav.workspaces.title")}</span>
-              </div>
-
-              <div className="crm-workspaces-list">
-                {workspaceItems.map((workspace) => {
-                  const workspaceActive = isWorkspaceActive(workspace);
-                  const workspaceCanOpen = canOpenWorkspace(workspace);
-
-                  return (
-                    <button
-                      key={workspace.id}
-                      type="button"
-                      className={`crm-workspace-item ${
-                        workspaceActive ? "is-active" : ""
-                      } ${workspaceCanOpen ? "is-clickable" : "is-premium"}`}
-                      onMouseEnter={() => {
-                        if (
-                          typeof window !== "undefined" &&
-                          window.innerWidth > 1024
-                        ) {
-                          setHoveredWorkspace(workspace);
-                        }
-                      }}
-                      onFocus={() => setHoveredWorkspace(workspace)}
-                      onClick={() => {
-                        // GLOBAL RULE: a LOCKED workspace never navigates. Clicking it
-                        // only opens the hover card (with its "Add to My Plan" $97 CTA).
-                        // Only an ACTIVE (purchased/entitled) workspace opens its route.
-                        if (isWorkspaceActive(workspace) && workspace.path) {
-                          window.location.href = workspace.path;
-                          return;
-                        }
-                        setHoveredWorkspace(workspace);
-                      }}
-                    >
-                      <span
-                        className={`crm-workspace-icon crm-workspace-icon-${workspace.tone}`}
-                      >
-                        <SidebarIcon name={workspace.icon} />
-                      </span>
-
-                      <span className="crm-workspace-label">
-                        {getWorkspaceLabel(workspace)}
-                      </span>
-
-                      <span
-                        className={`crm-workspace-badge ${
-                          workspaceActive ? "active" : "locked"
-                        }`}
-                      >
-                        {getWorkspaceBadge(workspace)}
-                      </span>
-
-                      <SidebarIcon
-                        name="chevron-right"
-                        className="crm-workspace-chevron"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-
+            <section className="crm-workspaces-section crm-sidebar-ai-balance">
               {(() => {
                 // The single AI Units display: label + real number on one line,
                 // then one horizontal bar. Unlimited plans show "Unlimited" + a
@@ -1415,6 +1398,7 @@ export default function Sidebar({
                         <span>AI Units</span>
                         <strong style={{ color: "#16a34a" }}>Unlimited</strong>
                       </div>
+                      {b.entitlementSource === "workspace" && <div style={{fontSize:12}}>Workspace AI · {b.workspaceActionsLast30Days ?? 0} actions in last 30 days</div>}
                       <div
                         className="crm-workspaces-ai-usage-track"
                         role="progressbar"
@@ -1555,210 +1539,37 @@ export default function Sidebar({
       </aside>
 
 
-      {showAllWorkspaces && !isCollapsed && hoveredWorkspace && (
-        <aside
-          className="crm-workspace-flyout"
-          onMouseEnter={() => {
-            if (typeof window !== "undefined" && window.innerWidth > 1024) {
-              setHoveredWorkspace(hoveredWorkspace);
-            }
-          }}
-          onMouseLeave={() => {
-            if (typeof window !== "undefined" && window.innerWidth > 1024) {
-              setHoveredWorkspace(null);
-            }
-          }}
-        >
-          <button
-            type="button"
-            className="crm-workspace-flyout-close"
-            aria-label={t("nav.workspaces.closePreview")}
-            onClick={() => setHoveredWorkspace(null)}
-          >
-            <SidebarIcon name="x" />
-          </button>
-
-          {isFullAccessRole && (
-            <div className="crm-workspace-admin-previewbar">
-              <div className="crm-workspace-admin-previewbar-copy">
-                <span className="crm-workspace-admin-previewbar-eyebrow">
-                  <SidebarIcon name="shield-check" />
-                  ADMIN VIEW
-                </span>
-                <strong>
-                  {previewWorkspacesAsCustomer
-                    ? "Customer Preview View"
-                    : "Admin / Active View"}
-                </strong>
-                <small>
-                  {previewWorkspacesAsCustomer
-                    ? "Showing the unpaid customer-facing workspace state."
-                    : "Showing your internal Super Admin workspace access."}
-                </small>
-              </div>
-
-              <button
-                type="button"
-                className={`crm-workspace-preview-toggle ${
-                  previewWorkspacesAsCustomer ? "is-previewing" : ""
-                }`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setPreviewWorkspacesAsCustomer((current) => !current);
-                }}
-              >
-                <SidebarIcon
-                  name={previewWorkspacesAsCustomer ? "shield-check" : "eye"}
-                />
-                {previewWorkspacesAsCustomer
-                  ? "Back to Admin View"
-                  : "Preview as Customer"}
-              </button>
-            </div>
-          )}
-
-          <div className="crm-workspace-flyout-intro">
-            <div className="crm-workspace-flyout-kicker">
-              <SidebarIcon name="sparkles" />
-              <div>
-                <h3>{t("nav.workspaces.flyoutTitle")}</h3>
-                <p>{t("nav.workspaces.flyoutDescription")}</p>
-              </div>
-            </div>
-
-            <div className="crm-workspace-flyout-points">
-              <span>
-                <SidebarIcon name="rocket" />
-                {t("nav.workspaces.specializedOperations")}
-              </span>
-              <span>
-                <SidebarIcon name="lock-keyhole" />
-                {t("nav.workspaces.activateWhatYouNeed")}
-              </span>
-            </div>
-          </div>
-
-          <div
-            className={`crm-workspace-detail-card ${
-              previewWorkspacesAsCustomer ? "is-customer-preview" : ""
-            }`}
-          >
-            {previewWorkspacesAsCustomer && (
-              <div className="crm-workspace-customer-preview-note">
-                <SidebarIcon name="eye" />
-                CUSTOMER PREVIEW — this is the unpaid customer-facing
-                presentation
-              </div>
-            )}
-
-            <div className="crm-workspace-detail-head">
-              <span
-                className={`crm-workspace-detail-icon crm-workspace-icon-${hoveredWorkspace.tone}`}
-              >
-                <SidebarIcon name={hoveredWorkspace.icon} />
-              </span>
-
-              <div className="crm-workspace-detail-title">
-                <h3>{hoveredWorkspace.flyoutTitle || getWorkspaceLabel(hoveredWorkspace)}</h3>
-                <p>{getWorkspaceDescription(hoveredWorkspace)}</p>
-              </div>
-
-              <span
-                className={`crm-workspace-detail-badge ${
-                  isWorkspaceActive(hoveredWorkspace) ? "active" : "locked"
-                }`}
-              >
-                {getWorkspaceBadge(hoveredWorkspace)}
-              </span>
-            </div>
-
-            <div className="crm-workspace-detail-body">
-              <h4>{t("nav.workspaces.whatsIncluded")}</h4>
-
-              <div className="crm-workspace-capabilities">
-                {getWorkspaceCapabilities(hoveredWorkspace)
-                  .slice(0, 6)
-                  .map((capability, index) => (
-                    <span key={`${hoveredWorkspace.id}-${index}`}>
-                      <SidebarIcon name="circle-check" />
-                      {capability}
-                    </span>
-                  ))}
-              </div>
-
-              <div className="crm-workspace-divider" />
-
-              <p className="crm-workspace-connected-line">
-                <SidebarIcon name="link-2" />
-                <span>{getWorkspaceConnectionLine(hoveredWorkspace)}</span>
-              </p>
-
-              <div className="crm-workspace-price-row">
-                {!isWorkspaceActive(hoveredWorkspace) && (
-                  <div className="crm-workspace-preview-price">
-                    <strong style={{ color: "#16a34a" }}>
-                      {t("nav.workspaces.addOnPrice", "$97/month add-on")}
-                    </strong>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  disabled={wsBusy && !isWorkspaceActive(hoveredWorkspace)}
-                  className={
-                    isWorkspaceActive(hoveredWorkspace) ? "is-active" : ""
-                  }
-                  onClick={() => {
-                    if (isWorkspaceActive(hoveredWorkspace)) {
-                      if (hoveredWorkspace.path) {
-                        window.location.href = hoveredWorkspace.path;
-                      }
-                      return;
-                    }
-                    activateWorkspace(hoveredWorkspace);
-                  }}
-                >
-                  {isWorkspaceActive(hoveredWorkspace)
-                    ? hoveredWorkspace.path
-                      ? `${t("nav.workspaces.open")} ${getWorkspaceLabel(
-                          hoveredWorkspace,
-                        )}`
-                      : `${getWorkspaceLabel(
-                          hoveredWorkspace,
-                        )} ${t("nav.workspaces.activeSuffix")}`
-                    : wsBusy
-                      ? t("nav.workspaces.activating", "Opening...")
-                      : hoveredWorkspace.id === "clinic-medical"
-                        ? "Choose Clinic & Medical"
-                        : t("nav.workspaces.addToPlan", "Unlock Workspace")}
-                </button>
-
-                {wsError && !isWorkspaceActive(hoveredWorkspace) ? (
-                  <p
-                    className="crm-workspace-price-helper"
-                    style={{ color: "#dc2626" }}
-                  >
-                    {wsError}
-                  </p>
-                ) : isWorkspaceActive(hoveredWorkspace) ? (
-                  <p className="crm-workspace-price-helper">
-                    {t("nav.workspaces.activeOnAccount")}
-                  </p>
-                ) : (
-                  <p
-                    className="crm-workspace-price-helper"
-                    style={{ color: "#16a34a" }}
-                  >
-                    {t(
-                      "nav.workspaces.addOnCheckout",
-                      "Unlock this workspace with the $97/month add-on. Promotional included-workspace credits are applied automatically.",
-                    )}
-                  </p>
-                )}
-              </div>
-            </div>
+      {workspacePanelOpen && (
+        <aside id="crm-add-workspace-panel" className={`crm-add-workspace-panel ${isOpen ? "open" : ""}`} aria-label="Add workspace">
+          <h2>Add workspace</h2>
+          <div className="crm-add-workspace-list">
+            {workspaceItems.filter((workspace) => workspace.id !== "lead-generator").map((workspace) => (
+              <button type="button" key={workspace.id} onClick={() => { if (isSuperAdminAccount && !previewWorkspacesAsCustomer) { setHoveredWorkspace(null); navigate(workspace.path); } else { setHoveredWorkspace(workspace); } }}>{workspace.label}</button>
+            ))}
           </div>
         </aside>
+      )}
+      {manageWorkspace && <WorkspaceMembers key={manageWorkspace.workspaceInstanceId} workspace={manageWorkspace} onClose={() => setManageWorkspace(null)} />}
+      {workspacePanelOpen && hoveredWorkspace && (!isSuperAdminAccount || previewWorkspacesAsCustomer) && (
+        <div className="crm-workspace-stage-backdrop" onClick={() => setHoveredWorkspace(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="crm-workspace-stage-title" className="crm-workspace-stage" onClick={(event) => event.stopPropagation()}>
+            <h2 id="crm-workspace-stage-title">Add workspace</h2>
+            <p>Workspace selected: <strong>{hoveredWorkspace.label}</strong></p>
+            <WorkspaceBankQuote key={hoveredWorkspace.id} workspaceId={catalogIdFor(hoveredWorkspace.id)} onCancel={() => setHoveredWorkspace(null)} onActivated={async instanceId => {
+              const result = await workspaceApi.getInstances();
+              const instance = result?.instances?.find(w => w.workspaceInstanceId === instanceId);
+              if (!instance || !instance.route) throw new Error("Workspace access is not ready. Refresh payment status to retry.");
+              await workspaceApi.selectInstance(instanceId);
+              setOwnedWorkspaces(result.instances);
+              setSelectedInstance(instanceId);
+              setHoveredWorkspace(null);
+              sessionStorage.setItem("crm-workspace-activated", instanceId);
+              onClose?.();
+              window.location.assign(instance.route);
+            }} />
+
+          </section>
+        </div>
       )}
     </>
   );

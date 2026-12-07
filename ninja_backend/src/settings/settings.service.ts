@@ -108,12 +108,12 @@ export class SettingsService {
   async availableWorkspaces(userId: string, teamId?: string | null) {
     if (!teamId) return [];
     const { rows } = await this.db.query(
-      `SELECT DISTINCT workspace_id AS id
-       FROM workspace_entitlements
-       WHERE team_id = $1
-         AND status = 'active'
-         AND (user_id IS NULL OR user_id = $2)
-       ORDER BY workspace_id`,
+      `SELECT DISTINCT e.workspace_id AS id
+       FROM workspace_entitlements e JOIN teams t ON t.id=e.team_id
+       WHERE e.team_id = $1 AND e.status = 'active'
+         AND (t.owner_id=$2 OR (EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active') AND EXISTS (SELECT 1 FROM workspace_instance_members w WHERE w.team_id=t.id AND w.workspace_instance_id=e.id AND w.user_id=$2)))
+         AND NOT EXISTS (SELECT 1 FROM workspace_recurring_contracts rc WHERE rc.team_id=e.team_id AND rc.workspace_instance_id=e.id AND (rc.status NOT IN ('active','past_due') OR rc.next_billing_at IS NULL OR rc.next_billing_at<=now()))
+       ORDER BY id`,
       [teamId, userId],
     );
     return rows.map((r: any) => ({ id: r.id, label: this.workspaceLabel(r.id) }));

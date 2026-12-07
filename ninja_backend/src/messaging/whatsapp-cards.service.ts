@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '../config/config.service';
 import { DatabaseService } from '../database/database.service';
@@ -27,10 +28,11 @@ export class WhatsAppCardsService {
     userId: string,
     teamId: string | null,
   ): Promise<{ messageId: string }> {
-    const conv = await this.conversations.assertTeamAccess(conversationId, teamId);
+    const conv = await this.conversations.assertTeamAccess(conversationId, teamId, userId);
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
     const { rows } = await this.db.query(
-      `SELECT id, title, address, city, state, price, bedrooms, bathrooms, type FROM properties WHERE id = $1`,
-      [propertyId],
+      `SELECT id, title, address, city, state, price, bedrooms, bathrooms, type FROM properties WHERE id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`,
+      [propertyId, teamId || null, workspace, userId],
     );
     if (!rows.length) throw new BadRequestException('Property not found');
     const prop = rows[0];

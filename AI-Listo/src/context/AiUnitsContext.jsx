@@ -21,40 +21,36 @@ export function AiUnitsProvider({ children }) {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const mounted = useRef(true);
+  const sequence = useRef(0);
 
   const refresh = useCallback(async () => {
+    const request = ++sequence.current;
     try {
       const b = await aiUnitsApi.getBalance();
-      if (mounted.current && b) setBalance(b);
+      if (mounted.current && request === sequence.current) setBalance(b || null);
     } catch {
-      /* keep the last known balance on transient errors */
+      if (mounted.current && request === sequence.current) setBalance(null);
+    } finally {
+      if (mounted.current && request === sequence.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     mounted.current = true;
-    (async () => {
-      try {
-        const [b, c] = await Promise.all([
-          aiUnitsApi.getBalance().catch(() => null),
-          aiUnitsApi.getConfig().catch(() => null),
-        ]);
-        if (!mounted.current) return;
-        if (b) setBalance(b);
-        if (c) setConfig(c);
-      } finally {
-        if (mounted.current) setLoading(false);
-      }
-    })();
-
+    refresh();
+    aiUnitsApi.getConfig().then(c => { if (mounted.current) setConfig(c); }).catch(() => {});
     const onFocus = () => refresh();
     const onRefresh = () => refresh();
+    const onWorkspaceChange = () => { setBalance(null); setLoading(true); refresh(); };
     window.addEventListener("focus", onFocus);
     window.addEventListener("cortexa:ai-units-refresh", onRefresh);
+    window.addEventListener("cortexa:workspace-ai-changed", onWorkspaceChange);
     const iv = setInterval(refresh, 45000);
 
     return () => {
       mounted.current = false;
+      ++sequence.current;
+      window.removeEventListener("cortexa:workspace-ai-changed", onWorkspaceChange);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("cortexa:ai-units-refresh", onRefresh);
       clearInterval(iv);

@@ -266,7 +266,7 @@ export default function AdminListings() {
     try {
       const [data, mediaList] = await Promise.all([
         getAdminListingById(id),
-        getPropertyMedia(id),
+        getPropertyMedia(id, true),
       ]);
       setDetail(data);
       setMedia(Array.isArray(mediaList) ? mediaList.filter((m) => m.type === 'image') : []);

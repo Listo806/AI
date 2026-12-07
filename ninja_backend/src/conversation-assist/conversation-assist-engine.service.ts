@@ -343,6 +343,7 @@ export class ConversationAssistEngineService {
     locale: SiteAssistLocale,
     intent: SiteAssistIntent | undefined,
     current: SiteAssistSlots,
+    onAiSuccess?: () => Promise<void>,
   ): Promise<Partial<SiteAssistSlots> | null> {
     const system = [
       'Extract structured real-estate search slots from a user message.',
@@ -376,6 +377,7 @@ export class ConversationAssistEngineService {
           { role: 'user', content: user },
         ],
       });
+      await onAiSuccess?.();
       const raw = (result.message || '').trim();
       if (!raw) return null;
       const jsonChunk = raw.match(/\{[\s\S]*\}/)?.[0] || raw;
@@ -634,6 +636,7 @@ export class ConversationAssistEngineService {
     history: { role: 'user' | 'assistant'; body: string }[],
     state: SiteAssistState,
     locale: SiteAssistLocale,
+    onAiSuccess?: () => Promise<void>,
   ): Promise<string> {
     const listingBlock = await this.listingContextBlock(state, locale);
     const systemParts = [
@@ -657,6 +660,7 @@ export class ConversationAssistEngineService {
       messages.push({ role: m.role, content: m.body });
     }
     const result = await this.aiAssistant.chat({ messages });
+    await onAiSuccess?.();
     return (result.message || '').trim();
   }
 
@@ -670,6 +674,7 @@ export class ConversationAssistEngineService {
     message?: string;
     actionId?: string;
     priorMessages: { role: 'user' | 'assistant'; body: string }[];
+    onAiSuccess?: () => Promise<void>;
   }): Promise<{ newState: SiteAssistState; response: SiteAssistTurnResponse }> {
     const { sessionId, locale } = args;
     let state: SiteAssistState = { ...args.state, slots: { ...args.state.slots } };
@@ -730,7 +735,7 @@ export class ConversationAssistEngineService {
       const history = [...args.priorMessages, { role: 'user' as const, body: browseUserLine }];
       let reply: string;
       try {
-        reply = await this.runLlm(history, state, locale);
+        reply = await this.runLlm(history, state, locale, args.onAiSuccess);
       } catch (e: any) {
         this.logger.error(`runLlm: ${e?.message}`);
         reply = pick(
@@ -756,6 +761,7 @@ export class ConversationAssistEngineService {
         locale,
         state.intent,
         state.slots || {},
+        args.onAiSuccess,
       );
       if (aiExtracted) {
         state.slots = this.mergeExtractedSlots(state.slots || {}, aiExtracted);
@@ -784,7 +790,7 @@ export class ConversationAssistEngineService {
       const history = [...args.priorMessages, { role: 'user' as const, body: userLine || args.message?.trim() || '' }];
       let reply: string;
       try {
-        reply = await this.runLlm(history, state, locale);
+        reply = await this.runLlm(history, state, locale, args.onAiSuccess);
       } catch (e: any) {
         this.logger.error(`runLlm: ${e?.message}`);
         reply = pick(
@@ -807,7 +813,7 @@ export class ConversationAssistEngineService {
     const history = [...args.priorMessages, { role: 'user' as const, body: userLine || args.message?.trim() || 'Hello' }];
     let reply: string;
     try {
-      reply = await this.runLlm(history, state, locale);
+      reply = await this.runLlm(history, state, locale, args.onAiSuccess);
     } catch (e: any) {
       this.logger.error(`runLlm: ${e?.message}`);
       reply = pick(

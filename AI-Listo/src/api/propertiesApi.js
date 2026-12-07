@@ -7,8 +7,8 @@ const MAX_IMAGES_PER_PROPERTY = 20;
 
 export { MAX_IMAGES_PER_PROPERTY };
 
-export async function getPropertyMedia(propertyId) {
-  const res = await apiClient.request(`/properties/${propertyId}/media`);
+export async function getPropertyMedia(propertyId, privateAccess = false) {
+  const res = await apiClient.request(`/properties/${privateAccess ? "private/" : ""}${propertyId}/media`);
   return Array.isArray(res) ? res : (res?.data ?? []);
 }
 

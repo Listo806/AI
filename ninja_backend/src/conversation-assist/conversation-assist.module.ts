@@ -1,3 +1,4 @@
+import { AiUnitsModule } from '../ai-units/ai-units.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '../config/config.module';
 import { AiAssistantModule } from '../integrations/ai/ai-assistant.module';
@@ -10,7 +11,7 @@ import { ConversationAssistCrmController } from './conversation-assist-crm.contr
 import { PaymentGuard } from '../auth/guards/payment.guard';
 
 @Module({
-  imports: [ConfigModule, AiAssistantModule, PropertiesModule, AuthModule, SubscriptionsModule, PlansModule],
+  imports: [AiUnitsModule, ConfigModule, AiAssistantModule, PropertiesModule, AuthModule, SubscriptionsModule, PlansModule],
   controllers: [ConversationAssistCrmController],
   providers: [ConversationAssistEngineService, PaymentGuard],
   exports: [ConversationAssistEngineService],

@@ -1,3 +1,5 @@
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
+import { leadScopeWhereClause } from "./dashboard-scope-sql";
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { LeadStatus } from '../leads/entities/lead.entity';
@@ -56,17 +58,10 @@ export class CrmService {
   ) {
     const teamIds = await this.getSummaryTeamIds(userId, teamId, role);
 
-    // Leads: team_id IN (…) or created_by = user (for leads without team)
-    const leadsParams: any[] = [];
-    const leadTeamFilter =
-      teamIds.length > 0
-        ? `AND (l.team_id IN (${teamIds.map((_, i) => `$${i + 1}`).join(', ')}) OR l.created_by = $${teamIds.length + 1})`
-        : 'AND l.created_by = $1';
-    if (teamIds.length > 0) {
-      leadsParams.push(...teamIds, userId);
-    } else {
-      leadsParams.push(userId);
-    }
+    const workspaceIds = await Promise.all(teamIds.map(id => resolveWorkspaceContext(this.db, id, userId, false)));
+    const leadScope = leadScopeWhereClause(false, teamIds, userId, 1, workspaceIds);
+    const leadsParams = leadScope.params;
+    const leadTeamFilter = `AND ${leadScope.clause}`;
 
     const leadsQuery = `
       SELECT 
@@ -78,12 +73,12 @@ export class CrmService {
       WHERE 1=1 ${leadTeamFilter}
     `;
 
-    // Properties: team_id IN (…) or created_by for non-team
+    // Properties use the same resolved account/instance pairs as leads.
     const propTeamFilter =
       teamIds.length > 0
-        ? `AND p.team_id IN (${teamIds.map((_, i) => `$${i + 1}`).join(', ')})`
-        : 'AND p.created_by = $1';
-    const propertiesParams = teamIds.length > 0 ? teamIds : [userId];
+        ? `AND (p.team_id,p.workspace_instance_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))`
+        : 'AND p.team_id IS NULL AND p.created_by = $1';
+    const propertiesParams = teamIds.length > 0 ? [teamIds, workspaceIds] : [userId];
 
     const propertiesQuery = `
       SELECT 
@@ -107,8 +102,8 @@ export class CrmService {
               COUNT(*) FILTER (WHERE stage = 'negotiation')::int AS negotiation,
               COUNT(*) FILTER (WHERE stage = 'won')::int AS won,
               COUNT(*) FILTER (WHERE stage = 'lost')::int AS lost
-             FROM deals WHERE team_id IN (${teamIds.map((_, i) => `$${i + 1}`).join(', ')})`,
-            teamIds,
+             FROM deals WHERE (team_id, workspace_instance_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))`,
+            [teamIds, workspaceIds],
           )
         : Promise.resolve({ rows: [{}] });
 
@@ -163,8 +158,9 @@ export class CrmService {
     teamId: string | null,
     limit: number = 10,
   ) {
-    const teamFilter = teamId ? 'AND l.team_id = $2' : 'AND l.created_by = $2';
-    const params = [limit, teamId || userId];
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const teamFilter = teamId ? 'AND l.team_id = $2 AND l.workspace_instance_id = $3' : 'AND l.team_id IS NULL AND l.created_by = $2';
+    const params = teamId ? [limit, teamId, workspace] : [limit, userId];
 
     // Note: ai_score column doesn't exist yet in the schema (placeholder for future AI integration)
     // property_id now exists in the schema (added in migration 009)
@@ -176,7 +172,7 @@ export class CrmService {
         l.phone,
         l.status,
         l.assigned_to as "assignedTo",
-        l.property_id as "propertyId",
+        p.id as "propertyId",
         l.created_at as "createdAt",
         l.notes,
         l.source,
@@ -202,9 +198,9 @@ export class CrmService {
           NULL
         ) as location
       FROM leads l
-      LEFT JOIN properties p ON l.property_id = p.id
+      LEFT JOIN properties p ON l.property_id = p.id AND p.team_id IS NOT DISTINCT FROM l.team_id AND ((l.team_id IS NULL AND p.created_by = l.created_by) OR (l.team_id IS NOT NULL AND p.workspace_instance_id=l.workspace_instance_id))
       WHERE 1=1 ${teamFilter}
-        AND l.property_id IS NOT NULL
+        AND p.id IS NOT NULL
       ORDER BY l.created_at DESC
       LIMIT $1
     `;
@@ -251,8 +247,10 @@ export class CrmService {
     teamId: string | null,
     limit: number = 10,
   ) {
-    const teamFilter = teamId ? 'AND p.team_id = $2' : 'AND p.created_by = $2';
-    const params = [limit, teamId || userId];
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const teamFilter = teamId ? 'AND p.team_id = $2 AND p.workspace_instance_id=$3' : 'AND p.team_id IS NULL AND p.created_by = $2';
+    const leadFilter = teamId ? 'AND l.team_id = $2 AND l.workspace_instance_id = $3' : 'AND l.team_id IS NULL AND l.created_by = $2';
+    const params = teamId ? [limit, teamId, workspace] : [limit, userId];
 
     const query = `
       SELECT 
@@ -273,7 +271,7 @@ export class CrmService {
         COALESCE((
           SELECT COUNT(*)::int 
           FROM leads l 
-          WHERE l.property_id = p.id
+          WHERE l.property_id = p.id ${leadFilter}
         ), 0) as leads_generated
       FROM properties p
       WHERE 1=1 ${teamFilter}
@@ -313,7 +311,8 @@ export class CrmService {
    * Role scoped: owners only see their own properties
    */
   async getOwnerProperties(userId: string, teamId: string | null) {
-    // For owners, always filter by created_by (no team sharing)
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const scope = teamId ? `p.team_id=$2 AND p.workspace_instance_id=$3` : `p.team_id IS NULL`;
     const query = `
       SELECT 
         p.id,
@@ -327,11 +326,11 @@ export class CrmService {
           COALESCE(p.state, '')
         ) as location
       FROM properties p
-      WHERE p.created_by = $1
+      WHERE p.created_by = $1 AND ${scope}
       ORDER BY p.created_at DESC
     `;
 
-    const result = await this.db.query(query, [userId]);
+    const result = await this.db.query(query, teamId ? [userId, teamId, workspace] : [userId]);
     const properties = result.rows || [];
 
     return {
@@ -353,6 +352,8 @@ export class CrmService {
    * Includes associated property information
    */
   async getOwnerLeads(userId: string, teamId: string | null) {
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const scope = teamId ? "l.team_id = $2 AND l.workspace_instance_id = $3" : "l.team_id IS NULL";
     const query = `
       SELECT 
         l.id,
@@ -360,7 +361,7 @@ export class CrmService {
         l.email,
         l.phone,
         l.status,
-        l.property_id as "propertyId",
+        p.id as "propertyId",
         l.source,
         l.notes,
         l.created_at as "createdAt",
@@ -378,12 +379,12 @@ export class CrmService {
         p.city as "propertyCity",
         p.state as "propertyState"
       FROM leads l
-      LEFT JOIN properties p ON l.property_id = p.id
-      WHERE l.created_by = $1
+      LEFT JOIN properties p ON l.property_id = p.id AND p.team_id IS NOT DISTINCT FROM l.team_id AND ((l.team_id IS NULL AND p.created_by = l.created_by) OR (l.team_id IS NOT NULL AND p.workspace_instance_id=l.workspace_instance_id))
+      WHERE l.created_by = $1 AND ${scope}
       ORDER BY l.created_at DESC
     `;
 
-    const result = await this.db.query(query, [userId]);
+    const result = await this.db.query(query, teamId ? [userId, teamId, workspace] : [userId]);
     const leads = result.rows || [];
 
     // Calculate AI metrics for each lead

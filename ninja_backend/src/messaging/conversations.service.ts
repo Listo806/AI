@@ -1,3 +1,4 @@
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { UsageService } from '../plans/usage.service';
@@ -134,13 +135,14 @@ export class ConversationsService {
   /**
    * List conversations for a team (via lead.team_id). Optional filters.
    */
-  async listForTeam(teamId: string, filters?: { status?: ConversationStatus; ownership?: ConversationOwnership }): Promise<Conversation[]> {
+  async listForTeam(teamId: string | null, userId: string, filters?: { status?: ConversationStatus; ownership?: ConversationOwnership }): Promise<Conversation[]> {
     let query = `
       SELECT c.id, c.lead_id, c.agent_id, c.ownership, c.ai_enabled, c.status, c.source, c.source_meta, c.stage, c.created_at, c.updated_at
       FROM conversations c
       JOIN leads l ON l.id = c.lead_id
-      WHERE l.team_id = $1`;
-    const params: any[] = [teamId];
+      WHERE l.team_id IS NOT DISTINCT FROM $1::uuid AND l.workspace_instance_id IS NOT DISTINCT FROM $2::uuid AND ($1::uuid IS NOT NULL OR l.created_by=$3)`;
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const params: any[] = [teamId || null, workspace, userId];
     if (filters?.status) {
       params.push(filters.status);
       query += ` AND c.status = $${params.length}`;
@@ -223,14 +225,15 @@ export class ConversationsService {
   /**
    * Assert conversation belongs to team (via lead). Throws if not found or no access.
    */
-  async assertTeamAccess(conversationId: string, teamId: string | null): Promise<Conversation> {
+  async assertTeamAccess(conversationId: string, teamId: string | null, userId: string): Promise<Conversation> {
     const conv = await this.findById(conversationId);
     if (!conv) throw new Error('Conversation not found');
     const { rows } = await this.db.query(
-      `SELECT team_id FROM leads WHERE id = $1`,
+      `SELECT team_id, workspace_instance_id, created_by FROM leads WHERE id = $1`,
       [conv.lead_id],
     );
-    if (!rows.length || rows[0].team_id !== teamId) throw new Error('Conversation not found');
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    if (!rows.length || rows[0].team_id !== (teamId || null) || rows[0].workspace_instance_id !== workspace || (!teamId && rows[0].created_by !== userId)) throw new Error('Conversation not found');
     return conv;
   }
 }

@@ -1,3 +1,5 @@
+import { resolvePublicLeadScope } from "../workspaces/public-lead-scope";
+import { resolveWorkspaceContext, assertWorkspaceAssignee } from "../workspaces/workspace-context";
 import {
   Injectable,
   NotFoundException,
@@ -26,8 +28,21 @@ export class LeadsService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  private async hasSingleWorkspace(teamId: string): Promise<boolean> {
+    const { rows } = await this.db.query("SELECT count(*)::int AS count FROM workspace_entitlements WHERE team_id=$1", [teamId]);
+    return rows[0]?.count === 1;
+  }
+
+  async assertLeadAccess(id: string, userId: string, teamId: string | null, legacyOnly = true): Promise<string | null> {
+    if (!userId) throw new UnauthorizedException('User not found');
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, legacyOnly) : null;
+    const { rows } = await this.db.query(`SELECT id FROM leads WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`, [id, teamId, workspaceId, userId]);
+    if (!rows.length) throw new NotFoundException('Lead not found');
+    return workspaceId;
+  }
+
   async createPublic(createLeadDto: CreateLeadDto): Promise<Lead> {
-    const status = createLeadDto.status || LeadStatus.NEW;
+    const status = LeadStatus.NEW;
 
     // For public leads, we need to find the property owner to assign the lead
     let assignedTo: string | null = null;
@@ -38,29 +53,25 @@ export class LeadsService {
       if(sample.rows.length) throw new ForbiddenException('AI-generated sample listings do not accept inquiries');
       // Get property owner
       const propertyResult = await this.db.query(
-        `SELECT created_by as "createdBy", team_id as "teamId" FROM properties WHERE id = $1`,
+        `SELECT created_by as "createdBy", team_id as "teamId" FROM properties WHERE id = $1 AND status IN ('published','approved','active')`,
         [createLeadDto.propertyId],
       );
 
+      if (!propertyResult.rows.length) throw new NotFoundException("Listing not found");
       if (propertyResult.rows.length > 0) {
         assignedTo = propertyResult.rows[0].createdBy;
         teamId = propertyResult.rows[0].teamId;
       }
     }
 
-    // Try to find buyer by email/phone (for buyer-lead linking)
-    let buyerId: string | null = null;
-    if (createLeadDto.email || createLeadDto.phone) {
-      // Note: Buyer matching by email/phone will be implemented in Milestone 4
-      // For now, buyer_id can be passed in metadata if available from cookie
-      if ((createLeadDto as any).buyerId) {
-        buyerId = (createLeadDto as any).buyerId;
-      }
-    }
+    const workspaceId = await resolvePublicLeadScope(this.db, teamId, createLeadDto.propertyId);
+    if (teamId && assignedTo) await assertWorkspaceAssignee(this.db, teamId, workspaceId, assignedTo, assignedTo);
+    // Public callers cannot assign internal users or attach arbitrary buyer IDs.
+    const buyerId = null;
 
     const { rows } = await this.db.query(
-      `INSERT INTO leads (name, email, phone, status, assigned_to, property_id, buyer_id, created_by, team_id, notes, source, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+      `INSERT INTO leads (name, email, phone, status, assigned_to, property_id, buyer_id, created_by, team_id, notes, source, workspace_instance_id, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
        RETURNING id, name, email, phone, status, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", created_by as "createdBy", 
                  team_id as "teamId", notes, source, created_at as "createdAt", updated_at as "updatedAt"`,
       [
@@ -68,13 +79,14 @@ export class LeadsService {
         createLeadDto.email || null,
         createLeadDto.phone || null,
         status,
-        assignedTo || createLeadDto.assignedTo || null,
+        assignedTo,
         createLeadDto.propertyId || null,
         buyerId,
         assignedTo || null, // Use property owner as created_by, or null for public leads
         teamId,
         createLeadDto.notes || null,
         createLeadDto.source || "public_contact_form",
+        workspaceId,
       ],
     );
 
@@ -90,7 +102,7 @@ export class LeadsService {
     }
 
     // Fire webhooks (async, never blocks)
-    if (teamId) {
+    if (teamId && await this.hasSingleWorkspace(teamId)) {
       this.webhooksService.triggerWebhooks("lead.created", teamId, {
         id: lead.id,
         name: lead.name,
@@ -104,11 +116,21 @@ export class LeadsService {
     return lead;
   }
 
+  private async assertPropertyScope(id: string, teamId: string | null, workspaceId: string | null, userId: string): Promise<void> {
+    const { rows } = await this.db.query(`SELECT 1 FROM properties WHERE id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)`, [id, teamId, workspaceId, userId]);
+    if (!rows.length) throw new ForbiddenException("Property is outside the selected workspace");
+  }
+
   async create(
     createLeadDto: CreateLeadDto,
     userId: string,
     teamId: string | null,
   ): Promise<Lead> {
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    if (createLeadDto.assignedTo) await assertWorkspaceAssignee(this.db, teamId, workspaceId, createLeadDto.assignedTo, userId);
+    const legacyIntegrations = !teamId || await this.hasSingleWorkspace(teamId);
+    if (teamId && (createLeadDto as any).buyerId) throw new ForbiddenException("Buyer linking requires workspace isolation");
+    if (createLeadDto.propertyId) await this.assertPropertyScope(createLeadDto.propertyId, teamId, workspaceId, userId);
     const status = createLeadDto.status || LeadStatus.NEW;
 
     // Try to find buyer by email/phone (for buyer-lead linking)
@@ -122,8 +144,8 @@ export class LeadsService {
     }
 
     const { rows } = await this.db.query(
-      `INSERT INTO leads (name, email, phone, status, priority, assigned_to, property_id, buyer_id, created_by, team_id, notes, source, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+      `INSERT INTO leads (name, email, phone, status, priority, assigned_to, property_id, buyer_id, created_by, team_id, notes, source, workspace_instance_id, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
        RETURNING id, name, email, phone, status, priority, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", created_by as "createdBy", 
                  team_id as "teamId", notes, source, created_at as "createdAt", updated_at as "updatedAt"`,
       [
@@ -139,6 +161,7 @@ export class LeadsService {
         teamId,
         createLeadDto.notes || null,
         createLeadDto.source || null,
+        workspaceId,
       ],
     );
 
@@ -152,7 +175,7 @@ export class LeadsService {
     });
 
     // Fire webhooks (async, never blocks)
-    if (teamId) {
+    if (teamId && legacyIntegrations) {
       this.webhooksService.triggerWebhooks("lead.created", teamId, {
         id: lead.id,
         name: lead.name,
@@ -200,13 +223,13 @@ export class LeadsService {
       LEFT JOIN LATERAL (
         SELECT id, value, stage, notes
         FROM deals
-        WHERE lead_id = l.id
+        WHERE lead_id = l.id AND team_id IS NOT DISTINCT FROM l.team_id AND workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id
         LIMIT 1
       ) d ON true
-      WHERE l.team_id = $1
+      WHERE l.team_id = $1 AND l.workspace_instance_id = $2
       ORDER BY l.created_at DESC
     `;
-      params = [teamId];
+      params = [teamId, await resolveWorkspaceContext(this.db, teamId, userId, false)];
     } else {
       query = `
       SELECT ${selectFields}
@@ -214,10 +237,10 @@ export class LeadsService {
       LEFT JOIN LATERAL (
         SELECT id, value, stage, notes
         FROM deals
-        WHERE lead_id = l.id
+        WHERE lead_id = l.id AND team_id IS NOT DISTINCT FROM l.team_id AND workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id
         LIMIT 1
       ) d ON true
-      WHERE l.created_by = $1
+      WHERE l.created_by = $1 AND l.team_id IS NULL AND l.workspace_instance_id IS NULL
       ORDER BY l.created_at DESC
     `;
       params = [userId];
@@ -227,7 +250,14 @@ export class LeadsService {
     return rows;
   }
 
-  async findById(id: string): Promise<any> {
+  async findScopedById(id: string, userId: string, teamId: string | null): Promise<any> {
+    const workspaceId = await this.assertLeadAccess(id, userId, teamId, false);
+    const lead = await this.findById(id, { userId, teamId, workspaceId });
+    if (!lead) throw new NotFoundException("Lead not found");
+    return lead;
+  }
+
+  async findById(id: string, scope?: { userId: string; teamId: string | null; workspaceId: string | null }): Promise<any> {
     const { rows } = await this.db.query(
       `SELECT 
         l.id, 
@@ -265,15 +295,15 @@ export class LeadsService {
         d.stage as "dealStage",
         d.notes as "dealNotes"
        FROM leads l
-       LEFT JOIN properties p ON l.property_id = p.id
+       LEFT JOIN properties p ON l.property_id = p.id ${scope ? "AND p.team_id IS NOT DISTINCT FROM l.team_id AND p.workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id AND (l.team_id IS NOT NULL OR p.created_by=l.created_by)" : ""}
        LEFT JOIN LATERAL (
           SELECT id, value, stage, notes
           FROM deals
-          WHERE lead_id = l.id
+          WHERE lead_id = l.id AND team_id IS NOT DISTINCT FROM l.team_id AND workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id
           LIMIT 1
         ) d ON true
-       WHERE l.id = $1`,
-      [id],
+       WHERE l.id = $1 ${scope ? "AND l.team_id IS NOT DISTINCT FROM $2::uuid AND l.workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR l.created_by=$4)" : ""}`,
+      scope ? [id, scope.teamId, scope.workspaceId, scope.userId] : [id],
     );
 
     if (rows.length === 0) {
@@ -355,7 +385,8 @@ export class LeadsService {
     userId: string,
     teamId: string | null,
   ): Promise<Lead> {
-    const lead = await this.findById(id);
+    const workspaceId = await this.assertLeadAccess(id, userId, teamId, false);
+    const lead = await this.findById(id, { userId, teamId, workspaceId });
     if (!lead) {
       throw new NotFoundException("Lead not found");
     }
@@ -367,6 +398,8 @@ export class LeadsService {
       );
     }
 
+    const legacyIntegrations = !teamId || await this.hasSingleWorkspace(teamId);
+    if (updateLeadDto.propertyId) await this.assertPropertyScope(updateLeadDto.propertyId, teamId, workspaceId, userId);
     const oldStatus = lead.status;
     const oldAssignedTo = lead.assignedTo;
 
@@ -395,6 +428,7 @@ export class LeadsService {
       values.push((updateLeadDto as any).priority || null);
     }
     if (updateLeadDto.assignedTo !== undefined) {
+      if (updateLeadDto.assignedTo) await assertWorkspaceAssignee(this.db, teamId, workspaceId, updateLeadDto.assignedTo, userId);
       updates.push(`assigned_to = $${paramCount++}`);
       values.push(updateLeadDto.assignedTo || null);
     }
@@ -420,16 +454,17 @@ export class LeadsService {
     }
 
     updates.push(`updated_at = NOW()`);
-    values.push(id);
+    values.push(id, teamId, workspaceId, userId);
 
     const { rows } = await this.db.query(
-      `UPDATE leads SET ${updates.join(", ")} WHERE id = $${paramCount}
+      `UPDATE leads SET ${updates.join(", ")} WHERE id = $${paramCount} AND team_id IS NOT DISTINCT FROM $${paramCount+1}::uuid AND workspace_instance_id IS NOT DISTINCT FROM $${paramCount+2}::uuid AND ($${paramCount+1}::uuid IS NOT NULL OR created_by=$${paramCount+3})
        RETURNING id, name, email, phone, status, priority, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", contact_id as "contactId", created_by as "createdBy", 
                  team_id as "teamId", notes, source, instagram_id as "instagramId", created_at as "createdAt", updated_at as "updatedAt", last_contacted_at as "lastContactedAt"`,
       values,
     );
 
     const updatedLead = rows[0];
+    if (!updatedLead) throw new NotFoundException("Lead not found");
 
     // Log events
     await this.eventLogger.logLeadUpdated(updatedLead.id, userId, teamId);
@@ -448,7 +483,7 @@ export class LeadsService {
       );
 
       // Fire webhooks for status change (async, never blocks)
-      if (teamId) {
+      if (teamId && legacyIntegrations) {
         this.webhooksService.triggerWebhooks("lead.status.changed", teamId, {
           id: updatedLead.id,
           name: updatedLead.name,
@@ -524,7 +559,8 @@ export class LeadsService {
     userId: string,
     teamId: string | null,
   ): Promise<Lead> {
-    const lead = await this.findById(id);
+    const workspaceId = await this.assertLeadAccess(id, userId, teamId, false);
+    const lead = await this.findById(id, { userId, teamId, workspaceId });
     if (!lead) {
       throw new NotFoundException("Lead not found");
     }
@@ -558,15 +594,16 @@ export class LeadsService {
            last_activity_at = NOW(),
            ${statusUpdate}
            updated_at = NOW()
-       WHERE id = $1
+       WHERE id = $1 AND team_id IS NOT DISTINCT FROM $3::uuid AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid AND ($3::uuid IS NOT NULL OR created_by=$5)
        RETURNING id, name, email, phone, status, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", contact_id as "contactId", created_by as "createdBy", 
                  team_id as "teamId", notes, source, created_at as "createdAt", updated_at as "updatedAt", 
                  last_contacted_at as "lastContactedAt", has_responded as "hasResponded",
                  last_activity_at as "lastActivityAt", last_action_type as "lastActionType", last_action_at as "lastActionAt"`,
-      [id, dbActionType],
+      [id, dbActionType, teamId, workspaceId, userId],
     );
 
     const updatedLead = rows[0];
+    if (!updatedLead) throw new NotFoundException("Lead not found");
 
     // Log events
     await this.eventLogger.logLeadUpdated(updatedLead.id, userId, teamId);
@@ -581,7 +618,7 @@ export class LeadsService {
       );
 
       // Fire webhook for status change (async, never blocks)
-      if (teamId) {
+      if (teamId && await this.hasSingleWorkspace(teamId)) {
         this.webhooksService.triggerWebhooks("lead.status.changed", teamId, {
           id: updatedLead.id,
           name: updatedLead.name,
@@ -592,7 +629,7 @@ export class LeadsService {
     }
 
     // Return full lead with AI fields by calling findById
-    return this.findById(id);
+    return this.findById(id, { userId, teamId, workspaceId });
   }
 
   async convertToContact(
@@ -610,7 +647,8 @@ export class LeadsService {
       throw new UnauthorizedException("User not found");
     }
 
-    const lead = await this.findById(leadId);
+    const workspaceId = await this.assertLeadAccess(leadId, userId, userTeamId, false);
+    const lead = await this.findById(leadId, { userId, teamId: userTeamId, workspaceId });
 
     if (!lead) {
       throw new NotFoundException("Lead not found");
@@ -632,8 +670,18 @@ export class LeadsService {
       );
     }
 
+    const result = await this.db.transaction(async client => {
+    const locked = await client.query('SELECT contact_id AS "contactId" FROM leads WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3 FOR UPDATE', [lead.id, lead.teamId, workspaceId]);
+    if (!locked.rows.length) throw new NotFoundException('Lead not found');
+    lead.contactId = locked.rows[0].contactId;
+    const singleWorkspace = await this.hasSingleWorkspace(lead.teamId);
+    if (!singleWorkspace) {
+      const linked = await client.query('SELECT 1 FROM whatsapp_qr_conversations WHERE lead_id=$1 UNION ALL SELECT 1 FROM whatsapp_qr_messages WHERE lead_id=$1 LIMIT 1', [lead.id]);
+      if (linked.rows.length) throw new ForbiddenException('WhatsApp-linked lead conversion requires workspace-scoped messaging');
+    }
+
     if (lead.contactId) {
-      const linkedContactResult = await this.db.query(
+      const linkedContactResult = await client.query(
         `
         SELECT
           c.id,
@@ -656,25 +704,25 @@ export class LeadsService {
           c.updated_at AS "updatedAt"
         FROM contacts c
         WHERE c.id = $1
-          AND c.team_id = $2
+          AND c.team_id = $2 AND c.workspace_instance_id = $3
         LIMIT 1
         `,
-        [lead.contactId, lead.teamId],
+        [lead.contactId, lead.teamId, workspaceId],
       );
 
       if (linkedContactResult.rows.length > 0) {
         const linkedContact = linkedContactResult.rows[0];
 
-        await this.db.query(
+        await client.query(
           `
           UPDATE contacts
           SET
             lead_id = COALESCE(lead_id, $1),
             linked_lead_name = COALESCE(linked_lead_name, $2),
             updated_at = NOW()
-          WHERE id = $3
+          WHERE id = $3 AND team_id=$4 AND workspace_instance_id=$5
           `,
-          [lead.id, lead.name || null, linkedContact.id],
+          [lead.id, lead.name || null, linkedContact.id, lead.teamId, workspaceId],
         );
 
         return {
@@ -693,7 +741,7 @@ export class LeadsService {
      * contacts.lead_id is the primary source for checking,
      * because Contact already has a lead_id field in the current project.
      */
-    const existingContactResult = await this.db.query(
+    const existingContactResult = await client.query(
       `
       SELECT
         c.id,
@@ -715,10 +763,10 @@ export class LeadsService {
         c.created_at AS "createdAt",
         c.updated_at AS "updatedAt"
       FROM contacts c
-      WHERE c.lead_id = $1
+      WHERE c.lead_id = $1 AND c.team_id = $2 AND c.workspace_instance_id = $3
       LIMIT 1
       `,
-      [lead.id],
+      [lead.id, lead.teamId, workspaceId],
     );
 
     if (existingContactResult.rows.length > 0) {
@@ -727,38 +775,38 @@ export class LeadsService {
       /*
        *Synchronize the contact_id back to the Lead if the Lead doesn't already have one.
        */
-      await this.db.query(
+      await client.query(
         `
         UPDATE leads
         SET
           contact_id = $1,
           updated_at = NOW()
-        WHERE id = $2
+        WHERE id = $2 AND team_id=$3 AND workspace_instance_id=$4
           AND contact_id IS DISTINCT FROM $1
         `,
-        [existingContact.id, lead.id],
+        [existingContact.id, lead.id, lead.teamId, workspaceId],
       );
 
-      await this.db.query(
+      if (singleWorkspace) await client.query(
         `
         UPDATE whatsapp_qr_conversations
         SET
           contact_id = $1,
           updated_at = NOW()
-        WHERE lead_id = $2
+        WHERE lead_id = $2 AND team_id=$3
           AND contact_id IS DISTINCT FROM $1
         `,
-        [existingContact.id, lead.id],
+        [existingContact.id, lead.id, lead.teamId],
       );
 
-      await this.db.query(
+      if (singleWorkspace) await client.query(
         `
         UPDATE whatsapp_qr_messages
         SET contact_id = $1
-        WHERE lead_id = $2
+        WHERE lead_id = $2 AND team_id=$3
           AND contact_id IS DISTINCT FROM $1
         `,
-        [existingContact.id, lead.id],
+        [existingContact.id, lead.id, lead.teamId],
       );
 
       return {
@@ -798,7 +846,7 @@ export class LeadsService {
     /*
      * 3. create Contact.
      */
-    const contactResult = await this.db.query(
+    const contactResult = await client.query(
       `
     INSERT INTO contacts (
       team_id,
@@ -816,6 +864,7 @@ export class LeadsService {
       source,
       notes,
       assigned_to,
+      workspace_instance_id,
       created_at,
       updated_at
     )
@@ -835,6 +884,7 @@ export class LeadsService {
       $13,
       $14,
       $15,
+      $16,
       NOW(),
       NOW()
     )
@@ -874,37 +924,38 @@ export class LeadsService {
         lead.source || "Lead conversion",
         lead.notes?.trim() || null,
         lead.assignedTo || null,
+        workspaceId,
       ],
     );
 
     const contact = contactResult.rows[0];
 
-    await this.db.query(
+    if (singleWorkspace) await client.query(
       `
       UPDATE whatsapp_qr_conversations
       SET
         contact_id = $1,
         updated_at = NOW()
-      WHERE lead_id = $2
+      WHERE lead_id = $2 AND team_id=$3
         AND contact_id IS DISTINCT FROM $1
       `,
-      [contact.id, lead.id],
+      [contact.id, lead.id, lead.teamId],
     );
 
-    await this.db.query(
+    if (singleWorkspace) await client.query(
       `
       UPDATE whatsapp_qr_messages
       SET contact_id = $1
-      WHERE lead_id = $2
+      WHERE lead_id = $2 AND team_id=$3
         AND contact_id IS DISTINCT FROM $1
       `,
-      [contact.id, lead.id],
+      [contact.id, lead.id, lead.teamId],
     );
 
     /*
      * 4. Contact to Lead.
      */
-    await this.db.query(
+    await client.query(
       `
     UPDATE leads
     SET
@@ -913,32 +964,20 @@ export class LeadsService {
       last_action_type = $2,
       last_action_at = NOW(),
       updated_at = NOW()
-    WHERE id = $3
+    WHERE id = $3 AND team_id=$4 AND workspace_instance_id=$5
     `,
-      [contact.id, "converted_to_contact", lead.id],
+      [contact.id, "converted_to_contact", lead.id, lead.teamId, workspaceId],
     );
 
     /*
      * 5. add timeline for Lead.
      */
-    await this.createEvent({
-      eventType: "lead.converted_to_contact",
-      entityType: "lead",
-      entityId: lead.id,
-      userId,
-      teamId: lead.teamId,
-      metadata: {
-        title: "Converted to contact",
-        sub: `Contact created for ${lead.name}`,
-        contactId: contact.id,
-        contactName: contact.name,
-      },
-    });
+    await client.query(`INSERT INTO events (event_type,entity_type,entity_id,user_id,team_id,metadata,workspace_instance_id) VALUES ('lead.converted_to_contact','lead',$1,$2,$3,$4,$5)`, [lead.id,userId,lead.teamId,{title:'Converted to contact',contactId:contact.id,contactName:contact.name},workspaceId]);
 
     /*
      * 6. activity for Contact.
      */
-    await this.db.query(
+    await client.query(
       `
     INSERT INTO contact_activities (
       contact_id,
@@ -946,9 +985,9 @@ export class LeadsService {
       team_id,
       type,
       title,
-      sub
+      sub, workspace_instance_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6)
+    VALUES ($1, $2, $3, $4, $5, $6, $7)
     `,
       [
         contact.id,
@@ -957,29 +996,34 @@ export class LeadsService {
         "converted_from_lead",
         "Converted from lead",
         `Lead: ${lead.name}`,
+        workspaceId,
       ],
     );
 
     /*
      * 7. Webhook.
      */
-    this.webhooksService.triggerWebhooks(
-      "lead.converted_to_contact",
-      lead.teamId,
-      {
-        lead_id: lead.id,
-        contact_id: contact.id,
-        name: contact.name,
-        email: contact.email,
-        phone: contact.phone,
-      },
-    );
-
     return {
       success: true,
       alreadyConverted: false,
       contact,
     };
+      });
+    if (!result.alreadyConverted && await this.hasSingleWorkspace(lead.teamId)) {
+    this.webhooksService.triggerWebhooks(
+      "lead.converted_to_contact",
+      lead.teamId,
+      {
+        lead_id: lead.id,
+        contact_id: result.contact.id,
+        name: result.contact.name,
+        email: result.contact.email,
+        phone: result.contact.phone,
+      },
+    );
+
+    }
+    return result;
   }
 
   async delete(
@@ -987,21 +1031,19 @@ export class LeadsService {
     userId: string,
     teamId: string | null,
   ): Promise<void> {
-    const lead = await this.findById(id);
-    if (!lead) {
-      throw new NotFoundException("Lead not found");
-    }
-
-    // Allow delete if user created the lead, or if lead belongs to user's team (team members can remove team leads)
-    const isCreator = lead.createdBy === userId;
-    const isSameTeam = teamId && lead.teamId === teamId;
-    if (!isCreator && !isSameTeam) {
-      throw new ForbiddenException(
-        "You do not have permission to delete this lead",
-      );
-    }
-
-    await this.db.query("DELETE FROM leads WHERE id = $1", [id]);
+    const workspaceId = await this.assertLeadAccess(id, userId, teamId, false);
+    await this.db.transaction(async client => {
+      const params = [id, teamId, workspaceId, userId];
+      const scope = 'id=$1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)';
+      const locked = await client.query(`SELECT id FROM leads WHERE ${scope} FOR UPDATE`, params);
+      if (!locked.rows.length) throw new NotFoundException('Lead not found');
+      if (teamId && !(await this.hasSingleWorkspace(teamId))) {
+        const linked = await client.query(`SELECT 1 FROM whatsapp_qr_conversations WHERE lead_id=$1 UNION ALL SELECT 1 FROM whatsapp_qr_messages WHERE lead_id=$1 UNION ALL SELECT 1 FROM lead_messages WHERE lead_id=$1 LIMIT 1`, [id]);
+        if (linked.rows.length) throw new ForbiddenException('Messaging-linked lead deletion requires workspace-scoped messaging');
+      }
+      const result = await client.query(`DELETE FROM leads WHERE ${scope} RETURNING id`, params);
+      if (!result.rows.length) throw new NotFoundException('Lead not found');
+    });
   }
 
   async findByStatus(
@@ -1016,14 +1058,14 @@ export class LeadsService {
       query = `SELECT id, name, email, phone, status, priority, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", contact_id as "contactId", created_by as "createdBy", 
                       team_id as "teamId", notes, source, created_at as "createdAt", updated_at as "updatedAt"
                FROM leads
-               WHERE team_id = $1 AND status = $2
+               WHERE team_id = $1 AND status = $2 AND workspace_instance_id = $3
                ORDER BY created_at DESC`;
-      params = [teamId, status];
+      params = [teamId, status, await resolveWorkspaceContext(this.db, teamId, userId, false)];
     } else {
       query = `SELECT id, name, email, phone, status, priority, assigned_to as "assignedTo", property_id as "propertyId", buyer_id as "buyerId", contact_id as "contactId", created_by as "createdBy", 
                       team_id as "teamId", notes, source, created_at as "createdAt", updated_at as "updatedAt"
                FROM leads
-               WHERE created_by = $1 AND status = $2
+               WHERE created_by = $1 AND status = $2 AND team_id IS NULL AND workspace_instance_id IS NULL
                ORDER BY created_at DESC`;
       params = [userId, status];
     }
@@ -1033,6 +1075,8 @@ export class LeadsService {
   }
 
   async updateLead(id: string, body: any, user: any) {
+    const teamId = user?.teamId || user?.team_id || null;
+    const workspaceId = await this.assertLeadAccess(id, user?.id, teamId, false);
     const updates: string[] = [];
     const values: any[] = [];
     let index = 1;
@@ -1048,6 +1092,7 @@ export class LeadsService {
     }
 
     if (body.assignedTo !== undefined) {
+      if (body.assignedTo) await assertWorkspaceAssignee(this.db, teamId, workspaceId, body.assignedTo, user.id);
       updates.push(`assigned_to = $${index++}`);
       values.push(body.assignedTo || null);
     }
@@ -1059,21 +1104,21 @@ export class LeadsService {
 
     if (!updates.length) {
       const existing = await this.db.query(
-        `SELECT * FROM leads WHERE id = $1 LIMIT 1`,
-        [id],
+        `SELECT * FROM leads WHERE id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4) LIMIT 1`,
+        [id, teamId, workspaceId, user.id],
       );
       return existing.rows[0] || null;
     }
 
     updates.push(`updated_at = NOW()`);
 
-    values.push(id);
+    values.push(id, teamId, workspaceId, user.id);
 
     const { rows } = await this.db.query(
       `
     UPDATE leads
     SET ${updates.join(", ")}
-    WHERE id = $${index}
+    WHERE id = $${index} AND team_id IS NOT DISTINCT FROM $${index+1}::uuid AND workspace_instance_id IS NOT DISTINCT FROM $${index+2}::uuid AND ($${index+1}::uuid IS NOT NULL OR created_by=$${index+3})
     RETURNING *
     `,
       values,
@@ -1150,17 +1195,19 @@ export class LeadsService {
   }
 
   async getLeadEvents(id: string, user: any, limit = 5, page = 1) {
+    const teamId = user?.teamId || user?.team_id || null;
+    const workspaceId = await this.assertLeadAccess(id, user?.id, teamId, false);
     const safeLimit = Math.min(Math.max(Number(limit) || 5, 1), 50);
     const safePage = Math.max(Number(page) || 1, 1);
     const offset = (safePage - 1) * safeLimit;
     const leadResult = await this.db.query(
       `
-    SELECT id, team_id, created_by
+    SELECT id, team_id, created_by, workspace_instance_id
     FROM leads
-    WHERE id = $1
+    WHERE id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)
     LIMIT 1
     `,
-      [id],
+      [id, teamId, workspaceId, user.id],
     );
 
     if (!leadResult.rows.length) {
@@ -1182,11 +1229,12 @@ export class LeadsService {
       created_at AS "createdAt"
     FROM events
     WHERE entity_type = $1
-      AND entity_id = $2
+      AND entity_id = $2 AND team_id IS NOT DISTINCT FROM $5::uuid
+      AND workspace_instance_id IS NOT DISTINCT FROM $6::uuid
     ORDER BY created_at DESC
     LIMIT $3 OFFSET $4
     `,
-      ["lead", lead.id, safeLimit, offset],
+      ["lead", lead.id, safeLimit, offset, lead.team_id, lead.workspace_instance_id],
     );
 
     return {
@@ -1237,6 +1285,8 @@ export class LeadsService {
   }
 
   async createLeadEvent(id: string, body: any, user: any) {
+    const teamId = user?.teamId || user?.team_id || null;
+    const workspaceId = await this.assertLeadAccess(id, user?.id, teamId, false);
     const userId = user.id;
 
     if (!userId) {
@@ -1245,12 +1295,12 @@ export class LeadsService {
 
     const leadResult = await this.db.query(
       `
-    SELECT id, team_id, created_by
+    SELECT id, team_id, created_by, workspace_instance_id
     FROM leads
-    WHERE id = $1
+    WHERE id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid AND ($2::uuid IS NOT NULL OR created_by=$4)
     LIMIT 1
     `,
-      [id],
+      [id, teamId, workspaceId, user.id],
     );
 
     if (!leadResult.rows.length) {
@@ -1268,9 +1318,9 @@ export class LeadsService {
       entity_id,
       user_id,
       team_id,
-      metadata
+      metadata, workspace_instance_id
     )
-    VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+    VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
     RETURNING
       id,
       event_type AS "eventType",
@@ -1286,8 +1336,9 @@ export class LeadsService {
         "lead",
         lead.id,
         userId,
-        lead.team_id || user?.teamId || null,
+        lead.team_id,
         JSON.stringify(metadata),
+        workspaceId,
       ],
     );
 
@@ -1322,8 +1373,8 @@ export class LeadsService {
     page = 1,
     limit = 20,
   ) {
-    const params = teamId ? [teamId] : [userId];
-    const scopeWhere = teamId ? `l.team_id = $1` : `l.created_by = $1`;
+    const params = teamId ? [teamId, await resolveWorkspaceContext(this.db, teamId, userId, false)] : [userId];
+    const scopeWhere = teamId ? `l.team_id = $1 AND l.workspace_instance_id = $2` : `l.created_by = $1 AND l.team_id IS NULL AND l.workspace_instance_id IS NULL`;
     const dateWhere = this.buildDateFilter(range);
     const safePage = Math.max(1, Number(page) || 1);
     const safeLimit = Math.min(50, Math.max(10, Number(limit) || 20));
@@ -1357,7 +1408,7 @@ export class LeadsService {
   LEFT JOIN LATERAL (
     SELECT id, value, stage, notes
     FROM deals
-    WHERE lead_id = l.id
+    WHERE lead_id = l.id AND team_id IS NOT DISTINCT FROM l.team_id AND workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id
     LIMIT 1
   ) d ON true
   WHERE ${scopeWhere}
@@ -1396,13 +1447,13 @@ export class LeadsService {
   LEFT JOIN LATERAL (
     SELECT id, value, stage, notes
     FROM deals
-    WHERE lead_id = l.id
+    WHERE lead_id = l.id AND team_id IS NOT DISTINCT FROM l.team_id AND workspace_instance_id IS NOT DISTINCT FROM l.workspace_instance_id
     LIMIT 1
   ) d ON true
   WHERE ${scopeWhere}
   ${dateWhere}
   ORDER BY l.created_at DESC
-  LIMIT $2 OFFSET $3
+  LIMIT $${params.length + 1} OFFSET $${params.length + 2}
   `,
       [...params, safeLimit, offset],
     );
@@ -1421,6 +1472,7 @@ export class LeadsService {
         e.metadata,
         e.created_at AS "createdAt"
       FROM events e
+      INNER JOIN leads el ON el.id=e.entity_id AND el.team_id IS NOT DISTINCT FROM e.team_id AND el.workspace_instance_id IS NOT DISTINCT FROM e.workspace_instance_id
       WHERE e.entity_type = 'lead'
       AND e.entity_id = ANY($1::uuid[])
       ORDER BY e.created_at DESC
@@ -1579,8 +1631,8 @@ export class LeadsService {
     };
   }
   async getLeadStats(userId: string, teamId: string | null, range = "all") {
-    const params = teamId ? [teamId] : [userId];
-    const scopeWhere = teamId ? `l.team_id = $1` : `l.created_by = $1`;
+    const params = teamId ? [teamId, await resolveWorkspaceContext(this.db, teamId, userId, false)] : [userId];
+    const scopeWhere = teamId ? `l.team_id = $1 AND l.workspace_instance_id = $2` : `l.created_by = $1 AND l.team_id IS NULL AND l.workspace_instance_id IS NULL`;
 
     const { rows } = await this.db.query(
       `
@@ -1655,7 +1707,7 @@ export class LeadsService {
         )::int AS appointment_this_week
 
       FROM events e
-      INNER JOIN scoped_leads sl ON sl.id = e.entity_id
+      INNER JOIN scoped_leads sl ON sl.id = e.entity_id AND sl.team_id IS NOT DISTINCT FROM e.team_id AND sl.workspace_instance_id IS NOT DISTINCT FROM e.workspace_instance_id
       WHERE e.entity_type = 'lead'
     )
     SELECT

@@ -1,3 +1,6 @@
+import { randomUUID } from 'crypto';
+import { ForbiddenException } from '@nestjs/common';
+import { AiUnitsService } from '../../ai-units/ai-units.service';
 import {
   Controller,
   Post,
@@ -17,7 +20,16 @@ import { RequireFeature } from '../../plans/require-feature.decorator';
 @Controller('integrations/ai')
 @UseGuards(JwtAuthGuard, VaRestrictionGuard, PaymentGuard)
 export class AiAssistantController {
-  constructor(private readonly aiAssistantService: AiAssistantService) {}
+  constructor(private readonly aiAssistantService: AiAssistantService, private readonly aiUnits: AiUnitsService) {}
+
+  private async execute<T>(user: any, run: (scope: Awaited<ReturnType<AiUnitsService['guardWorkspaceUser']>>) => Promise<T>): Promise<T> {
+    const scope = await this.aiUnits.guardWorkspaceUser(user, 'writing');
+    const result = await run(scope);
+    const current = await this.aiUnits.getWorkspaceAiEntitlement(user);
+    if (current.teamId !== scope.teamId || current.workspaceInstanceId !== scope.workspaceInstanceId || current.unlimited !== scope.unlimited) throw new ForbiddenException('Workspace entitlement changed');
+    await this.aiUnits.settleWorkspaceUser(user, 'writing', scope, `assistant:${randomUUID()}`);
+    return result;
+  }
 
   @Post('chat')
   @UseGuards(AiFeaturesGuard, FeatureAccessGuard)
@@ -26,15 +38,7 @@ export class AiAssistantController {
     @Body() chatRequestDto: ChatRequestDto,
     @CurrentUser() user: any,
   ) {
-    // Add user context if not provided
-    if (!chatRequestDto.context) {
-      chatRequestDto.context = {
-        userId: user.id,
-        teamId: user.teamId,
-      };
-    }
-
-    const result = await this.aiAssistantService.chat(chatRequestDto);
+    const result = await this.execute(user, scope => this.aiAssistantService.chat({ messages: chatRequestDto.messages, context: { userId: user.id, teamId: scope.teamId } }));
     return {
       success: true,
       data: result,
@@ -48,7 +52,7 @@ export class AiAssistantController {
     @Body() analyzeLeadDto: AnalyzeLeadDto,
     @CurrentUser() user: any,
   ) {
-    const result = await this.aiAssistantService.analyzeLead(analyzeLeadDto);
+    const result = await this.execute(user, scope => this.aiAssistantService.analyzeLead(analyzeLeadDto, scope));
     return {
       success: true,
       data: result,
@@ -62,13 +66,7 @@ export class AiAssistantController {
     @Body() suggestPropertiesDto: SuggestPropertiesDto,
     @CurrentUser() user: any,
   ) {
-    // Add user context if not provided
-    if (!suggestPropertiesDto.userId && !suggestPropertiesDto.teamId) {
-      suggestPropertiesDto.userId = user.id;
-      suggestPropertiesDto.teamId = user.teamId;
-    }
-
-    const suggestions = await this.aiAssistantService.suggestProperties(suggestPropertiesDto);
+    const suggestions = await this.execute(user, scope => this.aiAssistantService.suggestProperties(suggestPropertiesDto, scope));
     return {
       success: true,
       data: {

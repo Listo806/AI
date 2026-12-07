@@ -66,7 +66,7 @@ export default function VacationRentalsUpload() {
   const loadMedia = async () => {
     if (!id) return;
     try {
-      const list = await getPropertyMedia(id);
+      const list = await getPropertyMedia(id, true);
       setMedia(Array.isArray(list) ? list : []);
     } catch {
       setMedia([]);
@@ -76,7 +76,7 @@ export default function VacationRentalsUpload() {
   const loadProperty = async () => {
     setLoading(true);
     try {
-      const property = await apiClient.request(`/properties/${id}`);
+      const property = await apiClient.request(`/properties/private/${id}`);
       const lt = (property.listingType || property.listing_type || '').toLowerCase();
       if (lt !== 'vacation') {
         navigate(`/dashboard/properties/${id}/edit`, { replace: true });

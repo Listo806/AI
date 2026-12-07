@@ -48,7 +48,7 @@ export default function PropertyDetail() {
   const loadMedia = async () => {
     if (!id) return;
     try {
-      const list = await getPropertyMedia(id);
+      const list = await getPropertyMedia(id, true);
       setMedia(Array.isArray(list) ? list : []);
     } catch {
       setMedia([]);
@@ -59,7 +59,7 @@ export default function PropertyDetail() {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiClient.request(`/properties/${id}`);
+      const data = await apiClient.request(`/properties/private/${id}`);
       setProperty(data);
       loadCrmFeedItem();
       await loadMedia();

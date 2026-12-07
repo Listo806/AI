@@ -55,7 +55,7 @@ export class WhatsAppInboundService {
     }
 
     // RULE: Never drop first-time inbound. Create lead if unknown.
-    const lead = await this.twilioWhatsApp.findOrCreateLeadByPhone(from, profileName);
+    const lead = await this.twilioWhatsApp.findOrCreateLeadByPhone(from, profileName, resolved.type === 'agent' ? resolved.agentId : null);
 
     let messageType: 'text' | 'audio' = 'text';
     if (numMedia > 0 && mediaUrl0) {
