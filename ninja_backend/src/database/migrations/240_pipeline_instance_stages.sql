@@ -16,6 +16,6 @@ WITH mapping AS (
  SELECT workspace_id FROM pipeline_workspace_stages GROUP BY workspace_id HAVING count(*)=6 AND count(*) FILTER(WHERE stage_key IN ('new','qualified','proposal','negotiation','won','lost') AND position BETWEEN 1 AND 6)=6
 )
 INSERT INTO pipeline_instance_stages(team_id,workspace_instance_id,stage_key,label,color,position)
- SELECT m.team_id,m.workspace_instance_id,s.stage_key,s.label,s.color,s.position FROM unique_mapping m JOIN valid v USING(workspace_id) JOIN pipeline_workspace_stages s USING(workspace_id)
+ SELECT m.team_id,m.workspace_instance_id,s.stage_key,s.label,s.color,s.position FROM unique_mapping m JOIN valid v ON v.workspace_id::text = m.workspace_id::text JOIN pipeline_workspace_stages s ON s.workspace_id = v.workspace_id
  ON CONFLICT DO NOTHING;
 COMMIT;
