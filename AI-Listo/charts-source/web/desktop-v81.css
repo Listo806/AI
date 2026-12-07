@@ -72,3 +72,24 @@ html.cx81-desktop .cx81-dock[hidden]{display:none!important}
 .cx81-desktop .cx81-dock.has-terminal.has-trading .terminal-tabs button{padding:3px 4px;font-size:10px}
 .cx81-desktop .cx81-dock.has-terminal.has-trading .cx81-trade-slot{left:auto;right:30px;transform:translateY(-50%)}
 }
+
+/* v88: desktop light surfaces and readable toolbar; no dark/mobile overrides. */
+@media(min-width:761px){
+html[data-theme=light]:not(.cx-mobile-chart) article,
+html[data-theme=light]:not(.cx-mobile-chart) article>.toolbar,
+html[data-theme=light]:not(.cx-mobile-chart) article>#chartIndicatorControls,
+html[data-theme=light]:not(.cx-mobile-chart) .chart-shell,
+html[data-theme=light]:not(.cx-mobile-chart) .canvas-wrap,
+html[data-theme=light]:not(.cx-mobile-chart) .rsi-header{background:#fff!important;color:#263442!important}
+html[data-theme=light]:not(.cx-mobile-chart) #chartIndicatorControls :is(.chart-navigation,.timeframes,.actions){color:#263442!important;background:#fff!important}
+html[data-theme=light]:not(.cx-mobile-chart) #chartIndicatorControls :is(button,summary,#chartTicker){color:#263442!important;text-shadow:none!important}
+html[data-theme=light]:not(.cx-mobile-chart) #chartIndicatorControls .timeframes button.active{background:#d8ece7!important;color:#135f4c!important}
+html[data-theme=light]:not(.cx-mobile-chart) #chartIndicatorControls .cx43-menu summary{background:#fff!important;border-color:#cbd5e1!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .market-select{background:#f1f3f5!important;background-image:none!important;color:#17212b!important;text-shadow:none!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .market-select.active{background:#e4f5ef!important;border-color:#369c78!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .market-select.flash-up{background:#d2f1df!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .market-select.flash-down{background:#f8dce3!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .market-select :is(.market-name,.market-price){text-shadow:none!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .price-up .market-price{color:#08784b!important}
+html[data-theme=light]:not(.cx-mobile-chart) #markets .price-down .market-price{color:#c42b45!important}
+}
