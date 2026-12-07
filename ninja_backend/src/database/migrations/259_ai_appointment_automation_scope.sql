@@ -1,3 +1,5 @@
+BEGIN;
+LOCK TABLE public.ai_agent_appointment_rules, public.ai_agent_automations IN SHARE ROW EXCLUSIVE MODE;
 DO $$
 DECLARE src text; dst text; cols text; selected text; updates text;
 BEGIN
@@ -5,6 +7,10 @@ BEGIN
     ('ai_agent_appointment_rules','ai_instance_appointment_rules'),
     ('ai_agent_automations','ai_instance_automations')
   ) AS m(src,dst) LOOP
+    -- Prepare the instance tables before backfill and trigger installation.
+    EXECUTE format('CREATE TABLE public.%I (LIKE public.%I INCLUDING DEFAULTS INCLUDING CONSTRAINTS)', dst, src);
+    EXECUTE format('ALTER TABLE public.%I ADD COLUMN workspace_instance_id uuid NOT NULL, ADD PRIMARY KEY (team_id, workspace_instance_id), ADD FOREIGN KEY (team_id, workspace_instance_id) REFERENCES public.workspace_entitlements(team_id,id) ON DELETE RESTRICT', dst);
+    EXECUTE format('CREATE INDEX ON public.%I (workspace_instance_id)', dst);
     SELECT string_agg(format('%I',attname), ', ' ORDER BY attnum),
            string_agg(format('s.%I',attname), ', ' ORDER BY attnum),
            string_agg(format('%1$I = EXCLUDED.%1$I',attname), ', ' ORDER BY attnum) FILTER (WHERE attname <> 'team_id')

@@ -50,44 +50,27 @@ const DEVELOPMENT_SERVICE_TYPES = [
   "Workflow Automation", "Systems Integration",
 ];
 
-// The plans exactly as the pricing page shows them and the checkout charges
-// them. Structured data may only carry prices that match the live checkout, so
-// the build fails if the pricing page or the backend plan catalogue disagree.
-const PLANS = [
-  { key: "solo", name: "Solo", activation: 11, monthly: 127 },
-  { key: "team", name: "Business", activation: 22, monthly: 297 },
-  { key: "growth", name: "Scale", activation: 33, monthly: 497 },
-];
+// Only the public direct-paid Solo offer is rendered on Pricing.jsx.
+// Legacy trial plans remain available in checkout but are not public offers.
+const PLANS = [{ key: "solo", name: "Solo", monthly: 157, annual: 804 }];
+
 function assertPricesMatchTheCheckout() {
-  const src = fs.readFileSync("src/pages/common/Pricing.jsx", "utf8");
-  // The prices the page renders live in its `billingPrices` table.
-  const start = src.indexOf("billingPrices = {");
-  const page = start >= 0 ? src.slice(start, src.indexOf("\n  };", start)) : "";
+  const p = PLANS[0];
+  const pricing = fs.readFileSync("src/pages/common/Pricing.jsx", "utf8");
+  const checkout = fs.readFileSync("src/pages/checkout/CheckoutPage.jsx", "utf8");
   const problems = [];
-  for (const p of PLANS) {
-    const block = page.match(new RegExp(`\\b${p.key}:\\s*\\{([^}]*)\\}`));
-    const activation = block && block[1].match(/activation:\s*(\d+)/);
-    const monthly = block && block[1].match(/monthly:\s*(\d+)/);
-    if (!activation || Number(activation[1]) !== p.activation || !monthly || Number(monthly[1]) !== p.monthly) {
-      problems.push(`${p.name} on the pricing page`);
-    }
+  const visible = pricing.match(/cycle === "annual" \? "\$(\d+)" : "\$(\d+)"/);
+  const annual = pricing.match(/\$(\d+) billed annually/);
+  const direct = checkout.match(/const directAmount = billing === "annual" \? (\d+) : (\d+)/);
+  if (!visible || Number(visible[1]) * 12 !== p.annual || Number(visible[2]) !== p.monthly || !annual || Number(annual[1]) !== p.annual || !pricing.includes('source=direct-paid')) problems.push("public Solo pricing");
+  if (!direct || Number(direct[1]) !== p.annual || Number(direct[2]) !== p.monthly || !checkout.includes('planKey: directPaid ? "solo-paid"')) problems.push("Solo direct-paid checkout");
+  const backend = path.resolve("../ninja_backend/src/nuvei/nuvei.service.ts");
+  if (fs.existsSync(backend)) {
+    const src = fs.readFileSync(backend, "utf8");
+    const amounts = [...src.matchAll(/plan\.key === 'solo-paid' \? \(billingCycle === 'annual' \? (\d+) : (\d+)\)/g)];
+    if (amounts.length < 2 || amounts.some(m => Number(m[1]) !== p.annual || Number(m[2]) !== p.monthly)) problems.push("Solo direct-paid backend charge or renewal");
   }
-  // The backend catalogue drives the Nuvei checkout. It is in the same
-  // repository; when it is present, it must agree too.
-  const catalogue = path.resolve("../ninja_backend/src/plans/plan-config.ts");
-  if (fs.existsSync(catalogue)) {
-    const src = fs.readFileSync(catalogue, "utf8");
-    for (const p of PLANS) {
-      const re = new RegExp(`introCents:\\s*${p.activation * 100},\\s*monthlyCents:\\s*${p.monthly * 100}\\b`);
-      if (!re.test(src)) problems.push(`${p.name} in the checkout plan catalogue`);
-    }
-  }
-  if (problems.length) {
-    throw new Error(
-      `Pricing structured data no longer matches: ${problems.join(", ")}. ` +
-        "Update PLANS in scripts/build-seo.mjs only after confirming the live checkout prices.",
-    );
-  }
+  if (problems.length) throw new Error(`Pricing structured data no longer matches: ${problems.join(", ")}. Confirm checkout prices before updating PLANS.`);
 }
 
 // The homepage FAQ, read from the page itself so the FAQPage markup can only
@@ -147,30 +130,10 @@ function breadcrumbs(page, code) {
 }
 
 function planOffers(url) {
-  return PLANS.map((p) => ({
-    "@type": "Offer",
-    name: `${p.name} plan`,
-    url,
-    price: String(p.monthly),
-    priceCurrency: "USD",
-    availability: "https://schema.org/InStock",
-    priceSpecification: [
-      {
-        "@type": "UnitPriceSpecification",
-        name: "One-time activation",
-        price: String(p.activation),
-        priceCurrency: "USD",
-      },
-      {
-        "@type": "UnitPriceSpecification",
-        name: "Monthly subscription after the 14-day trial",
-        price: String(p.monthly),
-        priceCurrency: "USD",
-        unitCode: "MON",
-        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
-      },
-    ],
-  }));
+  return PLANS.flatMap(p => [
+    { "@type": "Offer", name: `${p.name} monthly subscription`, url, price: String(p.monthly), priceCurrency: "USD", priceSpecification: { "@type": "UnitPriceSpecification", price: String(p.monthly), priceCurrency: "USD", unitCode: "MON" } },
+    { "@type": "Offer", name: `${p.name} annual subscription`, url, price: String(p.annual), priceCurrency: "USD", priceSpecification: { "@type": "UnitPriceSpecification", price: String(p.annual), priceCurrency: "USD", unitCode: "ANN" } },
+  ]);
 }
 
 // The structured data a page can honestly carry.
@@ -215,14 +178,7 @@ function structuredData(page, code, url) {
         description: CRM_DESCRIPTION,
         featureList: CRM_FEATURES,
         publisher: { "@id": ORG_ID },
-        offers: {
-          "@type": "AggregateOffer",
-          lowPrice: String(Math.min(...PLANS.map((p) => p.monthly))),
-          highPrice: String(Math.max(...PLANS.map((p) => p.monthly))),
-          priceCurrency: "USD",
-          offerCount: String(PLANS.length),
-          url: urlFor("/pricing", code),
-        },
+        offers: planOffers(urlFor("/pricing", code)),
       },
       {
         "@context": "https://schema.org",
