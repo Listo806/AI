@@ -227,3 +227,15 @@ html.cx81-desktop .cx81-dock.has-trading{isolation:isolate;z-index:7}
 html.cx81-desktop .cx81-trade-slot,html.cx81-desktop .cx81-trade-slot .one-click-panel{pointer-events:auto}
 html.cx81-desktop .cx81-trade-slot .one-click-side:not(:disabled){pointer-events:auto;cursor:pointer}
 html.cx81-desktop .cx81-trade-slot .one-click-side:disabled{cursor:wait}
+
+/* v99: desktop terminal typography and column alignment. */
+.cx81-desktop .terminal-table{table-layout:auto;font-size:11px;font-variant-numeric:tabular-nums}
+.cx81-desktop .terminal-table th,.cx81-desktop .terminal-table td{padding:5px 8px}
+.cx81-desktop .terminal-table th:nth-child(2){width:16%}
+.cx81-desktop .terminal-table th:nth-child(1){width:9%}
+.cx81-desktop .terminal-table th:nth-child(3){width:6%}
+.cx81-desktop .terminal-table th:nth-child(5){width:9%}
+.cx81-desktop .terminal-table th:last-child{width:28px}
+.cx81-desktop .terminal-account-summary{gap:8px 18px;padding:8px 10px;flex-wrap:wrap;font-size:11px}
+.cx81-desktop .terminal-account-summary>span{display:inline-flex;gap:3px;align-items:baseline}
+.cx81-desktop .terminal-table .terminal-account-cell{padding:0}
