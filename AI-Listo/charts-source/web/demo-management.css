@@ -34,3 +34,12 @@
 .cx71-manage .cx77-confirm button.cx77-reset{background:#ef535b!important;border-color:#ef535b!important;color:#fff!important}
 .cx71-manage .cx77-feedback{color:#42d7a0!important;font-size:13px;margin:0}
 }
+/* v91: shadow-root mobile theme follows document preference. */
+@media(max-width:760px){
+:host([data-theme=light]) .cx47-demo.cx71-manage,:host([data-theme=light]) .cx71-manage :is(header,main,.cx71-account,.cx71-add-menu,.cx77-panel){background:#fff!important;color:#18283a!important;border-color:#d5dde5!important}
+:host([data-theme=light]) .cx71-manage :is(strong,span,p,h3,small,button,input,select){color:#18283a!important;text-shadow:none!important;border-color:#d5dde5!important}
+:host([data-theme=light]) .cx71-manage :is(button,input,select){background:#f4f7fa!important}
+:host([data-theme=light]) .cx71-manage :is(.cx71-start,.cx71-plus,.cx77-active,.chosen,.primary){background:#e3f4ef!important;color:#087e78!important;border-color:#9acfc3!important}
+:host([data-theme=light]) .cx71-manage :is(small,.cx77-panel p,.cx77-detail span){color:#526579!important}
+:host([data-theme=light]) .cx71-manage .cx77-confirm button.cx77-reset{background:#f7dce1!important;color:#a52d40!important}
+}

@@ -147,3 +147,34 @@ html[data-theme=light].cx-mobile-chart body #cxMobileMTFStrip>.cx-mobile-mtf-cel
 html[data-theme=light].cx-mobile-chart body .cx-mobile-quote:not(.negative) :is(.cx-mobile-price,.cx-mobile-change){color:#08784b!important}
 html[data-theme=light].cx-mobile-chart body .cx-mobile-quote.negative :is(.cx-mobile-price,.cx-mobile-change){color:#c94559!important}
 }
+
+/* v91: mobile-only light theme, including dynamically mounted workspace views. */
+@media(max-width:760px){
+html[data-theme=light]{--ml-bg:#fff;--ml-card:#f4f7fa;--ml-text:#18283a;--ml-muted:#526579;--ml-border:#d5dde5;--ml-accent:#087e78}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet,.cx-mobile-ticker-switcher,.cx-mobile-menu-panel,.cx-mobile-style,.h86-menu,.cx76-menu,.cx65-sheet,.cx61-bulk,.cx61-position-sheet,.cx99-account-toast){background:var(--ml-bg)!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important;text-shadow:none!important}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet,.cx-mobile-ticker-switcher,.cx-mobile-menu-panel,.cx-mobile-style,.h86-menu,.cx76-menu) :is(h1,h2,h3,h4,header,strong,span,p,label,small,time,summary,button,input,select,option,td,th,div){color:var(--ml-text)!important;text-shadow:none!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet,.cx-mobile-ticker-switcher,.cx-mobile-menu-panel,.h86-menu,.cx76-menu) :is(button,input,select,option){background:var(--ml-card)!important;background-image:none!important;color:var(--ml-text)!important;box-shadow:none!important}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet) :is(small,time,.cx64-muted,.cx66-ex-note,.cx81-simulation,.r63-note,.cx-ind-footnote,.cx-new-order-note,.cx-new-order-warning,.cx-new-order-sample,.hempty){color:var(--ml-muted)!important}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet) :is(.cx64-head,.cx75-posbar,.cx75-market,.h96-details,.r64-track,.cx69-searchbox,.cx-new-order-expand,.cx-ind-header,.cx-ind-section-heading){background:var(--ml-card)!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body :is(.cx64-page,.cx-indicator-screen,.cx-new-order-sheet,.cx-mobile-ticker-switcher,.h86-menu,.cx76-menu) :is(.active,.selected,.is-current,[aria-selected=true],[aria-pressed=true],.cx64-accent,.cx64-done,.cx65-result,.cx-ind-section-heading){color:var(--ml-accent)!important;background:#e3f4ef!important;border-color:#9acfc3!important}
+html[data-theme=light] body :is(.cx64-page,.cx-new-order-sheet) :is(.cx65-green,.hgreen,.r63-equity,.cx-new-order-buy){color:#08784b!important}
+html[data-theme=light] body :is(.cx64-page,.cx-new-order-sheet) :is(.cx65-red,.hred,.cx-new-order-sell){color:#b83248!important}
+html[data-theme=light] body :is(.cx64-page,.cx-new-order-sheet) :is(.cx65-green,.hgreen,.cx65-red,.hred) *{color:inherit!important}
+html[data-theme=light] body :is(.cx64-page,.cx-new-order-sheet) :is(.cx64-remove,.cx61-close,.cx-new-order-sell){background:#f7dce1!important;color:#a52d40!important}
+html[data-theme=light] body .cx-new-order-sheet .cx-new-order-buy{background:#d2f1e3!important;color:#086544!important}
+html[data-theme=light] body .cx64-page .cx66-execution .cx66-ex-actions button.cx65-red{color:#b83248!important}
+html[data-theme=light] body .cx64-page .cx66-execution .cx66-ex-actions button.cx65-green{color:#08784b!important}
+html[data-theme=light] body .cx64-page .cx66-execution .cx66-ex-actions button :is(strong,small){color:inherit!important}
+html[data-theme=light] body :is(.h86-menu,.period .h86-menu)::before{background:#fff!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body .cx-mobile-ticker-switcher .cx-mobile-ticker-choice{background:#fff!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body .cx-mobile-ticker-switcher .cx-mobile-ticker-choice.is-current{background:#e3f4ef!important;color:var(--ml-accent)!important}
+html[data-theme=light] body :is(.one-click-volume,.one-click-volume input,.one-click-volume button,.cx-order-details-toggle,.cx-order-draft,.cx-order-draft input,.cx-order-draft select,.cx-order-draft button){background:var(--ml-card)!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body #chartDayCaptionLayer .chart-day-caption{background:#edf2f7!important;color:var(--ml-text)!important;text-shadow:none!important}
+html[data-theme=light] body #calendarDialog[open],html[data-theme=light] body #calendarDialog[open] :is(.cal-body,.cal-table-wrap,.cx65-cal-cards,.cx66-cal-controls,.cal-controls,.cal-detail,.cal-foot,.cx66-news,.cx66-cal-head,.cx66-cal-bottom,.cx65-cal-card,.cx69-cal-search,.cx66-week,.cx66-cal-filterrow,.cal-next){background:#fff!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body #calendarDialog[open] :is(button,input,select,option){background:var(--ml-card)!important;color:var(--ml-text)!important;border-color:var(--ml-border)!important}
+html[data-theme=light] body #calendarDialog[open] :is(.v50-event-name,.cx66-event-title,.cx65-cal-values strong,.cx66-week strong,.cx66-cal-heading,h2,h3){color:var(--ml-text)!important}
+html[data-theme=light] body #calendarDialog[open] :is(small,.cal-sub,.cal-foot,.cal-detail p,.cal-detail small,.cal-message,.cx66-event-badges,.cx66-event-badges .impact){color:var(--ml-muted)!important}
+html[data-theme=light] body #calendarDialog[open] :is(a,.cx65-cal-actions button,.cx66-week button:last-child,.v51-source-notes summary,.cx65-cal-day){background:#edf7f5!important;color:var(--ml-accent)!important}
+html[data-theme=light] body #calendarDialog[open] :is(button[aria-pressed=true],.cx66-cal-bottom>button.active){background:#e3f4ef!important;color:var(--ml-accent)!important}
+html[data-theme=light] body #calendarDialog[open] .cx66-cal-bottom>button.active>small{color:var(--ml-accent)!important}
+}
