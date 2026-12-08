@@ -1,3 +1,4 @@
+import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
 import { useLocaleSwitch } from "../../i18n/useLocaleSwitch";
 import { Link, useLocation } from "react-router-dom";
@@ -1224,6 +1225,8 @@ export default function LandingMobile() {
           />
         </div>
       </section>
+
+      <BusinessGrowthSection lang={lang} />
 
       {/* SPECIALIZED WORKSPACES */}
       <section id="features" className="m-specialized-workspaces">

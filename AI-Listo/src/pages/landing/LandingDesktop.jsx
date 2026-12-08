@@ -1,3 +1,4 @@
+import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
 import { useLocaleSwitch } from "../../i18n/useLocaleSwitch";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -1794,7 +1795,7 @@ export default function Landing() {
         </div>
       </header>
 
-      <section className="hero mt-30-">
+      <section className="hero mt-30- cx-reference-hero">
         <div className="hero-container">
           <div className="hero-left">
             <div className="hero-left-in">
@@ -1817,7 +1818,7 @@ export default function Landing() {
               </div>
 
               <div className="hero-checks ul hero-approved-checks">
-                {heroCopy.checks.map((item) => <div className="check-item" key={item}><span className="check"><CheckCircle size={20}/></span><span>{item}</span></div>)}
+                {heroCopy.checks.map((item) => <div className="check-item" key={item}><span className="check"><Check size={20} strokeWidth={2.5}/></span><span>{item}</span></div>)}
               </div>
             </div>
           </div>
@@ -1827,40 +1828,16 @@ export default function Landing() {
               <img
                 src={herorightImg}
                 alt="Cortexa Agentic CRM dashboard with AI command center, lead, pipeline and revenue metrics"
-                width="989"
-                height="765"
-                fetchpriority="high"
+                width="680"
+                height="621"
+                fetchPriority="high"
               />
             </div>
           </div>
         </div>
-        <div className="hero-tags">
-          <div className="tags-item">
-            <UserPlus className="icon blue" />
-            <span>{tr.heroTag1}</span>
-          </div>
-          <div className="tags-item">
-            <RefreshCcw className="icon purple" />
-            <span>{tr.heroTag2}</span>
-          </div>
-          <div className="tags-item">
-            <DollarSign className="icon green" />
-            <span>{tr.heroTag3}</span>
-          </div>
-          <div className="tags-item">
-            <ChartColumn className="icon green" />
-            <span>{tr.heroTag4}</span>
-          </div>
-          <div className="tags-item">
-            <MessageCircleCheck className="icon green" />
-            <span>{tr.heroTag5}</span>
-          </div>
-          <div className="tags-item">
-            <ShieldX className="icon green" />
-            <span>{tr.heroTag6}</span>
-          </div>
-        </div>
       </section>
+
+      <BusinessGrowthSection lang={lang} />
 
       {/* CORTEXA SPECIALIZED WORKSPACES */}
       <section id="features" className="cx-workspaces-showcase">
