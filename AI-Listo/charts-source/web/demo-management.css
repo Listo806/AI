@@ -43,3 +43,4 @@
 :host([data-theme=light]) .cx71-manage :is(small,.cx77-panel p,.cx77-detail span){color:#526579!important}
 :host([data-theme=light]) .cx71-manage .cx77-confirm button.cx77-reset{background:#f7dce1!important;color:#a52d40!important}
 }
+:host([data-theme=light]) .cx71-manage .account-heading .demo-badge{background:#d9f2e9!important;color:#075e4d!important;border-color:#9acfc3!important}

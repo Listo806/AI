@@ -178,3 +178,17 @@ html[data-theme=light] body #calendarDialog[open] :is(a,.cx65-cal-actions button
 html[data-theme=light] body #calendarDialog[open] :is(button[aria-pressed=true],.cx66-cal-bottom>button.active){background:#e3f4ef!important;color:var(--ml-accent)!important}
 html[data-theme=light] body #calendarDialog[open] .cx66-cal-bottom>button.active>small{color:var(--ml-accent)!important}
 }
+/* v92: explicit overrides for high-specificity legacy mobile rules. */
+@media(max-width:760px){
+html[data-theme=light] body .cx64-page[data-view=history][data-history-tab],html[data-theme=light] body .cx64-page.report63[data-view=history]{background:#fff!important;color:#18283a!important}
+html[data-theme=light] body .cx-new-order-overlay .cx-new-order-head{background:#fff!important;color:#18283a!important}
+html[data-theme=light] body .cx-new-order-overlay .cx-new-order-head small{color:#526579!important}
+html[data-theme=light] body .cx64-page[data-view=watch] .cx75-market :is([data-trend=up],[data-trend=up] *){color:#08784b!important}
+html[data-theme=light] body .cx64-page[data-view=watch] .cx75-market :is([data-trend=down],[data-trend=down] *){color:#b83248!important}
+html[data-theme=light] body .cx64-page[data-view=watch] .cx75-market :is(.cx75-spread,.cx75-low,.cx75-high){color:#526579!important}
+html[data-theme=light] body .cx64-page .cx66-execution :is(small,.cx66-ex-note){color:#526579!important}
+html[data-theme=light] body .cx64-page .cx66-execution input::placeholder{color:#526579!important;opacity:1}
+html[data-theme=light] body #calendarDialog[open] :is(.cx65-cal-values small,.cx66-event-badges,.cx66-event-badges span,.cal-foot,.cal-foot *){color:#526579!important}
+html[data-theme=light] body #calendarDialog[open] .cx66-event-badges span{background:#edf2f7!important}
+html[data-theme=light] body #calendarDialog[open] .cal-foot a{color:#087e78!important}
+}

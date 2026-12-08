@@ -29,7 +29,7 @@ else{
  };
  const sharedFetch=(input,options={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
-  if((options.method||'GET')==='GET'&&(url.hostname==='biquote.io'||(url.origin===location.origin&&['/api/candles','/api/quotes'].includes(url.pathname))))return ChartGridHost.request(url.href,options).then(result=>new Response(result.body,{status:result.status,statusText:result.statusText,headers:result.headers}));
+  if((options.method||'GET')==='GET'&&(url.hostname==='biquote.io'||(url.origin===location.origin&&['/api/candles','/api/quotes','/charts/app/api/candles','/charts/app/api/quotes'].includes(url.pathname))))return ChartGridHost.request(url.href,options).then(result=>new Response(result.body,{status:result.status,statusText:result.statusText,headers:result.headers}));
   return nativeFetch(input,options);
  };
  window.fetch=sharedFetch;
@@ -38,7 +38,7 @@ if(ChartEmbed){
  const nativeFetch=window.fetch.bind(window);
  window.fetch=(input,options={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
-  if((options.method||'GET')==='GET'&&(url.hostname==='biquote.io'||(url.origin===location.origin&&['/api/candles','/api/quotes'].includes(url.pathname))))return parent.ChartGridHost.request(url.href,options).then(result=>new Response(result.body,{status:result.status,statusText:result.statusText,headers:result.headers}));
+  if((options.method||'GET')==='GET'&&(url.hostname==='biquote.io'||(url.origin===location.origin&&['/api/candles','/api/quotes','/charts/app/api/candles','/charts/app/api/quotes'].includes(url.pathname))))return parent.ChartGridHost.request(url.href,options).then(result=>new Response(result.body,{status:result.status,statusText:result.statusText,headers:result.headers}));
   return nativeFetch(input,options);
  };
 }
