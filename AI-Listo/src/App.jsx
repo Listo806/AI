@@ -46,7 +46,7 @@ import ResetPassword from "./pages/auth/ResetPassword";
 import AcceptInvite from "./pages/team/AcceptInvite";
 import ActivateFree from "./pages/common/ActivateFree";
 
-import Dashboard from "./pages/dashboard/Dashboard";
+
 import Leads from "./pages/leads/LeadsList";
 import PropertiesList from "./pages/properties/PropertiesList";
 import PropertyForm from "./pages/properties/PropertyForm";
@@ -398,7 +398,7 @@ function AppRoutes() {
         <Route index element={<DashboardIndexRedirect />} />
 
         {/* Dashboard Home Route - Actual dashboard page */}
-        <Route path="home" element={<Dashboard />} />
+        <Route path="home" element={<DashboardIndexRedirect />} />
 
         {/* Leads Routes */}
         <Route path="leads" element={<LeadsList />} />

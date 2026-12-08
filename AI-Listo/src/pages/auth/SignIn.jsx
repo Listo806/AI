@@ -8,7 +8,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 function safeNext(raw) {
   const v = String(raw || '');
   if (/^\/[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(v)) return v;
-  return '/dashboard/home';
+  return '/dashboard';
 }
 import './Auth.css';
 import { Eye, EyeOff } from 'lucide-react';

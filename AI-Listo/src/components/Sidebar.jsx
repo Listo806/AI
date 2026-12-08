@@ -8,7 +8,7 @@ import { usePlan } from "../context/PlanContext";
 import { useAiUnits } from "../context/AiUnitsContext";
 import { LockBadge } from "./FeatureLock";
 import { openFeatureAddOns, FEATURE_TO_ADDON } from "./FeatureAddOns";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import workspaceApi from "../api/workspaceApi";
 import apiClient from "../api/apiClient";
 import { whatsappUiMode, primaryRouteIsQr } from "../config/whatsappUi";
@@ -96,6 +96,7 @@ export default function Sidebar({
   onToggleCollapse,
   workspacePanelOpen = false,
   onToggleWorkspacePanel,
+  onCloseWorkspacePanel,
 }) {
   const { t } = useTranslation();
   const { user, loading } = useAuth();
@@ -123,7 +124,27 @@ export default function Sidebar({
   });
 
   const [hoveredWorkspace, setHoveredWorkspace] = useState(null);
-  useEffect(() => { if (!workspacePanelOpen) setHoveredWorkspace(null); }, [workspacePanelOpen]);
+  const addWorkspaceRef = useRef(null);
+  const flyoutRef = useRef(null);
+  const leaveTimer = useRef(null);
+  const cancelFlyoutClose = () => clearTimeout(leaveTimer.current);
+  const scheduleFlyoutClose = (event) => {
+    if (event.pointerType !== "mouse") return;
+    cancelFlyoutClose();
+    leaveTimer.current = setTimeout(() => {
+      if (!addWorkspaceRef.current?.matches(":hover") && !flyoutRef.current?.matches(":hover")) onCloseWorkspacePanel?.();
+    }, 250);
+  };
+  useEffect(() => {
+    if (!workspacePanelOpen) return;
+    const outside = (event) => {
+      if (!addWorkspaceRef.current?.contains(event.target) && !flyoutRef.current?.contains(event.target)) onCloseWorkspacePanel?.();
+    };
+    const escape = (event) => { if (event.key === "Escape") onCloseWorkspacePanel?.(); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { cancelFlyoutClose(); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [workspacePanelOpen, onCloseWorkspacePanel]);
 
   // Super Admin QA mode:
   // false = internal/admin view (all workspaces available to Super Admin)
@@ -1214,7 +1235,7 @@ export default function Sidebar({
           )}
           {/*!isCollapsed && <div className="crm-nav-fix-label">{t("nav.core")}</div>*/}
           <NavLink
-            to={selectedWorkspace?.path || "/dashboard"}
+            to={isInternalAccount(user) ? "/dashboard/admin/customers" : selectedWorkspace?.path || "/dashboard"}
             end
             className={({ isActive }) => `crm-nav-link crm-selected-workspace ${isActive ? "active" : ""}`}
             onClick={onClose}
@@ -1372,7 +1393,7 @@ export default function Sidebar({
             )}
           </button>
 
-          <button type="button" className="crm-nav-link crm-add-workspace-link" aria-expanded={workspacePanelOpen} aria-controls="crm-add-workspace-panel" title="Add workspace" onClick={onToggleWorkspacePanel}>
+          <button type="button" className="crm-nav-link crm-add-workspace-link" aria-expanded={workspacePanelOpen} aria-controls="crm-add-workspace-panel" title="Add workspace" ref={addWorkspaceRef} onPointerEnter={cancelFlyoutClose} onPointerLeave={scheduleFlyoutClose} onClick={onToggleWorkspacePanel}>
             <SidebarIcon name="layers" className="crm-nav-icon" />
             {!isCollapsed && <span className="crm-nav-label">Add workspace</span>}
           </button>
@@ -1540,20 +1561,24 @@ export default function Sidebar({
 
 
       {workspacePanelOpen && (
-        <aside id="crm-add-workspace-panel" className={`crm-add-workspace-panel ${isOpen ? "open" : ""}`} aria-label="Add workspace">
+        <aside id="crm-add-workspace-panel" className={`crm-add-workspace-panel ${isOpen ? "open" : ""}`} aria-label="Add workspace" ref={flyoutRef} onPointerEnter={cancelFlyoutClose} onPointerLeave={scheduleFlyoutClose}>
           <h2>Add workspace</h2>
           <div className="crm-add-workspace-list">
             {workspaceItems.filter((workspace) => workspace.id !== "lead-generator").map((workspace) => (
-              <button type="button" key={workspace.id} onClick={() => { if (isSuperAdminAccount && !previewWorkspacesAsCustomer) { setHoveredWorkspace(null); navigate(workspace.path); } else { setHoveredWorkspace(workspace); } }}>{workspace.label}</button>
+              <button type="button" key={workspace.id} onClick={() => { cancelFlyoutClose(); setHoveredWorkspace(workspace); onCloseWorkspacePanel?.(); }}>{workspace.label}</button>
             ))}
           </div>
         </aside>
       )}
       {manageWorkspace && <WorkspaceMembers key={manageWorkspace.workspaceInstanceId} workspace={manageWorkspace} onClose={() => setManageWorkspace(null)} />}
-      {workspacePanelOpen && hoveredWorkspace && (!isSuperAdminAccount || previewWorkspacesAsCustomer) && (
+      {hoveredWorkspace && (
         <div className="crm-workspace-stage-backdrop" onClick={() => setHoveredWorkspace(null)}>
           <section role="dialog" aria-modal="true" aria-labelledby="crm-workspace-stage-title" className="crm-workspace-stage" onClick={(event) => event.stopPropagation()}>
-            <h2 id="crm-workspace-stage-title">Add workspace</h2>
+            <h2 id="crm-workspace-stage-title">Add {hoveredWorkspace.label}?</h2>
+            {isSuperAdminAccount && !previewWorkspacesAsCustomer ? <>
+              <p>Open {hoveredWorkspace.label} using your existing administrator access.</p>
+              <div className="crm-workspace-quote-actions"><button type="button" onClick={() => setHoveredWorkspace(null)}>Cancel</button><button type="button" className="crm-workspace-confirm" onClick={() => { const path = hoveredWorkspace.path; setHoveredWorkspace(null); onClose?.(); navigate(path); }}>Open workspace</button></div>
+            </> : <>
             <p>Workspace selected: <strong>{hoveredWorkspace.label}</strong></p>
             <WorkspaceBankQuote key={hoveredWorkspace.id} workspaceId={catalogIdFor(hoveredWorkspace.id)} onCancel={() => setHoveredWorkspace(null)} onActivated={async instanceId => {
               const result = await workspaceApi.getInstances();
@@ -1567,7 +1592,7 @@ export default function Sidebar({
               onClose?.();
               window.location.assign(instance.route);
             }} />
-
+            </>}
           </section>
         </div>
       )}

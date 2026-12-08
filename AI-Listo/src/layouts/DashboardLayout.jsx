@@ -244,6 +244,7 @@ export default function DashboardLayout() {
     setSidebarCollapsed(!sidebarCollapsed);
   };
 
+  useEffect(() => { setWorkspacePanelOpen(false); }, [sidebarCollapsed, location.pathname]);
   const pageTitle = getPageTitle(location.pathname);
 
   useEffect(() => {
@@ -262,7 +263,8 @@ export default function DashboardLayout() {
         isCollapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
         workspacePanelOpen={workspacePanelOpen}
-        onToggleWorkspacePanel={() => setWorkspacePanelOpen((open) => !open)}
+        onToggleWorkspacePanel={() => { if (sidebarCollapsed) setSidebarCollapsed(false); setWorkspacePanelOpen((open) => !open); }}
+        onCloseWorkspacePanel={() => setWorkspacePanelOpen(false)}
       />
       <div className="crm-main">
         {workspaceActivated && <div className="crm-workspace-success" role="status">Workspace activated successfully.</div>}

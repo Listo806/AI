@@ -84,8 +84,8 @@ export function AuthProvider({ children }) {
       owner: '/dashboard/whatsapp',
       agent: '/dashboard/whatsapp',
       developer: '/dashboard/whatsapp',
-      admin: '/dashboard/admin/listings',
-      super_admin: '/dashboard/admin/listings',
+      admin: '/dashboard/admin/customers',
+      super_admin: '/dashboard/admin/customers',
       wholesaler: '/dashboard/wholesalers',
       investor: '/dashboard/investors',
       va: '/dashboard/properties',
@@ -149,7 +149,7 @@ export function AuthProvider({ children }) {
 
           // Internal staff land in the admin area whatever their customer role is.
           if (isInternalAccount(u)) {
-            navigate('/dashboard/admin/listings');
+            navigate('/dashboard/admin/customers');
             return response;
           }
 
@@ -165,7 +165,7 @@ export function AuthProvider({ children }) {
           try {
             const settings = await apiClient.request('/settings/me');
             const preferred = settings?.preferences?.defaultLandingPage;
-            if (preferred && typeof preferred === 'string' && preferred.startsWith('/dashboard')) {
+            if (preferred && typeof preferred === 'string' && preferred.startsWith('/dashboard') && preferred !== '/dashboard/home') {
               navigate(preferred);
               return response;
             }
@@ -179,7 +179,7 @@ export function AuthProvider({ children }) {
           } else if (role === 'va_uploader') {
             navigate('/dashboard/va-upload');
           } else if (role === 'super_admin' || role === 'admin') {
-            navigate('/dashboard/admin/listings');
+            navigate('/dashboard/admin/customers');
           } else if (role === 'user') {
             navigate(getDashboardPath(role));
           } else {
@@ -214,7 +214,7 @@ export function AuthProvider({ children }) {
       const u = response.user || {};
 
       if (isInternalAccount(u)) {
-        navigate('/dashboard/admin/listings');
+        navigate('/dashboard/admin/customers');
         return response;
       }
 
