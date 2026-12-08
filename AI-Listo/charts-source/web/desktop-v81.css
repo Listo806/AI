@@ -221,3 +221,9 @@ html.cx81-desktop:not(.multi-chart-mode) article:has(.chart-shell.osc-pane-colla
 html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading){flex:0 0 0!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important}
 html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>:is(.toolbar,#chartIndicatorControls,.market-heading),html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>#chartIndicatorControls :is(.chart-navigation,.timeframes,.actions),html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>.toolbar #markets{background:transparent!important;background-image:none!important;box-shadow:none!important}
 }
+
+/* v97: keep dock trading controls above the chart and terminal header. */
+html.cx81-desktop .cx81-dock.has-trading{isolation:isolate;z-index:7}
+html.cx81-desktop .cx81-trade-slot,html.cx81-desktop .cx81-trade-slot .one-click-panel{pointer-events:auto}
+html.cx81-desktop .cx81-trade-slot .one-click-side:not(:disabled){pointer-events:auto;cursor:pointer}
+html.cx81-desktop .cx81-trade-slot .one-click-side:disabled{cursor:wait}

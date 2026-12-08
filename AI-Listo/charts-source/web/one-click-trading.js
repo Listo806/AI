@@ -66,8 +66,21 @@
  window.addEventListener('cortexa-one-click-quote',syncPrices);
  syncPrices();
  volume.append(down,input,up);panel.append(sell,volume,buy,lotPopup);
- window.addEventListener('cortexa-demo-selected',()=>{for(const b of [buy,sell]){b.disabled=false;b.title='Simulated trading';b.setAttribute('aria-label',b===buy?'Demo BUY':'Demo SELL');}});
- for(const [b,side] of [[buy,'buy'],[sell,'sell']])b.addEventListener('click',async()=>{try{if(!window.CortexaPractice)throw Error('Demo trading unavailable');const result=await window.CortexaPractice.order({action:'market',symbol:window.CortexaOneClickQuote?.()?.symbol,side,volume:Number(input.value)});if(result){const n=make('div','','Demo order filled');n.setAttribute('role','status');Object.assign(n.style,{position:'fixed',bottom:'80px',left:'10%',right:'10%',background:'#203342',color:'#fff',padding:'12px',zIndex:99999});document.body.append(n);setTimeout(()=>n.remove(),3000);}}catch(e){const n=make('div','',e.message);n.setAttribute('role','status');Object.assign(n.style,{position:'fixed',bottom:'80px',left:'10%',right:'10%',background:'#203342',color:'#fff',padding:'12px',zIndex:99999});document.body.append(n);setTimeout(()=>n.remove(),5000);}});
+ window.addEventListener('cortexa-demo-selected',()=>{for(const b of [buy,sell]){b.disabled=submitting;b.title='Simulated trading';b.setAttribute('aria-label',b===buy?'Demo BUY':'Demo SELL');}});
+ let submitting=false;
+ function tradeNotice(message,failed=false){const n=make('div','',message);n.setAttribute('role',failed?'alert':'status');Object.assign(n.style,{position:'fixed',bottom:'80px',left:'10%',right:'10%',background:'#203342',color:'#fff',padding:'12px',zIndex:99999});document.body.append(n);setTimeout(()=>n.remove(),failed?5000:3000);}
+ for(const [b,side] of [[buy,'buy'],[sell,'sell']])b.addEventListener('click',async e=>{
+  e.preventDefault();e.stopPropagation();if(submitting||embedded)return;
+  const api=window.CortexaPractice,quote=window.CortexaOneClickQuote?.(),lots=Number(input.value);
+  if(!api){tradeNotice('Demo trading unavailable',true);return;}
+  if(!quote?.symbol){tradeNotice('Select a market with an available quote',true);return;}
+  if(!Number.isFinite(lots)||lots<.01||lots>100){tradeNotice('Volume must be between 0.01 and 100 lots.',true);return;}
+  submitting=true;buy.disabled=sell.disabled=true;
+  try{const result=await api.order({action:'market',symbol:quote.symbol,side,volume:lots,sl:null,tp:null});if(!result)return;
+   if(matchMedia('(min-width:761px)').matches)window.CortexaDesktopTerminal?.showPositions();
+   tradeNotice('Demo '+side.toUpperCase()+' filled · Execution price: '+result.price);
+  }catch(e){tradeNotice(e.message,true);}finally{submitting=false;buy.disabled=sell.disabled=false;}
+ });
  // Draft order details: intentionally never submit without a verified broker adapter.
  const orderDetails=make('section','cx-order-draft');orderDetails.hidden=true;
  const orderHeading=make('div','cx-order-draft-heading');
