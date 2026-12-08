@@ -213,3 +213,11 @@ html[data-theme=light] body #calendarDialog[open] :is(input,select)::placeholder
 html.cx81-desktop[data-theme=light] article>.toolbar{background:transparent!important;background-image:none!important;box-shadow:none!important}
 html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading){height:0;min-height:0;padding:0;border:0;background:transparent;overflow:visible;z-index:5}
 html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading) .cx81-toggle-slot{position:absolute;bottom:2px;left:5px}
+
+/* v95: collapsed oscillator and trading controls overlay the chart without reserving a strip. */
+@media(min-width:761px){
+html.cx81-desktop:not(.multi-chart-mode) article:has(.cx81-dock:not(.has-terminal):not(.has-trading)) .chart-shell.osc-pane-collapsed>.rsi-header{position:absolute!important;left:5px;bottom:3px;z-index:6;width:auto!important;height:auto!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important}
+html.cx81-desktop:not(.multi-chart-mode) article:has(.chart-shell.osc-pane-collapsed) .cx81-dock:not(.has-terminal):not(.has-trading) .cx81-toggle-slot{left:39px;bottom:3px}
+html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading){flex:0 0 0!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;background:transparent!important}
+html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>:is(.toolbar,#chartIndicatorControls,.market-heading),html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>#chartIndicatorControls :is(.chart-navigation,.timeframes,.actions),html.cx81-desktop[data-theme=light]:not(.multi-chart-mode) article>.toolbar #markets{background:transparent!important;background-image:none!important;box-shadow:none!important}
+}

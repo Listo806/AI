@@ -462,7 +462,8 @@ const mobileSpread=Number.isFinite(latestLiveQuote?.bid)&&Number.isFinite(latest
 let paintMobileSpread=null;
 if(mobileSpread){paintMobileSpread=()=>{
  const c=top.ctx,edge=top.width-right,lo=15,hi=top.height-priceBottomInset(),h=18;
- const rows=[{label:'ASK',value:latestLiveQuote.ask,color:mobileOpeningView()?'#D8757E':'#e53949'},{label:'BID',value:latestLiveQuote.bid,color:mobileOpeningView()?'#42D7A0':'#36b985'}].map(r=>({...r,py:y(r.value)})).filter(r=>r.py>=lo&&r.py<=hi);
+ const desktop=!matchMedia('(max-width:760px)').matches;
+ const rows=[{label:'ASK',value:latestLiveQuote.ask,color:desktop?'#e53949':'#D8757E'},{label:'BID',value:latestLiveQuote.bid,color:desktop?'#209b70':'#42D7A0'}].map(r=>({...r,py:y(r.value)})).filter(r=>r.py>=lo&&r.py<=hi);
  if(hi-lo>=h*2){
  rows.forEach(r=>r.tag=Math.max(lo+h/2,Math.min(hi-h/2,r.py)));
  if(rows.length===2&&rows[1].tag-rows[0].tag<h+2){const mid=(rows[0].tag+rows[1].tag)/2;rows[0].tag=Math.max(lo+h/2,Math.min(hi-h*1.5-2,mid-(h+2)/2));rows[1].tag=rows[0].tag+h+2;}
@@ -471,7 +472,7 @@ if(mobileSpread){paintMobileSpread=()=>{
  // Keep true price coordinates. For subpixel spreads use a split two-color stroke,
  // with the ASK above BID, rather than hiding one quote or moving the price scale.
  const tight=rows.length===2&&Math.abs(rows[1].py-rows[0].py)<2;
- for(const r of rows){const lineY=tight?(rows[0].py+rows[1].py)/2+(r.label==='ASK'?-0.75:0.75):r.py;c.strokeStyle=r.color;c.lineWidth=tight?1.5:1;c.setLineDash(mobileOpeningView()?[]:[6,4]);c.beginPath();c.moveTo(left,lineY);c.lineTo(edge-5,lineY);c.lineTo(edge,r.py);c.lineTo(edge+3,r.tag);c.stroke();c.setLineDash([]);c.fillStyle=r.color;c.fillRect(edge+3,r.tag-h/2,right-3,h);c.fillStyle='#fff';const label=desktopPrice(r.value,digits);c.fillText(label,edge+3+(right-3)/2,r.tag,right-7);mobileAxisReserved.push(r.tag);}
+ for(const r of rows){const lineY=desktop?r.py:tight?(rows[0].py+rows[1].py)/2+(r.label==='ASK'?-0.75:0.75):r.py;c.strokeStyle=r.color;c.lineWidth=tight?1.5:1;c.setLineDash(mobileOpeningView()?[]:[6,4]);c.beginPath();c.moveTo(left,lineY);c.lineTo(edge-5,lineY);c.lineTo(edge,r.py);c.lineTo(edge+3,r.tag);c.stroke();c.setLineDash([]);c.fillStyle=r.color;if(desktop&&typeof c.roundRect==='function'){c.beginPath();c.roundRect(edge+3,r.tag-h/2,right-5,h,7);c.fill();}else c.fillRect(edge+3,r.tag-h/2,right-3,h);if(desktop)window.ChartThemeSurface(c,'#ffffff');else c.fillStyle='#fff';const label=desktopPrice(r.value,digits);c.fillText(label,edge+3+(right-3)/2,r.tag,right-7);mobileAxisReserved.push(r.tag);}
  c.restore();
  }
 };}else if(Number.isFinite(liveValue)&&liveValue>0){
