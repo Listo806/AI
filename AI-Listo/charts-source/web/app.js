@@ -467,7 +467,7 @@ if(mobileSpread){paintMobileSpread=()=>{
  if(hi-lo>=h*2){
  rows.forEach(r=>r.tag=Math.max(lo+h/2,Math.min(hi-h/2,r.py)));
  if(rows.length===2&&rows[1].tag-rows[0].tag<h+2){const mid=(rows[0].tag+rows[1].tag)/2;rows[0].tag=Math.max(lo+h/2,Math.min(hi-h*1.5-2,mid-(h+2)/2));rows[1].tag=rows[0].tag+h+2;}
- c.save();c.font='bold 13px system-ui';c.textAlign='center';c.textBaseline='middle';
+ c.save();c.font=desktop?'400 13px system-ui':'bold 13px system-ui';c.textAlign='center';c.textBaseline='middle';
  const digits=markets[selected].category==='FOREIGN EXCHANGE'&&!markets[selected].symbol.endsWith('JPY')?5:3;
  // Keep true price coordinates. For subpixel spreads use a split two-color stroke,
  // with the ASK above BID, rather than hiding one quote or moving the price scale.
