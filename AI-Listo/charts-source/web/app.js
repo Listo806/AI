@@ -6,7 +6,7 @@ try{const slots=JSON.parse(ChartStorage.getItem('market-watch-open-v2')||ChartSt
 if(window.ChartEmbed){markets.splice(0,markets.length,...MarketCatalog.map(m=>({...m})));}
 const colors = ['#47d7ad','#99bfff','#ba91f3','#efc555','#68cbdd','#ed9cc7','#9ad881','#dcac73','#9eacf3','#e1cf8c'];
 function desktopPrice(value,digits){return mobileOpeningView()?value.toFixed(digits):value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function desktopWhite(){return !mobileOpeningView()&&document.documentElement.dataset.theme==='light';}
+function desktopWhite(){return document.documentElement.dataset.theme==='light';}
 function mobileOpeningView(){return !window.ChartEmbed && !document.documentElement.classList.contains('chart-embedded') && matchMedia('(max-width: 760px)').matches;}
 function defaultCandleCount(){if(!mobileOpeningView())return 170;const width=document.getElementById('priceChart')?.getBoundingClientRect().width||window.innerWidth;return Math.max(24,Math.min(110,Math.floor((width-79)/5)));}
 let selected = 0, frame = '1min', apiKey = '', count = defaultCandleCount(), offset = -Math.round(count*.05), hover = -1, requestId = 0;
@@ -213,7 +213,7 @@ function drawHollowCandle(ctx,bar,cx,y,step){
   const l=Math.ceil(center-step*dpr/2), r=Math.floor(center+step*dpr/2);
   const slot=r-l, gap=slot>=4?Math.max(1,Math.round(dpr*.8)):0, w=Math.max(0,slot-gap);
   const left=l+Math.floor(gap/2), right=left+w;
-  const ink=bar.close>=bar.open?'#83E5B1':'#F28B96';
+  const ink=desktopWhite()?(bar.close>=bar.open?'#198c68':'#c94559'):(bar.close>=bar.open?'#83E5B1':'#F28B96');
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=ink;
   const wick=Math.floor(center), hi=Math.round(y(bar.high)*dpr), lo=Math.round(y(bar.low)*dpr);
   const t=Math.round(top*dpr), bot=Math.max(t+1,Math.round(bottom*dpr));
@@ -221,7 +221,7 @@ function drawHollowCandle(ctx,bar,cx,y,step){
   const border=Math.max(1,Math.round(dpr*.85));
   if(w>2*border && bot-t>2*border){
    ctx.fillRect(left/dpr,t/dpr,w/dpr,(bot-t)/dpr);
-   ctx.fillStyle='#000000';ctx.fillRect((left+border)/dpr,(t+border)/dpr,(w-2*border)/dpr,(bot-t-2*border)/dpr);
+   if(desktopWhite())window.ChartThemeSurface(ctx,'#ffffff');else ctx.fillStyle='#000000';ctx.fillRect((left+border)/dpr,(t+border)/dpr,(w-2*border)/dpr,(bot-t-2*border)/dpr);
   }else if(w>0){ctx.fillRect(left/dpr,t/dpr,w/dpr,(bot-t)/dpr);}
   ctx.restore();return;
  }
@@ -270,7 +270,7 @@ function drawMobileGridBridge(){
  const ctx=mobileGridBridge.getContext('2d');
  ctx.setTransform(dpr,0,0,dpr,0,0);
  ctx.clearRect(0,0,width,height);
- ctx.strokeStyle='#454B54';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+ ctx.strokeStyle=desktopWhite()?'#D5DDE5':'#454B54';ctx.lineWidth=desktopWhite()?.6:1;ctx.setLineDash(desktopWhite()?[]:[4,4]);
  // Exactly the same 11 X positions as the price and RSI canvas grid.
  for(let i=0;i<11;i++){
   const x=Math.round(15+(width-79)*i/10)+.5;
@@ -334,8 +334,8 @@ function grid(chart,minimum,maximum,steps){
   const spacing=Math.max(.001,([1,2,2.5,5,10].find(n=>n*power>=raw)||10)*power);
   for(let i=Math.ceil(minimum/spacing-1e-9);i<=Math.floor(maximum/spacing+1e-9)&&ticks.length<200;i++)ticks.push(i*spacing);
  }else {const n=Math.max(2,Math.floor(plotHeight/26));const raw=span/n,power=10**Math.floor(Math.log10(raw)),spacing=([1,2,2.5,5,10].find(v=>v*power>=raw)||10)*power;for(let i=Math.ceil(minimum/spacing);i*spacing<=maximum&&ticks.length<200;i++)ticks.push(i*spacing); }
- ctx.strokeStyle=mobile?'#454B54':document.documentElement.dataset.theme==='light'?'#D5DDE5':'#202c39';ctx.lineWidth=mobile?1:.6;
- if(mobile)ctx.setLineDash([4,4]);
+ ctx.strokeStyle=mobile?(desktopWhite()?'#D5DDE5':'#454B54'):document.documentElement.dataset.theme==='light'?'#D5DDE5':'#202c39';ctx.lineWidth=mobile?1:.6;
+ if(mobile&&!desktopWhite())ctx.setLineDash([4,4]);
  let previousLabel=-Infinity, previousPriceLabel=null;
  for(const value of [...ticks].reverse()){
   const y=15+plotHeight*(maximum-value)/span;
@@ -347,7 +347,7 @@ function grid(chart,minimum,maximum,steps){
   previousLabel=y;ctx.fillStyle=desktopWhite()?'#263442':'#ffffff';
   ctx.fillText(data.length?desktopPrice(value,decimals):'—',width-right+5,Math.min(height-30,Math.max(24,y+4)));
  }
- if(desktopWhite()){ctx.strokeStyle="#E7ECF1";for(let i=1;i<ticks.length;i++){const py=15+plotHeight*(maximum-(ticks[i]+ticks[i-1])/2)/span;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(width-right,py);ctx.stroke();}}
+ if(desktopWhite()&&!mobile){ctx.strokeStyle="#E7ECF1";for(let i=1;i<ticks.length;i++){const py=15+plotHeight*(maximum-(ticks[i]+ticks[i-1])/2)/span;ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(width-right,py);ctx.stroke();}}
  const columns=mobile?11:desktopWhite()?Math.max(5,Math.min(18,Math.floor(plotWidth/80))):5;
  for(let i=0;i<columns;i++){
   const x=Math.round(left+plotWidth*i/(columns-1))+.5;
@@ -500,7 +500,7 @@ if(document.documentElement.classList.contains('cx-mobile-chart') && high>low){
   if(yTick<23||yTick>top.height-priceBottomInset()-6)continue;
   if(mobileAxisReserved.some(y=>Math.abs(y-yTick)<15))continue;
   if(Math.abs(yTick-lastY)<18)continue;
-  c.fillStyle='#ffffff';c.fillText(price.toFixed(digits),axisX,yTick+4);
+  c.fillStyle=desktopWhite()?'#263442':'#ffffff';c.fillText(price.toFixed(digits),axisX,yTick+4);
   lastY=yTick;
  }
  c.restore();
@@ -517,18 +517,18 @@ if(document.documentElement.classList.contains('cx-mobile-chart') && bottom.widt
  const gridLeft=left;
  const gridTop=0;
  ctx.save();
- ctx.strokeStyle='#454B54';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+ ctx.strokeStyle=desktopWhite()?'#D5DDE5':'#454B54';ctx.lineWidth=desktopWhite()?.6:1;ctx.setLineDash(desktopWhite()?[]:[4,4]);
  for(let i=0;i<11;i++){
   const px=Math.round(gridLeft+(gridRight-gridLeft)*i/10)+.5;
   ctx.beginPath();ctx.moveTo(px,gridTop);ctx.lineTo(px,gridBottom);ctx.stroke();
  }
  ctx.setLineDash([]);
  // A solid bottom edge closes the RSI plot directly above the shared time axis.
- ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1;
+ ctx.strokeStyle=desktopWhite()?'#D5DDE5':'rgba(255,255,255,.55)';ctx.lineWidth=1;
  ctx.beginPath();ctx.moveTo(gridLeft,gridBottom+.5);ctx.lineTo(gridRight,gridBottom+.5);ctx.stroke();
  ctx.restore();
 }
-if(rs.background&&!document.documentElement.classList.contains('cx-mobile-chart')){ctx.save();ctx.fillStyle=rs.fill;ctx.globalAlpha=rs.opacity/100;ctx.fillRect(left,ry(rs.upper),bottom.width-right-left,ry(rs.lower)-ry(rs.upper));ctx.restore();}const levels=rs.levels?[...new Set([0,rs.lower,50,rs.upper,100])]:[0,50,100];levels.forEach(value=>{const major=value===rs.lower||value===rs.upper;ctx.strokeStyle=document.documentElement.classList.contains('cx-mobile-chart')?(major?rs.levelColor:'#454B54'):(major?rs.levelColor:'#303144');ctx.lineWidth=document.documentElement.classList.contains('cx-mobile-chart')?1:(major?1.4:.6);ctx.setLineDash(document.documentElement.classList.contains('cx-mobile-chart')?[4,4]:(major?[7,4]:[3,4]));ctx.beginPath();ctx.moveTo(left,ry(value));ctx.lineTo(bottom.width-right,ry(value));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=major?'#e4edff':'#8191a6';ctx.font=major?'bold 12px system-ui':'10px system-ui';ctx.fillText(value,bottom.width-right+10,document.documentElement.classList.contains('cx-mobile-chart')?Math.max(15,Math.min(bottom.height-9,ry(value)+3)):ry(value)+3);});if($('rsiOn').checked&&rs.show)line(bottom,rsi,rs.color,ry,rs);if($('rsiOn').checked&&ms.show)line(bottom,ma,ms.color,ry,ms);[[rsi,rs,'rsiOn'],[ma,ms,'maOn']].forEach(([values,settings,id])=>{const v=values[oscEnd-1];if(!settings.labels||!settings.show||!(id==='maOn'?$('rsiOn').checked:$(id).checked)||!Number.isFinite(v))return;const py=ry(v);ctx.fillStyle='#17202b';ctx.fillRect(bottom.width-right+1,py-9,right-3,18);ctx.strokeStyle=settings.color;ctx.strokeRect(bottom.width-right+1,py-9,right-3,18);ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.fillText(v.toFixed(settings.precision==='default'?2:Number(settings.precision)),bottom.width-right+5,py+4);});
+if(rs.background&&!document.documentElement.classList.contains('cx-mobile-chart')){ctx.save();ctx.fillStyle=rs.fill;ctx.globalAlpha=rs.opacity/100;ctx.fillRect(left,ry(rs.upper),bottom.width-right-left,ry(rs.lower)-ry(rs.upper));ctx.restore();}const levels=rs.levels?[...new Set([0,rs.lower,50,rs.upper,100])]:[0,50,100];levels.forEach(value=>{const major=value===rs.lower||value===rs.upper;ctx.strokeStyle=document.documentElement.classList.contains('cx-mobile-chart')?(major?rs.levelColor:desktopWhite()?'#D5DDE5':'#454B54'):(major?rs.levelColor:'#303144');ctx.lineWidth=document.documentElement.classList.contains('cx-mobile-chart')?1:(major?1.4:.6);ctx.setLineDash(document.documentElement.classList.contains('cx-mobile-chart')?[4,4]:(major?[7,4]:[3,4]));ctx.beginPath();ctx.moveTo(left,ry(value));ctx.lineTo(bottom.width-right,ry(value));ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=major?'#e4edff':'#8191a6';ctx.font=major?'bold 12px system-ui':'10px system-ui';ctx.fillText(value,bottom.width-right+10,document.documentElement.classList.contains('cx-mobile-chart')?Math.max(15,Math.min(bottom.height-9,ry(value)+3)):ry(value)+3);});if($('rsiOn').checked&&rs.show)line(bottom,rsi,rs.color,ry,rs);if($('rsiOn').checked&&ms.show)line(bottom,ma,ms.color,ry,ms);[[rsi,rs,'rsiOn'],[ma,ms,'maOn']].forEach(([values,settings,id])=>{const v=values[oscEnd-1];if(!settings.labels||!settings.show||!(id==='maOn'?$('rsiOn').checked:$(id).checked)||!Number.isFinite(v))return;const py=ry(v);ctx.fillStyle='#17202b';ctx.fillRect(bottom.width-right+1,py-9,right-3,18);ctx.strokeStyle=settings.color;ctx.strokeRect(bottom.width-right+1,py-9,right-3,18);ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.fillText(v.toFixed(settings.precision==='default'?2:Number(settings.precision)),bottom.width-right+5,py+4);});
 if(visible.length){
  const mobileAxis=document.documentElement.classList.contains('cx-mobile-chart');
  const axis=document.getElementById('cxMobileRsiTimeAxis');
