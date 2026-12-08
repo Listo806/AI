@@ -208,3 +208,8 @@ html[data-theme=light] body #calendarDialog[open] .cal-foot a{color:#087e78!impo
 html[data-theme=light] body #calendarDialog[open] .cx65-cal-actions button{background:#fff!important;color:#087e78!important}
 html[data-theme=light] body #calendarDialog[open] :is(input,select)::placeholder{color:#526579!important;opacity:1!important}
 }
+
+/* v94 desktop chart edges */
+html.cx81-desktop[data-theme=light] article>.toolbar{background:transparent!important;background-image:none!important;box-shadow:none!important}
+html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading){height:0;min-height:0;padding:0;border:0;background:transparent;overflow:visible;z-index:5}
+html.cx81-desktop .cx81-dock:not(.has-terminal):not(.has-trading) .cx81-toggle-slot{position:absolute;bottom:2px;left:5px}
