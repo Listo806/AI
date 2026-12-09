@@ -1622,7 +1622,34 @@ export class CustomersAdminService {
           : Promise.resolve(null),
       ]);
 
-    return { customer, subscription, payments, notes, activity, usage, emailHistory };
+    const bankPayments = await this.bankPaymentHistory(id);
+    return { customer, subscription, payments, bankPayments, notes, activity, usage, emailHistory };
+  }
+
+  // Bank history is scoped to the selected customer, not a global admin list.
+  private async bankPaymentHistory(userId: string) {
+    const { rows: [tables] } = await this.db.query(`SELECT
+      to_regclass('public.cortexa_ec_bank_transfers') IS NOT NULL AS crm,
+      to_regclass('public.marketplace_bank_transfer_requests') IS NOT NULL
+        AND to_regclass('public.marketplace_plan_enrollments') IS NOT NULL AS marketplace`);
+    const history: any[] = [];
+    if (tables.crm) {
+      const { rows } = await this.db.query(`SELECT 'crm' AS source, id, plan_key,
+        amount_cents, currency, reference, bank_transaction_reference, status,
+        created_at, reviewed_at, review_note FROM cortexa_ec_bank_transfers
+        WHERE user_id=$1 ORDER BY created_at DESC`, [userId]);
+      history.push(...rows);
+    }
+    if (tables.marketplace) {
+      const { rows } = await this.db.query(`SELECT 'marketplace' AS source, r.id,
+        e.plan_key, e.price_cents AS amount_cents, e.currency, r.reference,
+        r.bank_transaction_reference, r.status, r.created_at, r.reviewed_at, r.review_note
+        FROM marketplace_bank_transfer_requests r JOIN marketplace_plan_enrollments e
+          ON e.id=r.enrollment_id AND e.user_id=r.user_id
+        WHERE r.user_id=$1 ORDER BY r.created_at DESC`, [userId]);
+      history.push(...rows);
+    }
+    return history.sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
   }
 
   private async subscription(row: any) {

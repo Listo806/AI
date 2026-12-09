@@ -3095,6 +3095,16 @@ export class NuveiService {
    * Refund a Nuvei transaction (full or partial). Duplicate refunds are
    * prevented by a guard on the stored transaction row.
    */
+  async adminRefundTransactions(userId: string, limit?: string, offset?: string) {
+    await this.ensureSchema();
+    const take = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 100)));
+    const skip = Math.min(1000000, Math.max(0, Math.trunc(Number(offset) || 0)));
+    const scope = `FROM nuvei_transactions t WHERE t.user_id = $1 OR (t.user_id IS NULL AND EXISTS (SELECT 1 FROM nuvei_subscriptions s WHERE s.id = t.subscription_id AND s.user_id = $1))`;
+    const { rows } = await this.db.query(`SELECT t.id, t.provider_transaction_id AS "transactionId", t.kind, t.amount, t.refunded_amount AS "refundedAmount", t.currency, t.status, t.created_at AS "createdAt" ${scope} ORDER BY t.created_at DESC, t.id DESC LIMIT $2 OFFSET $3`, [userId, take, skip]);
+    const count = await this.db.query(`SELECT count(*) AS total ${scope}`, [userId]);
+    return { data: rows, total: Number(count.rows[0]?.total || 0) };
+  }
+
   async refund(input: {
     transactionId: string;
     amount?: number;

@@ -391,6 +391,13 @@ export class NuveiController {
     return out;
   }
 
+  @Get('admin/refund-transactions')
+  @UseGuards(JwtAuthGuard)
+  async adminRefundTransactions(@CurrentUser() user: any, @Query('userId') userId: string, @Query('limit') limit: string, @Query('offset') offset: string) {
+    this.requireTrueAdmin(user);
+    return this.nuvei.adminRefundTransactions(requireUuid(userId, 'user id'), limit, offset);
+  }
+
   // Admin: refund a transaction (full, or partial with `amount`).
   @Post('refund')
   @UseGuards(JwtAuthGuard)
