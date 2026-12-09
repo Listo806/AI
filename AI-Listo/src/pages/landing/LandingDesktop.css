@@ -537,7 +537,7 @@ i {
 
 #cortexa-ai-crm-landing .cx-header-inner {
   max-width: unset;
-  padding: 0px 28px;
+  padding: 0px 48px;
 }
 
 .cx-nav button,
@@ -5234,18 +5234,18 @@ section#footer {
 #cortexa-ai-crm-landing .cx-reference-hero .hero-left{width:100%;min-width:0;align-self:center;padding-bottom:clamp(40px,5vw,72px);}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-left-in{padding:0;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-dead-wrap{background:none;padding:0;border:0;margin-bottom:18px;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-head{font-size:clamp(18px,1.9vw,26px);font-weight:750;color:#0755d9;background:none;-webkit-text-fill-color:currentColor;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-head{font-size:clamp(18px,1.8vw,26px);font-weight:750;color:#0755d9;background:none;-webkit-text-fill-color:currentColor;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-title-approved{font-size:clamp(48px,6.1vw,94px);line-height:.98;letter-spacing:-.045em;font-weight:800;color:#071126;margin:0 0 14px;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-title-approved span{background:linear-gradient(100deg,#0755e7,#079bfa);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-p{margin:0;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-p p{font-size:clamp(18px,1.85vw,25px);line-height:1.27;color:#10182b;max-width:560px;margin:0;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-p p{font-size:clamp(18px,1.85vw,23px);line-height:1.27;color:#10182b;max-width:560px;margin:0;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-inline{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:14px;padding-top:28px;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-inline .hero-btn{box-sizing:border-box;width:auto;min-height:48px;padding:10px clamp(18px,2.5vw,40px);border-radius:9px;font-size:clamp(16px,1.55vw,21px);font-weight:750;box-shadow:none;line-height:1.2;justify-content:center;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-inline .hero-btn{box-sizing:border-box;width:auto;min-height:48px;padding:10px clamp(18px,2.5vw,40px);border-radius:9px;font-size:clamp(16px,1.55vw,21px);font-weight:600;box-shadow:none;line-height:1.2;justify-content:center;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-inline .hero-btn-free-access-main{background:#064ac9;border:1px solid #064ac9;color:#fff!important;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-inline .hero-btn-demo-approved{background:#fff;border:2px solid #064ac9;color:#09265c!important;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-inline .hero-btn:hover{background:#063ba3;color:#fff!important;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks{display:flex;flex-wrap:wrap;gap:8px 14px;margin:24px 0 0;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks .check-item{align-items:center;gap:5px;font-size:clamp(13px,1.15vw,16px);margin:0;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks .check-item{align-items:center;gap:5px;font-size:clamp(13px,1.07vw,16px);margin:0;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks .check-item:not(:last-child){border-right:1px solid #d5deeb;padding-right:12px;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks .check{display:flex;align-items:center;margin:0;min-width:18px;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks svg{fill:none;color:#0755e7;}
@@ -5257,8 +5257,8 @@ section#footer {
 #cortexa-ai-crm-landing .cx-reference-hero{padding:0;background:linear-gradient(105deg,#fff 42%,#f5faff 58%,#eaf5ff);}
 #cortexa-ai-crm-landing .cx-reference-hero::before,#cortexa-ai-crm-landing .cx-reference-hero::after{content:none;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-container{grid-template-columns:minmax(0,45fr) minmax(0,55fr);gap:0;max-width:none;padding:0;align-items:stretch;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-left{box-sizing:border-box;padding:clamp(38px,5.5vw,80px) 0 clamp(36px,4.7vw,68px) 4vw;position:relative;z-index:1;}
-#cortexa-ai-crm-landing .cx-reference-hero .hero-title-approved{font-size:clamp(45px,5.95vw,92px);line-height:.98;letter-spacing:-.045em;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-left{box-sizing:border-box;padding:clamp(38px,5.5vw,80px) 0 clamp(36px,5vw,68px) 4vw;position:relative;z-index:1;}
+#cortexa-ai-crm-landing .cx-reference-hero .hero-title-approved{font-size:clamp(45px,5.45vw,92px);line-height:.98;letter-spacing:-.045em;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-right{align-self:stretch;position:relative;display:flex;align-items:stretch;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-image{display:flex;align-items:stretch;}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-right .hero-image img{width:100%;height:100%;object-fit:cover;object-position:right bottom;border-radius:0;mask-image:linear-gradient(to right,transparent 0%,#000 8%);}
