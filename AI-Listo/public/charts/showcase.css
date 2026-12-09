@@ -62,3 +62,12 @@
 #beginner .beginner-cta .button:hover{background:#ddff65}
 #beginner .beginner-cta p{font-size:13px;margin:0}
 @media(max-width:760px){#beginner{padding:36px 6% 32px}#beginner h2{font-size:clamp(30px,7vw,46px);letter-spacing:-.8px}#beginner p{font-size:16px}#beginner .beginner-columns{grid-template-columns:1fr;gap:22px;margin-top:24px}#beginner h3{font-size:20px}#beginner .beginner-columns p{font-size:16px}#beginner .beginner-cta{flex-direction:column;align-items:flex-start;gap:12px}}
+
+/* Landing showcase only: match the chart terminal's trade-control proportions. */
+.actual-workspace .approved-terminal-head{grid-template-columns:minmax(0,1fr) minmax(0,472px) minmax(0,1fr);gap:8px}
+.actual-workspace .approved-trade{display:grid;grid-template-columns:minmax(0,180px) minmax(0,104px) minmax(0,180px);gap:4px;width:100%;align-items:center}
+.actual-workspace .approved-trade span{box-sizing:border-box;display:flex;align-items:center;justify-content:center;height:32px;min-width:0;padding:0 4px;border-radius:4px;color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.actual-workspace .approved-trade span:first-child{background:#db757e;color:#fff}
+.actual-workspace .approved-trade span:nth-child(2){background:#18242d;font-weight:400}
+.actual-workspace .approved-trade span:last-child{background:#65b48e;color:#fff}
+@media(max-width:760px){.actual-workspace .approved-terminal-head{grid-template-columns:1fr;gap:6px}.actual-workspace .approved-trade{grid-template-columns:minmax(0,1fr) minmax(0,104px) minmax(0,1fr);max-width:472px;justify-self:center}}

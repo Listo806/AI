@@ -5264,3 +5264,14 @@ section#footer {
 #cortexa-ai-crm-landing .cx-reference-hero .hero-right .hero-image img{width:100%;height:100%;object-fit:cover;object-position:right bottom;border-radius:0;mask-image:linear-gradient(to right,transparent 0%,#000 8%);}
 #cortexa-ai-crm-landing .cx-reference-hero .hero-approved-checks{margin-bottom:0;}
 @media(max-width:1099px){#cortexa-ai-crm-landing .cx-reference-hero .hero-container{grid-template-columns:1fr;}#cortexa-ai-crm-landing .cx-reference-hero .hero-left{padding:40px 5% 24px;}#cortexa-ai-crm-landing .cx-reference-hero .hero-right .hero-image img{height:auto;object-fit:contain;mask-image:none;}}
+
+/* Keep navigation above the masked hero artwork. */
+#cortexa-ai-crm-landing > .cx-header {
+  position: relative;
+  z-index: 100;
+  overflow: visible;
+}
+#cortexa-ai-crm-landing > .cx-reference-hero {
+  isolation: isolate;
+  z-index: 0;
+}

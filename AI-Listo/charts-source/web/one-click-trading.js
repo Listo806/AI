@@ -24,12 +24,19 @@
   for(const amount of [.01,.10,.50]){const b=make('button','cx-lot-increment',(mode==='minus'?'−':'+')+amount.toFixed(2));b.type='button';b.onclick=()=>adjustLots((mode==='minus'?-1:1)*amount);increments.append(b);}
   lotPopup.hidden=false;down.setAttribute('aria-expanded',String(mode==='minus'));up.setAttribute('aria-expanded',String(mode==='plus'));updatePreset();}
  function closeLotPopup(){lotMode=null;lotPopup.hidden=true;down.setAttribute('aria-expanded','false');up.setAttribute('aria-expanded','false');}
- down.setAttribute('aria-label','Open subtract volume presets');up.setAttribute('aria-label','Open add volume presets');
  down.setAttribute('aria-controls','cxLotPopup');up.setAttribute('aria-controls','cxLotPopup');lotPopup.id='cxLotPopup';
- // Each arrow tap has TWO actions: change lots by 0.01 and show/keep its popup.
- // Do not toggle the popup closed on repeated taps: the trader may tap rapidly.
- down.onclick=e=>{e.stopPropagation();adjustLots(-0.01);if(lotMode!=='minus'||lotPopup.hidden)openLotPopup('minus');};
- up.onclick=e=>{e.stopPropagation();adjustLots(0.01);if(lotMode!=='plus'||lotPopup.hidden)openLotPopup('plus');};
+ // Single clicks adjust immediately; holding repeats; double click opens presets.
+ let holdTimer, repeatTimer, held=false;
+ function stopHold(){clearTimeout(holdTimer);clearInterval(repeatTimer);}
+ for(const [button,delta,mode] of [[down,-.01,'minus'],[up,.01,'plus']]){
+  button.addEventListener('pointerdown',e=>{if(e.button!==0)return;stopHold();held=false;button.setPointerCapture?.(e.pointerId);holdTimer=setTimeout(()=>{held=true;adjustLots(delta);repeatTimer=setInterval(()=>adjustLots(delta),85);},350);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,stopHold);
+  button.onclick=e=>{e.stopPropagation();if(held){held=false;return;}if(e.detail<=1)adjustLots(delta);};
+  button.ondblclick=e=>{e.preventDefault();e.stopPropagation();stopHold();openLotPopup(mode);};
+ }
+ input.addEventListener('dblclick',e=>{e.preventDefault();openLotPopup('plus');});
+ window.addEventListener('blur',stopHold);
+ document.addEventListener('visibilitychange',stopHold);
  lotClose.onclick=closeLotPopup;
  for(const value of presetValues){const b=make('button','cx-lot-preset',value.toFixed(2));b.type='button';b.onclick=()=>setLots(value);presets.append(b);presetButtons.push([value,b]);}
  const lotHint=make('div','cx-lot-hint','Tap a preset to select · Type for a custom amount');
@@ -177,7 +184,7 @@
   if(document.documentElement.classList.contains('cx-mobile-chart')){const chrome=document.querySelector('.cx-mobile-chrome');if(chrome&&panel.parentNode!==chrome){const tools=chrome.querySelector('#cxMobileMTFStrip')||chrome.querySelector('.cx-mobile-tools');if(tools)tools.after(panel);else chrome.prepend(panel);}panel.style.top='';panel.style.left='';return;}if(window.CortexaDesktopDock&&matchMedia('(min-width:761px)').matches){window.CortexaDesktopDock.slot.append(panel);panel.style.top='';panel.style.left='';return;}if(panel.parentNode!==article)article.append(panel);panel.style.top=Math.max(0,stripRect.bottom-parentRect.top+3)+'px';
   panel.style.left=Math.max(0,stripRect.left-parentRect.left+8)+'px';
  }
- function setOpen(value){closeLotPopup();opened=Boolean(value);panel.hidden=!opened;document.documentElement.classList.toggle('cx-mobile-trading-open',opened);wrap.classList.toggle('one-click-open',opened);updateToggle(localToggle,opened);const lightning=document.querySelector('.cx-mobile-lightning');if(lightning){lightning.setAttribute('aria-pressed',String(opened));lightning.setAttribute('aria-expanded',String(opened));}positionPanel();if(embedded)parent.ChartOneClick?.syncHost();}
+ function setOpen(value){stopHold();closeLotPopup();opened=Boolean(value);panel.hidden=!opened;document.documentElement.classList.toggle('cx-mobile-trading-open',opened);wrap.classList.toggle('one-click-open',opened);updateToggle(localToggle,opened);const lightning=document.querySelector('.cx-mobile-lightning');if(lightning){lightning.setAttribute('aria-pressed',String(opened));lightning.setAttribute('aria-expanded',String(opened));}positionPanel();if(embedded)parent.ChartOneClick?.syncHost();}
  if(!embedded){window.addEventListener('resize',syncPrices);window.addEventListener('resize',positionPanel,{passive:true});document.addEventListener('scroll',positionPanel,true);}
  window.OneClickPanel={toggle(){setOpen(!opened);},reposition:positionPanel,get opened(){return opened;}};
  panel.addEventListener('pointerdown',e=>e.stopPropagation());panel.addEventListener('wheel',e=>e.stopPropagation());
