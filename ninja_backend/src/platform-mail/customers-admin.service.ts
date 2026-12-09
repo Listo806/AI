@@ -438,6 +438,7 @@ export class CustomersAdminService {
     first_touch_landing_route, first_visit_at,
     signup_region, billing_state,
     team_id,
+    (SELECT COUNT(*)::int FROM workspace_entitlements w WHERE w.team_id = users.team_id AND w.status = 'active') AS workspace_count,
     (SELECT COUNT(*)::int FROM team_members tm WHERE tm.team_id = users.team_id) AS seat_count,
     (SELECT COUNT(*)::int FROM team_members tm WHERE tm.team_id = users.team_id AND tm.status = 'active') AS seats_used,
     (SELECT COALESCE(SUM(p.amount), 0)::float
@@ -1098,7 +1099,7 @@ export class CustomersAdminService {
     const { where, params } = this.buildWhere({ ...opts, tab: opts.tab });
     const { rows } = await this.db.query(
       `SELECT ${this.cols}, ${this.sourceExpr} AS source_label
-         FROM users WHERE ${where} ORDER BY created_at DESC LIMIT 5000`,
+         FROM users WHERE ${where} ORDER BY created_at DESC, id DESC`,
       params,
     );
     return rows.map((r) => ({ ...this.enrich(r), source_label: r.source_label }));
