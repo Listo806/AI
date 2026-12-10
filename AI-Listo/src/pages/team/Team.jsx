@@ -1,3 +1,4 @@
+import SeatBankCheckout from "./components/SeatBankCheckout";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
@@ -2452,37 +2453,6 @@ export default function TeamWorkspace() {
     if (addingSeat) return;
     setAddSeatError("");
     setAddSeatConfirmOpen(true);
-  };
-
-  const handleAddSeatConfirmed = async () => {
-    if (addingSeat) return;
-    // An admin/test account that owns no team has no selectedTeamId, so the
-    // button used to dead-click. Explain why, right in the modal, instead of
-    // doing nothing.
-    if (!selectedTeamId) {
-      setAddSeatError("Select or create a team before adding a seat.");
-      return;
-    }
-    setAddSeatError("");
-    try {
-      setAddingSeat(true);
-      await purchaseSeat();
-      await reloadDashboard();
-      setAddSeatConfirmOpen(false);
-      setNoSeatsOpen(false);
-      showSeatToast(
-        "Your subscription has been updated. You now have 1 available seat.",
-        "success",
-      );
-    } catch (error) {
-      console.error("ADD TEAM SEAT ERROR", error);
-      // Keep the modal open and show the reason in place (e.g. the backend's
-      // "No active Paddle subscription was found for this team.") so it never
-      // looks like the button silently failed.
-      setAddSeatError(error?.message || "Could not add a seat.");
-    } finally {
-      setAddingSeat(false);
-    }
   };
 
   // Invite only when a seat is free; otherwise prompt to add one first.
@@ -7197,48 +7167,7 @@ export default function TeamWorkspace() {
           }}
         >
           <div style={SEAT_CARD} onClick={(e) => e.stopPropagation()}>
-            <h3 style={SEAT_TITLE}>Add Team Seat</h3>
-            <p style={SEAT_TEXT}>
-              Each additional team member costs $67/month and will be added to
-              your existing subscription.
-            </p>
-            {addSeatError && (
-              <p
-                style={{
-                  margin: "0 0 14px",
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  color: "#b91c1c",
-                  background: "#fef2f2",
-                  border: "1px solid #fecaca",
-                  borderRadius: 10,
-                  padding: "10px 12px",
-                }}
-              >
-                {addSeatError}
-              </p>
-            )}
-            <div style={SEAT_ROW}>
-              <button
-                type="button"
-                style={SEAT_BTN_SECONDARY}
-                onClick={() => {
-                  setAddSeatConfirmOpen(false);
-                  setAddSeatError("");
-                }}
-                disabled={addingSeat}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                style={SEAT_BTN_PRIMARY}
-                onClick={handleAddSeatConfirmed}
-                disabled={addingSeat}
-              >
-                {addingSeat ? "Adding..." : "Add Seat ($67/month)"}
-              </button>
-            </div>
+            <SeatBankCheckout teamId={selectedTeamId} onClose={()=>setAddSeatConfirmOpen(false)} onSubmitted={()=>{setNoSeatsOpen(false);reloadDashboard();}} />
           </div>
         </div>
       )}

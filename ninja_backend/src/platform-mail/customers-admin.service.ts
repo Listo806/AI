@@ -410,7 +410,7 @@ export class CustomersAdminService {
   }
 
   private readonly baseCols = `
-    id, email, name, phone, COALESCE(preferred_language, 'en') AS language,
+    id, email, name, phone, (SELECT t.name FROM teams t WHERE t.id=users.team_id AND t.owner_id=users.id) AS company, COALESCE(preferred_language, 'en') AS language,
     offer_used, checkout_status, payment_status, plan, selected_plan,
     billing_cycle, plan_status, paddle_customer_id, paddle_subscription_id,
     (SELECT e.plan_key FROM marketplace_plan_enrollments e WHERE e.user_id=users.id ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS marketplace_plan_key,
@@ -839,7 +839,7 @@ export class CustomersAdminService {
 
     if (opts.q && String(opts.q).trim()) {
       params.push(`%${String(opts.q).trim()}%`);
-      clauses.push(`(email ILIKE $${params.length} OR name ILIKE $${params.length})`);
+      clauses.push(`(email ILIKE $${params.length} OR name ILIKE $${params.length} OR EXISTS (SELECT 1 FROM teams t WHERE t.id=users.team_id AND t.owner_id=users.id AND t.name ILIKE $${params.length}))`);
     }
     if (opts.plan && opts.plan !== 'all') {
       const pc = this.planClause(opts.plan, params);
@@ -1885,15 +1885,29 @@ export class CustomersAdminService {
     )
       ? String(dto.language).toLowerCase()
       : null;
-    await this.db.query(
-      `UPDATE users SET
-         name = COALESCE(NULLIF($2, ''), name),
-         phone = COALESCE(NULLIF($3, ''), phone),
-         preferred_language = COALESCE($4, preferred_language),
-         updated_at = NOW()
-       WHERE id = $1`,
-      [userId, name, phone, language],
-    );
+    const email = dto?.email == null ? null : String(dto.email).trim().toLowerCase();
+    const company = dto?.company == null ? null : String(dto.company).trim().slice(0, 200);
+    if (email !== null && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new BadRequestException('Invalid email address.');
+    if (name !== null && !name.trim()) throw new BadRequestException('Name is required.');
+    try {
+      await this.db.transaction(async client => {
+        const result = await client.query(`SELECT id,email,team_id FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE`, [userId]);
+        const user = result.rows[0];
+        if (!user) throw new NotFoundException('Customer not found.');
+        if (email && email !== String(user.email).toLowerCase()) {
+          const duplicate = await client.query(`SELECT id FROM users WHERE lower(email)=$1 AND id<>$2 LIMIT 1`, [email,userId]);
+          if (duplicate.rows.length) throw new BadRequestException('Email is already in use.');
+        }
+        await client.query(`UPDATE users SET name=COALESCE($2,name), phone=COALESCE($3,phone), preferred_language=COALESCE($4,preferred_language), email=COALESCE($5,email), token_version=COALESCE(token_version,0)+CASE WHEN $5 IS NOT NULL AND lower(email)<>$5 THEN 1 ELSE 0 END, updated_at=NOW() WHERE id=$1`, [userId,name,phone,language,email]);
+        if (company !== null && company !== '') {
+          const changed = await client.query(`UPDATE teams SET name=$2,updated_at=NOW() WHERE id=$1 AND owner_id=$3`, [user.team_id,company,userId]);
+          if (!changed.rowCount) throw new BadRequestException('Customer does not own a team.');
+        }
+      });
+    } catch (e: any) {
+      if (e?.code === '23505') throw new BadRequestException('Email is already in use.');
+      throw e;
+    }
     const { rows } = await this.db.query(
       `SELECT ${this.cols} FROM users WHERE id = $1`,
       [userId],

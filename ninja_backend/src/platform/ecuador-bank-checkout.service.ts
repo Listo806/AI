@@ -40,12 +40,15 @@ export class EcuadorBankCheckoutService {
     if (period !== 'monthly' && !(source === 'direct-paid' && plan === 'solo')) throw new BadRequestException('Annual Ecuador bank billing is not configured');
     if (!this.bankDetails().configured) throw new ServiceUnavailableException('Bank details not configured');
     await this.schema();
+    const extra = offer==='regular' ? Number((await this.db.query(`SELECT count(*)::int AS n FROM team_addon_history h JOIN teams t ON t.id=h.team_id WHERE t.owner_id=$1 AND h.addon_key='seat' AND h.disabled_at IS NULL AND h.bank_transfer_id IS NOT NULL`,[userId])).rows[0].n) : 0;
+    if(extra && period==='annual') throw new ConflictException('Annual billing with extra seats requires reconciliation');
+    const quoted = withIva((period==='annual'?80400:offer==='trial'?TRIAL_FEES[plan]:AMOUNTS[plan])+extra*6700);
     const existing = await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers
       WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') ORDER BY created_at DESC LIMIT 1`,[userId,plan,offer,period]);
-    if (existing.rows.length) return this.format(existing.rows[0]);
+    if (existing.rows.length) { if(Number(existing.rows[0].amount_cents)!==quoted) throw new ConflictException('Pending quote requires admin reconciliation'); return this.format(existing.rows[0]); }
     const row = await this.db.query(`INSERT INTO cortexa_ec_bank_transfers(user_id,plan_key,amount_cents,reference,offer_type,billing_period)
-      VALUES($1,$2,$3,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12))),$4,$5)
-      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,withIva(period==='annual'?80400:offer==='trial'?TRIAL_FEES[plan]:AMOUNTS[plan]),offer,period]);
+      VALUES($1,$2,$3,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12)),$4,$5)
+      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,quoted,offer,period]);
     if(row.rows.length) return this.format(row.rows[0]);
     const retry=await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') LIMIT 1`,[userId,plan,offer,period]);
     return this.format(retry.rows[0]);
@@ -162,6 +165,73 @@ export class EcuadorBankCheckoutService {
       return {id,workspaceInstanceId:instance.id,accessActivated:true,alreadyProcessed:false};
     });
   }
+  // Caller holds the team lock; owner always retains a seat.
+  private async reconcileBankSeats(client: any, teamId: string) {
+    const result = await client.query(`WITH ranked AS (
+      SELECT m.user_id, row_number() OVER (ORDER BY m.created_at, m.user_id) AS rn,
+             greatest(t.seat_limit-1,0) AS capacity
+      FROM team_members m JOIN teams t ON t.id=m.team_id
+      WHERE m.team_id=$1 AND m.status='active' AND m.user_id<>t.owner_id
+    ), removed AS (
+      UPDATE team_members m SET status='removed',updated_at=now()
+      FROM ranked r WHERE m.team_id=$1 AND m.user_id=r.user_id AND r.rn>r.capacity
+      RETURNING m.user_id
+    ) UPDATE users u SET token_version=coalesce(u.token_version,1)+1,updated_at=now()
+      WHERE u.id IN (SELECT user_id FROM removed) RETURNING u.id`, [teamId]);
+    await client.query(`WITH ranked AS (
+      SELECT i.id,row_number() OVER (ORDER BY i.created_at,i.id) AS rn,
+        greatest(t.seat_limit-1-(SELECT count(*) FROM team_members m WHERE m.team_id=t.id AND m.status='active' AND m.user_id<>t.owner_id),0) AS capacity
+      FROM team_invitations i JOIN teams t ON t.id=i.team_id
+      WHERE i.team_id=$1 AND i.status='pending' AND (i.expires_at IS NULL OR i.expires_at>now())
+    ) UPDATE team_invitations i SET status='cancelled' FROM ranked r WHERE i.id=r.id AND r.rn>r.capacity`, [teamId]);
+    return result.rows.map((r:any)=>r.id);
+  }
+
+  async recordRefund(id:string,adminId:string,body:any) {
+    const ref=String(body?.bankReference||'').trim().toLowerCase();
+    const reason=String(body?.reason||'').trim();
+    if(ref.length<4 || ref.length>120 || !reason || reason.length>1000 || !['full','partial'].includes(body?.type)) throw new BadRequestException('Refund type, bank reference and reason required');
+    return this.db.transaction(async client=>{
+      const t=(await client.query(`SELECT * FROM cortexa_ec_bank_transfers WHERE id=$1 FOR UPDATE`,[id])).rows[0];
+      if(!t || t.status!=='verified') throw new ConflictException('Only verified transfers can be refunded');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['crm-refund:'+ref]);
+      const prior=(await client.query(`SELECT * FROM crm_bank_refunds WHERE bank_reference=$1`,[ref])).rows[0];
+      if(prior) {
+        if(prior.transfer_id!==id || prior.reason!==reason || (prior.refund_type && prior.refund_type!==body.type) || (body.type==='partial' && Number(prior.amount_cents)!==body.amountCents)) throw new ConflictException('Refund reference already used');
+        return {...prior,alreadyProcessed:true};
+      }
+      const used=Number((await client.query(`SELECT COALESCE(sum(amount_cents),0) AS total FROM crm_bank_refunds WHERE transfer_id=$1`,[id])).rows[0].total);
+      const remaining=Number(t.amount_cents)-used;
+      const amount=body.type==='full'?remaining:body.amountCents;
+      if(!Number.isSafeInteger(amount)||amount<=0||amount>remaining) throw new BadRequestException('Refund exceeds remaining paid amount');
+      const row=(await client.query(`INSERT INTO crm_bank_refunds(transfer_id,amount_cents,bank_reference,reason,recorded_by,refund_type) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,[id,amount,ref,reason,adminId,body.type])).rows[0];
+      let reconciled=false;
+      let removedMemberIds:string[]=[];
+      if(remaining===amount && t.subscription_id && t.entitlement_period_end) {
+        const sub=(await client.query(`SELECT s.* FROM subscriptions s JOIN teams tm ON tm.subscription_id=s.id WHERE s.id=$1 AND s.provider='ecuador_bank' FOR UPDATE OF s,tm`,[t.subscription_id])).rows[0];
+        if(sub && new Date(sub.current_period_end).getTime()===new Date(t.entitlement_period_end).getTime()) {
+          if(t.offer_type==='seat') {
+            const removed=await client.query(`UPDATE team_addon_history SET disabled_at=now() WHERE bank_transfer_id=$1 AND disabled_at IS NULL RETURNING id`,[id]);
+            if(removed.rows.length) {
+              await client.query(`UPDATE subscriptions SET seat_limit=greatest(1,seat_limit-1),bank_recurring_cents=greatest(0,bank_recurring_cents-6700),updated_at=now() WHERE id=$1`,[sub.id]);
+              await client.query(`UPDATE teams SET seat_limit=greatest(1,seat_limit-1),token_version=token_version+1 WHERE id=$1`,[sub.team_id]);
+            }
+            removedMemberIds=await this.reconcileBankSeats(client,sub.team_id);
+          } else if(['regular','trial'].includes(t.offer_type)) {
+            await client.query(`UPDATE subscriptions SET status='canceled',bank_recurring_cents=0,current_period_end=now(),updated_at=now() WHERE id=$1`,[sub.id]);
+            await client.query(`UPDATE users SET payment_status='canceled',updated_at=now() WHERE id=(SELECT owner_id FROM teams WHERE id=$1)`,[sub.team_id]);
+            await client.query(`UPDATE teams SET token_version=token_version+1 WHERE id=$1`,[sub.team_id]);
+          }
+          reconciled=true;
+        }
+      }
+      return {...row,remainingCents:remaining-amount,entitlementReconciliationRequired:remaining===amount && !reconciled,removedMemberIds};
+    });
+  }
+  async recurringSummary() {
+    const r=(await this.db.query(`SELECT COALESCE(sum(CASE WHEN bank_billing_period='annual' THEN bank_recurring_cents/12.0 ELSE bank_recurring_cents END),0) AS mrr FROM subscriptions WHERE provider='ecuador_bank' AND status='active' AND current_period_end>now() AND bank_recurring_cents IS NOT NULL`)).rows[0];
+    return {currency:'USD',mrr:Number(r.mrr)/100,arr:Number(r.mrr)*12/100};
+  }
   async review(id:string,adminId:string,approve:boolean,note:string) {
     await this.schema();
     // Review and access grant must commit together; concurrent admin approvals
@@ -200,6 +270,7 @@ export class EcuadorBankCheckoutService {
         const active = order.status === 'active' && !!order.workspace_instance_id;
         return {id,reference:transfer.reference,status:'verified',alreadyProcessed:true,accessActivated:active,workspaceInstanceId:order.workspace_instance_id,setupPending:!active && order.status === 'paid_pending_setup'};
       }
+      if (transfer.status === 'verified' && !approve) throw new ConflictException('Verified payment cannot be rejected');
       if (transfer.status === 'verified') return {id,reference:transfer.reference,status:'verified',alreadyProcessed:true,accessActivated:true};
       if (transfer.status !== 'pending_review') throw new BadRequestException('Request not pending review');
       if (approve && transfer.bank_transaction_reference) {
@@ -207,6 +278,18 @@ export class EcuadorBankCheckoutService {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['cortexa-bank-reference:'+ref]);
         const duplicate = await client.query(`SELECT id FROM cortexa_ec_bank_transfers WHERE id<>$1 AND status='verified' AND lower(btrim(bank_transaction_reference))=$2 LIMIT 1`, [id,ref]);
         if (duplicate.rows.length) throw new ConflictException('Bank transaction reference already verified');
+      }
+      if (transfer.offer_type === 'seat') {
+        const sub = (await client.query(`SELECT s.* FROM subscriptions s JOIN teams t ON t.subscription_id=s.id WHERE s.id=$1 AND s.provider='ecuador_bank' AND s.status='active' AND s.current_period_end>now() AND s.bank_billing_period='monthly' FOR UPDATE OF s,t`,[transfer.subscription_id])).rows[0];
+        if (approve) {
+          if (!sub || !transfer.bank_transaction_reference || Number(transfer.amount_cents)!==7705 || transfer.currency!=='USD' || sub.bank_recurring_cents==null) throw new ConflictException('Seat payment requires reconciliation');
+          await client.query(`UPDATE cortexa_ec_bank_transfers SET entitlement_period_end=$2 WHERE id=$1`,[id,sub.current_period_end]);
+          await client.query(`INSERT INTO team_addon_history(team_id,addon_key,enabled_at,bank_transfer_id) VALUES($1,'seat',now(),$2)`,[sub.team_id,id]);
+          await client.query(`UPDATE subscriptions SET seat_limit=seat_limit+1,bank_recurring_cents=bank_recurring_cents+6700,updated_at=now() WHERE id=$1`,[sub.id]);
+          await client.query(`UPDATE teams SET seat_limit=seat_limit+1,token_version=token_version+1 WHERE id=$1`,[sub.team_id]);
+        }
+        await client.query(`UPDATE cortexa_ec_bank_transfers SET status=$2,reviewed_by=$3,reviewed_at=now(),review_note=$4 WHERE id=$1`,[id,approve?'verified':'rejected',adminId,note]);
+        return {id,status:approve?'verified':'rejected',accessActivated:approve};
       }
       if (transfer.offer_type === 'workspace') {
         const orderResult=await client.query(`SELECT * FROM workspace_bank_orders WHERE bank_transfer_id=$1 FOR UPDATE`,[id]);
@@ -231,8 +314,8 @@ export class EcuadorBankCheckoutService {
         return {...rejected.rows[0],accessActivated:false};
       }
       const isTrial = transfer.offer_type === 'trial';
-      const expected = withIva(transfer.billing_period==='annual' && transfer.plan_key==='solo' && !isTrial ? 80400 : isTrial ? TRIAL_FEES[transfer.plan_key] : AMOUNTS[transfer.plan_key]);
-      if (!expected || expected !== Number(transfer.amount_cents) || transfer.currency !== 'USD'
+      const baseExpected = (transfer.billing_period==='annual' && transfer.plan_key==='solo' && !isTrial ? 80400 : isTrial ? TRIAL_FEES[transfer.plan_key] : AMOUNTS[transfer.plan_key]);
+      if (!baseExpected || transfer.currency !== 'USD'
           || !transfer.bank_transaction_reference) throw new BadRequestException('Payment data failed validation');
       const u = await client.query(`SELECT id,team_id FROM users WHERE id=$1 FOR UPDATE`,[transfer.user_id]);
       if (!u.rows.length) throw new NotFoundException('Customer not found');
@@ -247,7 +330,10 @@ export class EcuadorBankCheckoutService {
       if (existing.rows.some((r:any)=>r.provider!=='ecuador_bank'))
         throw new ConflictException('Existing active billing subscription requires manual reconciliation');
       const seats:Record<string,number>={solo:1,business:3,scale:5};
-      const seatLimit=seats[transfer.plan_key];
+      const extra = Number((await client.query(`SELECT count(*)::int AS n FROM team_addon_history WHERE team_id=$1 AND addon_key='seat' AND disabled_at IS NULL AND bank_transfer_id IS NOT NULL`,[teamId])).rows[0].n);
+      if(extra && (isTrial || transfer.billing_period==='annual')) throw new ConflictException('Extra seats require monthly renewal');
+      if(withIva(baseExpected+extra*6700)!==Number(transfer.amount_cents)) throw new ConflictException('Payment quote no longer matches seat count');
+      const seatLimit=seats[transfer.plan_key]+extra;
       // Bank transfers grant one paid month only; there is no automatic renewal.
       const period = await client.query(isTrial ? `SELECT NOW() AS started, NOW()+INTERVAL '14 days' AS ends` : transfer.billing_period==='annual' ? `SELECT NOW() AS started, NOW()+INTERVAL '1 year' AS ends` : `SELECT NOW() AS started, NOW()+INTERVAL '1 month' AS ends`);
       const start=period.rows[0].started,end=period.rows[0].ends;
@@ -270,6 +356,10 @@ export class EcuadorBankCheckoutService {
       await client.query(`UPDATE teams SET subscription_id=$2,seat_limit=$3,token_version=token_version+1,updated_at=NOW() WHERE id=$1`,[teamId,subId,seatLimit]);
       await client.query(`UPDATE users SET is_active=true,payment_status='active',checkout_status='paid',
         plan=$2,updated_at=NOW() WHERE id=$1`,[transfer.user_id,transfer.plan_key]);
+      const recurring = isTrial ? 0 : (transfer.billing_period==='annual'?80400:AMOUNTS[transfer.plan_key]+extra*6700);
+      await client.query(`UPDATE subscriptions SET bank_recurring_cents=$2,bank_billing_period=$3 WHERE id=$1`,[subId,recurring,transfer.billing_period]);
+      await client.query(`UPDATE cortexa_ec_bank_transfers SET subscription_id=$2, entitlement_period_end=$3 WHERE id=$1`,[id,subId,end]);
+      await this.reconcileBankSeats(client,teamId);
       const reviewed=await client.query(`UPDATE cortexa_ec_bank_transfers
         SET status='verified',reviewed_by=$2,reviewed_at=NOW(),review_note=$3,updated_at=NOW()
         WHERE id=$1 RETURNING id,status,reference`,[id,adminId,String(note||'').slice(0,1000)]);

@@ -35,7 +35,7 @@ export default function BulkEmailModal({ recipients = [], onClose }) {
   );
   const firstId = userIds[0] || null;
 
-  const [mode, setMode] = useState("template"); // template | custom
+  const [mode, setMode] = useState("custom"); // template | custom
   const [templates, setTemplates] = useState([]);
   const [template, setTemplate] = useState("");
   const [language, setLanguage] = useState(""); // "" until the admin chooses
@@ -60,7 +60,7 @@ export default function BulkEmailModal({ recipients = [], onClose }) {
         setTemplates(list);
         if (list.length) setTemplate(list[0].name);
       })
-      .catch(() => setErr("Could not load templates."));
+      .catch((e) => setTemplates([]));
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
     };
@@ -201,7 +201,7 @@ export default function BulkEmailModal({ recipients = [], onClose }) {
               <>
                 <label className="bem-label">Template</label>
                 <select className="bem-select" value={template} onChange={(e) => setTemplate(e.target.value)}>
-                  {templates.length === 0 && <option value="">Loading…</option>}
+                  {templates.length === 0 && <option value="">No templates available — use Write my own</option>}
                   {templates.map((t) => (
                     <option key={t.name} value={t.name}>{t.label}</option>
                   ))}

@@ -161,17 +161,17 @@ export class SubscriptionsController {
   }
 
   @Post('seats/add')
-  @ApiOperation({ summary: 'Add one $67/month team seat to Nuvei recurring billing' })
-  @ApiResponse({ status: 201, description: 'Seat added; returns extraSeats' })
-  async addSeat(@CurrentUser() user: any) {
-    const teamId = await this.subscriptionsService.resolveBillingTeamId(user?.id, user?.teamId);
+  @ApiOperation({ summary: 'Create bank transfer for one extra seat' })
+  @ApiResponse({ status: 201, description: 'Pending bank transfer; no seat granted' })
+  async addSeat(@CurrentUser() user: any, @Body() body: { teamId?: string }) {
+    const teamId = await this.subscriptionsService.resolveBillingTeamId(user?.id, body?.teamId || user?.teamId);
     if (!teamId) throw new ForbiddenException('No billing team is available for this account.');
     const platformRole = String(user?.role || '').toLowerCase();
     const support = ['admin', 'super_admin', 'developer'].includes(platformRole);
     if (!support && !(await this.subscriptionsService.canManageTeamBilling(user?.id, teamId))) {
       throw new ForbiddenException('Only the account owner or a team billing admin can add paid seats.');
     }
-    return this.subscriptionsService.addSeat(teamId);
+    return this.subscriptionsService.addSeat(teamId, user.id);
   }
 
   @Post('seats/remove')

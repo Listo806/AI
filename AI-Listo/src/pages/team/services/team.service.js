@@ -51,9 +51,9 @@ export async function fetchTeamSeatUsage(teamId) {
  SEAT BILLING
 ====================================================== */
 
-export async function purchaseSeat() {
+export async function purchaseSeat(teamId) {
   return await apiClient.request("/subscriptions/seats/add", {
-    method: "POST",
+    method: "POST", body: JSON.stringify({ teamId }),
   });
 }
 

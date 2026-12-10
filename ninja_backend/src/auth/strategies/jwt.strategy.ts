@@ -70,6 +70,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       resolvedTeamId = teamResult.rows[0]?.team_id || null;
     }
 
+    if (resolvedTeamId) {
+      const membership = await this.db.query(`SELECT 1 FROM teams t
+        WHERE t.id=$1 AND t.owner_id<>$2
+          AND EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND m.status='removed')
+          AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND m.status='active')`, [resolvedTeamId,user.id]);
+      if (membership.rows.length) throw new UnauthorizedException('Team membership has been removed');
+    }
+
     const authenticatedUser = {
       ...user,
       teamId: resolvedTeamId,

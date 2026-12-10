@@ -192,6 +192,7 @@ export class SubscriptionsService {
     const result = await this.db.query(`UPDATE team_addon_history h
       SET disabled_at=NOW()
       WHERE h.addon_key='seat' AND h.disabled_at IS NULL
+        AND h.bank_transfer_id IS NULL
         AND EXISTS (SELECT 1 FROM nuvei_subscriptions s WHERE s.team_id=h.team_id)
         AND NOT EXISTS (SELECT 1 FROM nuvei_subscriptions s WHERE s.team_id=h.team_id
           AND s.status IN ('trialing','active','past_due'))
@@ -218,51 +219,16 @@ export class SubscriptionsService {
   /** Buy one extra $67/month seat. No Paddle call is made. The active seat
    * row is the billing ledger consumed by the Nuvei recurring engine, which
    * adds $67 per active row to the account's next monthly debit. */
-  async addSeat(teamId: string): Promise<{ success: boolean; teamId: string; extraSeats: number; provider: string; nextMonthlyAmount: number }> {
-    if (!teamId) throw new BadRequestException('A team is required.');
-
-    const { rows: subs } = await this.db.query(
-      `SELECT monthly_amount FROM nuvei_subscriptions
-        WHERE team_id = $1 AND status IN ('trialing','active','past_due')
-        ORDER BY created_at DESC LIMIT 1`,
-      [teamId],
-    );
-    if (!subs[0]) {
-      throw new BadRequestException('An active Nuvei CRM subscription is required before adding a paid team member.');
-    }
-
-    // Idempotency/recovery guard: a previous request may already have provisioned
-    // a paid seat before the invitation failed. If the team currently has free
-    // capacity, reuse that paid capacity instead of billing/provisioning another
-    // $67 seat on retry.
-    const [seatLimit, seatUsage] = await Promise.all([
-      this.teamsService.getTeamSeatLimit(teamId),
-      this.teamsService.getTeamSeatUsage(teamId),
-    ]);
-    if (seatUsage < seatLimit) {
-      const extraSeats = await this.getTeamExtraSeatCount(teamId);
-      return {
-        success: true,
-        teamId,
-        extraSeats,
-        provider: 'nuvei',
-        nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 67,
-      };
-    }
-
-    await this.db.query(
-      `INSERT INTO team_addon_history (team_id, addon_key, enabled_at, created_at)
-       VALUES ($1, 'seat', NOW(), NOW())`,
-      [teamId],
-    );
-    const extraSeats = await this.getTeamExtraSeatCount(teamId);
-    return {
-      success: true,
-      teamId,
-      extraSeats,
-      provider: 'nuvei',
-      nextMonthlyAmount: Number(subs[0].monthly_amount || 0) + extraSeats * 67,
-    };
+  async addSeat(teamId: string, userId: string) {
+    return this.db.transaction(async client => {
+      const sub = (await client.query(`SELECT s.id,s.current_period_end FROM teams t JOIN subscriptions s ON s.id=t.subscription_id WHERE t.id=$1 AND s.provider='ecuador_bank' AND s.status='active' AND s.current_period_end>now() AND s.bank_billing_period='monthly' AND s.bank_recurring_cents>0 FOR UPDATE OF s`,[teamId])).rows[0];
+      if (!sub) throw new BadRequestException('Active monthly bank subscription required');
+      const key = 'seat:'+sub.id;
+      const existing = (await client.query(`SELECT * FROM cortexa_ec_bank_transfers WHERE subscription_id=$1 AND offer_type='seat' AND status IN ('awaiting_transfer','pending_review')`,[sub.id])).rows[0];
+      const row = existing || (await client.query(`INSERT INTO cortexa_ec_bank_transfers(user_id,plan_key,amount_cents,reference,offer_type,billing_period,subscription_id) VALUES($1,$2,7705,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12)),'seat','monthly',$3) RETURNING *`,[userId,key,sub.id])).rows[0];
+      if(row.user_id!==userId) throw new BadRequestException('Another billing administrator has a pending seat order');
+      return {success:false, pendingPayment:true, provider:'ecuador_bank', transferId:row.id, reference:row.reference, status:row.status, amount:Number(row.amount_cents)/100, currency:'USD'};
+    });
   }
 
   /** Remove one paid seat from future Nuvei monthly billing. Base-plan seats
@@ -274,7 +240,7 @@ export class SubscriptionsService {
     return this.db.transaction(async client => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`crm-seats:${teamId}`]);
       const rows = await client.query(`SELECT h.id FROM team_addon_history h
-        WHERE h.team_id=$1 AND h.addon_key='seat' AND h.disabled_at IS NULL
+        WHERE h.team_id=$1 AND h.addon_key='seat' AND h.disabled_at IS NULL AND h.bank_transfer_id IS NULL
         ORDER BY h.enabled_at DESC FOR UPDATE`, [teamId]);
       if (!rows.rows.length) return { success: true, extraSeats: 0, provider: 'nuvei' };
       // Canonical seat limit resolves paid Solo/Business/Scale correctly even

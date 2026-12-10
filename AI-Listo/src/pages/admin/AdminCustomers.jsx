@@ -1,3 +1,4 @@
+import apiClient from "../../api/apiClient";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   Users,
@@ -762,6 +763,7 @@ export default function AdminCustomers() {
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState(null);
+  const [bankRecurring,setBankRecurring]=useState(null);
   // Stable Country-filter options: captured from the unfiltered view so picking a
   // country never collapses the dropdown to only that country (this filter exists
   // to compare countries, so you must be able to switch between them freely).
@@ -812,6 +814,7 @@ export default function AdminCustomers() {
 
   const load = useCallback(() => {
     setLoading(true);
+    apiClient.request("/ecuador/bank-checkout/admin/recurring/summary").then(setBankRecurring).catch(()=>setBankRecurring(null));
     const params = {
       ...filters,
       tab,
@@ -1356,15 +1359,15 @@ export default function AdminCustomers() {
             variant="purple"
             icon={<DollarSign size={18} />}
             label="MRR (Monthly Recurring)"
-            value={kpis ? usd(kpis.mrr) : "—"}
-            sub="Monthly recurring"
+            value={bankRecurring?.mrr != null ? (Number(bankRecurring.mrr) === 0 ? "$0.00" : usd(bankRecurring.mrr)) : "—"}
+            sub={bankRecurring ? "CRM bank subscriptions · all accounts" : "Recurring data unavailable"}
           />
           <Kpi
             variant="amber"
             icon={<TrendingUp size={18} />}
             label="ARR (Annual Recurring)"
-            value={kpis ? usd(kpis.arr) : "—"}
-            sub="Annual recurring"
+            value={bankRecurring?.arr != null ? (Number(bankRecurring.arr) === 0 ? "$0.00" : usd(bankRecurring.arr)) : "—"}
+            sub={bankRecurring ? "CRM bank subscriptions · all accounts" : "Recurring data unavailable"}
           />
           <Kpi
             variant="teal"
@@ -1387,6 +1390,7 @@ export default function AdminCustomers() {
           </div>
           <div className="cxc-final-email"><button className="cxc-btn" disabled={selected.size!==1} onClick={async()=>{try{const id=[...selected][0];const c=rows.find(r=>r.id===id)||(await getCustomerDetail(id)).customer;if(c)setSendEmailFor(c);}catch{alert("Could not load customer.");}}}><Mail size={15}/> Send Email</button><button className="cxc-btn" disabled={selected.size<2} onClick={openBulkEmail}><Mail size={15}/> Bulk Email ({selected.size})</button></div>
         </div>
+        {selected.size>0 && <div className="cxc-selection-bar" role="status"><span>{selected.size} selected</span><button className="cxc-final-link" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll?"Selecting…":`Select all ${total} matching customers`}</button><button className="cxc-final-link" onClick={clearSelection}>Clear selection</button></div>}
         <div className="cxc-final-table">
           <div className="cxc-table-wrap"><table className="cxc-table cxc-subscriptions-table"><colgroup>{["check","customer","source","subscription","status","country","registered","active"].map(k=><col key={k} className={`cxc-col-${k}`}/>)}</colgroup><thead><tr><th><input aria-label="Select page" type="checkbox" checked={allChecked} onChange={toggleAll}/></th>{["Customer","Source","Subscription","Status","Country","Registered","Last Active"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
             {loading?<tr><td colSpan={8}>Loading…</td></tr>:!rows.length?<tr><td colSpan={8}>No customers match these filters.</td></tr>:rows.map(r=><Fragment key={r.id}><tr><td><input aria-label={`Select ${r.email}`} type="checkbox" checked={selected.has(r.id)} onChange={()=>toggleSelect(r.id)}/></td><td><button className="cxc-final-customer" aria-expanded={detail.id===r.id} onClick={()=>setDetail({id:detail.id===r.id?null:r.id})}>{detail.id===r.id?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span className="cxc-final-avatar">{(r.name||r.email||"?").slice(0,2).toUpperCase()}</span><span><strong>{r.name||"—"}</strong><small>{r.email}</small></span></button></td><td>{r.original_platform||"Unknown"}</td><td>{recurringLabel(r)}</td><td>{getCustomerStatusLabel(r,r.status)}</td><td><CountryCell code={r.country} state={r.state}/></td>{[r.registered_at||r.created_at,r.last_seen_at].map((d,i)=><td key={i}>{fmtDate(d)}<div className="cxc-sub-date">{fmtTime(d)}</div></td>)}</tr>{detail.id===r.id&&<tr><td colSpan={8} className="cxc-final-detail-cell"><InlineCustomer key={r.id} row={r} onChanged={load}/></td></tr>}</Fragment>)}
@@ -1495,20 +1499,42 @@ function recurringLabel(r) {
   return `${usd(r.recurring_amount)}/${["annual","yearly"].includes(r.billing_cycle||r.billing)?"yr":"mo"}`;
 }
 function InlineCustomer({row,onChanged}) {
-  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[panel,setPanel]=useState(""),[order,setOrder]=useState(null),[busy,setBusy]=useState(false),[form,setForm]=useState({});
-  const reload=useCallback(async()=>{setError("");setLoading(true);try{const d=await getCustomerDetail(row.id);setData(d);setForm({name:d.customer?.name||"",phone:d.customer?.phone||""});}catch(e){setError(e.message||"Unable to load customer");}finally{setLoading(false);}},[row.id]);
+  const [data,setData]=useState(null),[error,setError]=useState(""),[loading,setLoading]=useState(true),[panels,setPanels]=useState({}),[order,setOrder]=useState(null),[busy,setBusy]=useState(false),[form,setForm]=useState({});
+  const reload=useCallback(async()=>{setError("");setLoading(true);try{const d=await getCustomerDetail(row.id);setData(d);setForm({name:d.customer?.name||"",phone:d.customer?.phone||"",email:d.customer?.email||"",company:d.customer?.company||""});}catch(e){setError(e.message||"Unable to load customer");}finally{setLoading(false);}},[row.id]);
   useEffect(()=>{reload();},[reload]);
+  const [reviewNotes,setReviewNotes]=useState({});
+  const [reviewResult,setReviewResult]=useState("");
+  const [refunds,setRefunds]=useState({});
+  const [refundOpen,setRefundOpen]=useState(null);
+  const togglePanel = key => !busy && setPanels(prev=>({...prev,[key]:!prev[key]}));
   const c=data?.customer||row, sub=data?.subscription;
   const payments=Array.isArray(data?.bankPayments)?data.bankPayments:[];
   const statusLabel={awaiting_transfer:"Awaiting transfer",pending_review:"Pending review",verified:"Approved",approved:"Approved",rejected:"Rejected"};
   const act=async fn=>{if(busy)return;setBusy(true);setError("");try{await fn();await reload();onChanged();}catch(e){setError(e.message||"Action failed");}finally{setBusy(false);}};
   return <div className="cxc-final-detail">{error&&<div role="alert" className="cxc-error">{error} <button className="cxc-final-link" onClick={reload}>Retry</button></div>}<div className="cxc-final-columns">
-    <section><strong>Contact</strong><a href={`mailto:${c.email}`}>{c.email}</a>{c.phone&&<span>{c.phone}</span>}<button className="cxc-final-link" onClick={()=>setPanel(panel==="edit"?"":"edit")}>Edit Customer</button></section>
-    <section><strong>Subscription</strong><span>{recurringLabel(c)==="—"?"No active subscription":`${sub?.plan||c.plan_label||"Subscription"}, ${recurringLabel(c)}`}</span><span>Next billing {fmtDate(sub?.nextBillingDate||c.next_billing)}</span><span>{c.seats_used??"—"} user(s), {c.workspace_count??"—"} workspace(s)</span><div><button className="cxc-final-link" onClick={()=>setPanel(panel==="payment"?"":"payment")}>Update Payment</button> | <button className="cxc-final-link" onClick={()=>setPanel(panel==="team"?"":"team")}>Manage Users</button></div></section>
-    <section><strong>Orders &amp; Payments</strong>{loading&&<span>Loading bank transfers…</span>}{!loading&&data&&!Array.isArray(data.bankPayments)&&<span role="alert">Bank payment history unavailable. Deploy the updated backend.</span>}{!loading&&Array.isArray(data?.bankPayments)&&!payments.length&&<span>No recorded bank transfers.</span>}{payments.map(p=><div className="cxc-final-order" key={`${p.source}-${p.id}`}><div><button className="cxc-final-link" onClick={()=>setOrder(order===p.id?null:p.id)}>{order===p.id?"⌄":"›"} {p.reference}</button><span>{fmtDate(p.created_at)} · {usd(Number(p.amount_cents)/100)} {p.currency}</span><span className={`cxc-badge ${["verified","approved"].includes(p.status)?"active":"registered"}`}>{statusLabel[p.status]||p.status}</span></div>{order===p.id&&<div>Method: Bank transfer<br/>Product: {p.plan_key}<br/>Bank reference: {p.bank_transaction_reference||"—"}<br/>Reviewed: {fmtDate(p.reviewed_at)}<br/>Review note: {p.review_note||"—"}</div>}</div>)}</section></div>
-  {panel==="edit"&&<form className="cxc-final-form" onSubmit={e=>{e.preventDefault();act(async()=>{await updateCustomerInfo(row.id,form);setPanel("");});}}><strong>Edit Customer</strong><label>Name<input required className="cxc-input" value={form.name||""} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>Email<input className="cxc-input" value={c.email||""} readOnly/></label><label>Phone<input className="cxc-input" value={form.phone||""} onChange={e=>setForm({...form,phone:e.target.value})}/></label><button type="button" className="cxc-btn" onClick={()=>setPanel("")}>Cancel</button><button disabled={busy} className="cxc-btn cxc-btn-primary">Save Changes</button></form>}
-  {panel==="payment"&&<div className="cxc-final-form"><strong>Update Payment</strong><p>Bank transfer only. Customers submit payment confirmation through the existing checkout. Verify funds and review the transfer in Bank Transfer Management. No automatic debit or card update.</p><a className="cxc-final-link" href="/dashboard/admin/marketplace/bank-transfers">Open Bank Transfer Management</a><button className="cxc-btn" onClick={()=>setPanel("")}>Close</button></div>}
-  {panel==="team"&&<div className="cxc-final-form"><TeamSeatsPanel customerId={row.id}/></div>}</div>;
+    <section><strong>Contact</strong><a href={`mailto:${c.email}`}>{c.email}</a>{c.phone&&<span>{c.phone}</span>}<button type="button" className={`cxc-btn cxc-inline-trigger ${panels.edit?"is-active":""}`} aria-expanded={!!panels.edit} disabled={busy} onClick={()=>togglePanel("edit")}>Edit Customer</button></section>
+    <section><strong>Subscription</strong><span>{recurringLabel(c)==="—"?"No active subscription":`${sub?.plan||c.plan_label||"Subscription"}, ${recurringLabel(c)}`}</span><span>Next billing {fmtDate(sub?.nextBillingDate||c.next_billing)}</span><span>{c.seats_used??"—"} user(s), {c.workspace_count??"—"} workspace(s)</span><div className="cxc-inline-trigger-row"><button type="button" className={`cxc-btn cxc-inline-trigger ${panels.payment?"is-active":""}`} aria-expanded={!!panels.payment} disabled={busy} onClick={()=>togglePanel("payment")}>Update Payment</button><button type="button" className={`cxc-btn cxc-inline-trigger ${panels.team?"is-active":""}`} aria-expanded={!!panels.team} disabled={busy} onClick={()=>togglePanel("team")}>Manage Users</button></div></section>
+    <section><strong>Orders &amp; Payments</strong>{loading&&<span>Loading bank transfers…</span>}{!loading&&data&&!Array.isArray(data.bankPayments)&&<span role="alert">Bank payment history unavailable. Deploy the updated backend.</span>}{!loading&&Array.isArray(data?.bankPayments)&&!payments.length&&<span>No recorded bank transfers.</span>}{payments.map(p=>{const key=`${p.source}-${p.id}`;return <div className="cxc-final-order" key={`${p.source}-${p.id}`}><div><button className="cxc-final-link" onClick={()=>setOrder(order===p.id?null:p.id)}>{order===p.id?"⌄":"›"} {p.reference}</button><span>{fmtDate(p.created_at)} · {usd(Number(p.amount_cents)/100)} {p.currency}</span><span className={`cxc-badge ${["verified","approved"].includes(p.status)?"active":"registered"}`}>{statusLabel[p.status]||p.status}</span>{p.source==="crm"&&p.status==="verified"&&Number(p.remaining_cents??p.amount_cents)>0&&<button className="cxc-final-link" onClick={()=>setRefundOpen(refundOpen===key?null:key)}>Refund</button>}</div>{order===p.id&&<div>Method: Bank transfer<br/>Product: {p.plan_key}<br/>Bank reference: {p.bank_transaction_reference||"—"}<br/>Reviewed: {fmtDate(p.reviewed_at)}<br/>Review note: {p.review_note||"—"}</div>}{p.source==="crm"&&p.status==="verified"&&Number(p.remaining_cents??p.amount_cents)>0&&refundOpen===key&&<div className="cxc-design-refund"><strong>{p.reference}</strong><span>Refundable {usd(Number(p.remaining_cents??p.amount_cents)/100)}</span><div className="cxc-refund-switch">{["full","partial"].map(type=><button key={type} className={`cxc-btn ${(refunds[key]?.type||"full")===type?"cxc-btn-primary":""}`} onClick={()=>setRefunds(v=>({...v,[key]:{...v[key],type}}))}>{type==="full"?"Full refund":"Partial refund"}</button>)}</div>{refunds[key]?.type==="partial"&&<label>USD amount<input type="number" min="0.01" step="0.01" value={refunds[key]?.amount||""} onChange={e=>setRefunds(v=>({...v,[key]:{...v[key],amount:e.target.value}}))}/></label>}<label>Refund bank reference<input value={refunds[key]?.bankReference||""} onChange={e=>setRefunds(v=>({...v,[key]:{...v[key],bankReference:e.target.value}}))}/></label><label>Reason<input value={refunds[key]?.reason||""} onChange={e=>setRefunds(v=>({...v,[key]:{...v[key],reason:e.target.value}}))}/></label><div className="cxc-inline-footer"><button className="cxc-btn" disabled={busy} onClick={()=>setRefundOpen(null)}>Cancel</button><button className="cxc-btn cxc-refund-confirm" disabled={busy} onClick={()=>act(async()=>{const f=refunds[key]||{};const type=f.type||"full";const amountCents=Math.round(Number(f.amount)*100);if(!f.reason?.trim()||!f.bankReference?.trim()||(type==="partial"&&(!Number.isSafeInteger(amountCents)||amountCents<=0)))throw new Error("Enter valid refund details");if(!window.confirm("Confirm that the refund has already been sent through the bank. This only records it."))return;const r=await apiClient.request(`/ecuador/bank-checkout/admin/${encodeURIComponent(p.id)}/refund`,{method:"POST",body:JSON.stringify({type,amountCents,reason:f.reason,bankReference:f.bankReference})});setReviewResult(r.entitlementReconciliationRequired?"Refund recorded. Review member access and entitlement manually.":"Refund recorded.");setRefunds(v=>({...v,[key]:{}}));setRefundOpen(null);})}>Confirm refund</button></div></div>}</div>})}</section></div>
+  <div className="cxc-inline-actions cxc-design-panels">{panels.edit&&<form className="cxc-final-form cxc-inline-edit" onSubmit={e=>{e.preventDefault();act(async()=>{await updateCustomerInfo(row.id,form);setPanels(p=>({...p,edit:false}));});}}><strong>Edit Customer</strong><label><span>Name <span className="cxc-required">*</span></span><input required className="cxc-input" value={form.name||""} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>Company<input className="cxc-input" value={form.company||""} onChange={e=>setForm({...form,company:e.target.value})}/></label><label><span>Email <span className="cxc-required">*</span></span><input required type="email" className="cxc-input" value={form.email||""} onChange={e=>setForm({...form,email:e.target.value})}/></label><label>Phone<input placeholder="Optional" className="cxc-input" value={form.phone||""} onChange={e=>setForm({...form,phone:e.target.value})}/></label><div className="cxc-inline-footer"><button type="button" disabled={busy} className="cxc-btn" onClick={()=>togglePanel("edit")}>Cancel</button><button disabled={busy} className="cxc-btn cxc-btn-primary">Save Changes</button></div></form>}
+  {panels.payment&&<div className="cxc-final-form cxc-inline-payment"><strong>Update Payment</strong><p>Bank transfer only. Verify the actual funds received before approval.</p>
+    {reviewResult&&<p role="status">{reviewResult}</p>}
+    {loading?<p>Loading transfers…</p>:!Array.isArray(data?.bankPayments)?<p>Payment history unavailable.</p>:!payments.length?<p>No recorded bank transfers.</p>:payments.map(p=>{
+      const key=`${p.source}-${p.id}`;
+      const note=reviewNotes[key]||"";
+      const canReview=p.status==="pending_review"&&["crm","marketplace"].includes(p.source);
+      const review=approve=>act(async()=>{
+        if(!note.trim())throw new Error("Enter a review note.");
+        if(!window.confirm(approve?"Confirm that funds have been received and approve this transfer?":"Reject this bank transfer?"))return;
+        setReviewResult("");
+        const id=encodeURIComponent(p.id);
+        const path=p.source==="crm"?`/ecuador/bank-checkout/admin/${id}/review`:`/admin/marketplace/bank-transfers/${id}/review`;
+        const result=await apiClient.request(path,{method:"POST",body:JSON.stringify({approve,note:note.trim()})});
+        setReviewResult(result?.setupPending?"Payment verified; workspace setup pending.":approve?"Transfer approved. Check the refreshed subscription status.":"Transfer rejected.");
+        setReviewNotes(prev=>({...prev,[key]:""}));
+      });
+      return <div className="cxc-final-order" key={key}><strong>{p.reference}</strong><span>{usd(Number(p.amount_cents)/100)} {p.currency} · {statusLabel[p.status]||p.status}</span><span>Bank reference: {p.bank_transaction_reference||"—"}</span>{canReview&&<><label>Review note<textarea className="cxc-input" maxLength={1000} value={note} onChange={e=>setReviewNotes(prev=>({...prev,[key]:e.target.value}))}/></label><div><button type="button" className="cxc-btn" disabled={busy||!note.trim()} onClick={()=>review(false)}>Reject</button> <button type="button" className="cxc-btn cxc-btn-primary" disabled={busy||!note.trim()||!p.bank_transaction_reference} onClick={()=>review(true)}>Approve &amp; activate</button></div></>}</div>;
+    })}<div className="cxc-inline-footer"><button type="button" className="cxc-btn" disabled={busy} onClick={()=>togglePanel("payment")}>Close</button></div></div>}
+  {panels.team&&<div className="cxc-final-form cxc-inline-team"><strong>Manage Users</strong><TeamSeatsPanel customerId={row.id}/><div className="cxc-inline-footer"><button className="cxc-btn" onClick={()=>togglePanel("team")}>Close</button></div></div>}</div></div>;
 }
 
 function ChangePlanModal({ customer, onClose, onSuccess }) {
@@ -1744,10 +1770,10 @@ function TeamSeatsPanel({ customerId }) {
       load();
     } catch (e) {
       setErr(e?.message || "Action failed.");
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   };
   const submitAdd = async () => {
+    if (Number(data?.seats?.available||0)<=0) {setErr("An approved seat is required.");return;}
     if (!add.email.trim()) {
       setErr("Enter an email address.");
       return;
@@ -1764,7 +1790,7 @@ function TeamSeatsPanel({ customerId }) {
 
   if (loading)
     return (
-      <section className="cxc-cust-block">
+      <section className="cxc-cust-block cxc-reference-team">
         <div className="cxc-muted" style={{ fontSize: 13 }}>
           Loading team…
         </div>
@@ -1776,98 +1802,20 @@ function TeamSeatsPanel({ customerId }) {
 
   return (
     <>
-      <div className="cxc-cust-grid3" style={{ marginBottom: 16 }}>
-        <div className="cxc-cust-block cxc-seat-stat">
-          <div className="cxc-block-title">Total Seats</div>
-          <div className="cxc-seat-num">{seats.limit}</div>
-        </div>
-        <div className="cxc-cust-block cxc-seat-stat">
-          <div className="cxc-block-title">Seats Used</div>
-          <div className="cxc-seat-num">{seats.used}</div>
-        </div>
-        <div className="cxc-cust-block cxc-seat-stat">
-          <div className="cxc-block-title">Seats Available</div>
-          <div
-            className="cxc-seat-num"
-            style={{ color: seats.available > 0 ? "#16a34a" : "#dc2626" }}
-          >
-            {seats.available}
-          </div>
-        </div>
-      </div>
-
-      <section className="cxc-cust-block">
-        <div className="cxc-block-title cxc-block-title--link">
-          Team Members
-          <button
-            className="cxc-btn cxc-btn-primary cxc-btn-sm"
-            onClick={() => setAdd((a) => ({ ...a, open: !a.open }))}
-          >
-            <Plus size={13} /> Add User
-          </button>
-        </div>
+      <div className="cxc-inline-seat-note">{seats.used} / {seats.limit} seats used · {seats.available} available</div>
+      <section className="cxc-cust-block cxc-reference-team">
         {err && (
           <div className="cxc-error" style={{ marginBottom: 10 }}>
             {err}
           </div>
         )}
-        {add.open && (
-          <div className="cxc-edit-grid" style={{ marginBottom: 12 }}>
-            <div className="cxc-field">
-              <label>Email</label>
-              <input
-                className="cxc-input"
-                value={add.email}
-                onChange={(e) =>
-                  setAdd((a) => ({ ...a, email: e.target.value }))
-                }
-                placeholder="user@company.com"
-              />
-            </div>
-            <div className="cxc-field">
-              <label>Name</label>
-              <input
-                className="cxc-input"
-                value={add.name}
-                onChange={(e) =>
-                  setAdd((a) => ({ ...a, name: e.target.value }))
-                }
-                placeholder="Full name"
-              />
-            </div>
-            <div className="cxc-field">
-              <label>Role</label>
-              <select
-                className="cxc-input"
-                value={add.role}
-                onChange={(e) =>
-                  setAdd((a) => ({ ...a, role: e.target.value }))
-                }
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="cxc-field">
-              <label>&nbsp;</label>
-              <button
-                className="cxc-btn cxc-btn-primary"
-                disabled={busy}
-                onClick={submitAdd}
-              >
-                {busy ? "Adding…" : "Add"}
-              </button>
-            </div>
-          </div>
-        )}
+        {seats.available <= 0 && <p className="cxc-muted">Additional seats require an approved bank transfer before adding users.</p>}
         <div className="cxc-table-wrap">
           <table className="cxc-table cxc-team-table">
             <thead>
               <tr>
                 <th>User</th>
+                <th>Email</th>
                 <th>Role</th>
                 <th>Seat</th>
                 <th>Status</th>
@@ -1879,7 +1827,7 @@ function TeamSeatsPanel({ customerId }) {
             <tbody>
               {members.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="cxc-muted" style={{ padding: 16 }}>
+                  <td colSpan={8} className="cxc-muted" style={{ padding: 16 }}>
                     No team members yet.
                   </td>
                 </tr>
@@ -1902,8 +1850,8 @@ function TeamSeatsPanel({ customerId }) {
                         </span>
                       )}
                     </div>
-                    <div className="cxc-cust-email">{m.email}</div>
-                  </td>
+                    </td>
+                  <td className="cxc-reference-email">{m.email}</td>
                   <td>
                     {m.isOwner ? (
                       "Owner"
@@ -1997,6 +1945,61 @@ function TeamSeatsPanel({ customerId }) {
             </tbody>
           </table>
         </div>
+        <div className="cxc-reference-add-heading"><strong>Add User</strong>{!add.open && <button type="button" className="cxc-btn cxc-btn-primary cxc-btn-sm" disabled={busy || seats.available <= 0} onClick={()=>setAdd(a=>({...a,open:true}))}><Plus size={13}/> Add User</button>}</div>
+        {add.open && (
+          <div className="cxc-edit-grid" style={{ marginBottom: 12 }}>
+            <div className="cxc-field">
+              <label>Email</label>
+              <input
+                className="cxc-input"
+                value={add.email}
+                onChange={(e) =>
+                  setAdd((a) => ({ ...a, email: e.target.value }))
+                }
+                placeholder="user@company.com"
+              />
+            </div>
+            <div className="cxc-field">
+              <label>Name</label>
+              <input
+                className="cxc-input"
+                value={add.name}
+                onChange={(e) =>
+                  setAdd((a) => ({ ...a, name: e.target.value }))
+                }
+                placeholder="Full name"
+              />
+            </div>
+            <div className="cxc-field">
+              <label>Role</label>
+              <select
+                className="cxc-input"
+                value={add.role}
+                onChange={(e) =>
+                  setAdd((a) => ({ ...a, role: e.target.value }))
+                }
+              >
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="cxc-field">
+              <label>&nbsp;</label>
+              <button type="button" className="cxc-btn" onClick={()=>setAdd(a=>({...a,open:false}))}>Cancel</button>
+              <button
+                className="cxc-btn cxc-btn-primary"
+                disabled={busy || seats.available <= 0}
+                onClick={submitAdd}
+              >
+                {busy ? "Adding…" : "Confirm Add User"}
+              </button>
+            </div>
+          </div>
+        )}
+
       </section>
     </>
   );

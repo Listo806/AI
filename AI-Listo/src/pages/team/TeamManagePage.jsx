@@ -1,3 +1,4 @@
+import SeatBankCheckout from "./components/SeatBankCheckout";
 import {
   ArrowLeft,
   Building2,
@@ -19,7 +20,7 @@ import {
   fetchTeams,
   removeTeam,
   updateExistingTeam,
-  updateTeamSeatLimit,
+
 } from "./services/team.service";
 
 import "./team.css";
@@ -28,6 +29,7 @@ export default function TeamManagePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
+  const [seatTeam, setSeatTeam] = useState(null);
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState("");
@@ -193,35 +195,7 @@ export default function TeamManagePage() {
       return;
     }
 
-    const currentLimit = Number(team?.seatLimit || 0);
-
-    const nextLimit = currentLimit + 1;
-
-    try {
-      setActionLoading(`seat-${team.id}`);
-
-      await updateTeamSeatLimit(team.id, nextLimit);
-
-      setTeams((current) =>
-        current.map((item) =>
-          item.id === team.id
-            ? {
-                ...item,
-                seatLimit: nextLimit,
-                availableSeats: Number(item?.availableSeats || 0) + 1,
-              }
-            : item,
-        ),
-      );
-
-      showToast(t("team.seatLimitIncreased", { limit: nextLimit }));
-    } catch (error) {
-      console.error("ADD TEAM SEAT ERROR", error);
-
-      showToast(error?.message || t("team.unableToAddSeat"), "error");
-    } finally {
-      setActionLoading("");
-    }
+    setSeatTeam(team);
   };
 
   const handleDeleteTeam = async (team) => {
@@ -257,6 +231,7 @@ export default function TeamManagePage() {
   };
 
   return (
+    <> {seatTeam && <div role="dialog" aria-modal="true" style={{position:"fixed",inset:0,zIndex:9999,background:"#0008",display:"grid",placeItems:"center"}}><div style={{background:"white",color:"black",padding:24,maxHeight:"90vh",overflow:"auto"}}><SeatBankCheckout teamId={seatTeam.id} onClose={()=>setSeatTeam(null)} /></div></div>}
     <div className="team-subpage">
       <div className="team-subpage-header">
         <div>
@@ -559,6 +534,7 @@ export default function TeamManagePage() {
         </div>
       )}
     </div>
+    </>
   );
 }
 
