@@ -2282,3 +2282,49 @@
 .cxc-design-panels .cxc-reference-team .cxc-edit-grid .cxc-field:last-child>label{display:none}
 .cxc-final-detail .cxc-design-refund{background:transparent;gap:6px}
 @media(max-width:1000px){.cxc-design-panels,.cxc-final-detail .cxc-final-columns{grid-template-columns:1fr}.cxc-design-panels>.cxc-final-form{grid-column:1}.cxc-final-detail .cxc-final-columns>section{padding:10px 0;border-left:0}.cxc-final-detail .cxc-final-columns>section:first-child{padding-left:0}}
+
+/* Customer handoff: compact desktop summary and independent inline panels. */
+.cxc-page .cxc-header{margin-bottom:12px;align-items:center;gap:10px}.cxc-page .cxc-title{font-weight:750}.cxc-page .cxc-kpis{margin-bottom:10px}.cxc-page .cxc-kpi{min-height:70px;padding:8px 12px}.cxc-final-toolbar{margin-bottom:8px}.cxc-final-table .cxc-subscriptions-table tbody td{padding:5px 8px;line-height:1.2}.cxc-final-table .cxc-sub-date{color:#1647c7}.cxc-final-detail{padding:10px 12px}.cxc-design-panels{align-items:stretch}.cxc-design-panels>.cxc-final-form{padding:10px 12px;margin-top:10px}.cxc-design-panels .cxc-inline-footer{margin-top:auto;padding-top:8px}.cxc-design-panels .cxc-inline-edit>label{grid-template-columns:82px minmax(0,1fr)}.cxc-team-action-row{display:flex;align-items:center;gap:6px;justify-content:flex-end}.cxc-team-action-row .cxc-btn{white-space:nowrap}.cxc-reference-add-heading{flex-wrap:wrap}.cxc-final-email .cxc-menu{min-width:220px;z-index:40}.cxc-final-email .cxc-menu-item:disabled{opacity:.5;cursor:not-allowed}.cxc-final-detail .cxc-design-refund{background:var(--card,#fff);border:1px solid #dbe3ef;border-radius:6px;padding:8px}.cxc-final-detail .cxc-design-refund>span{text-align:right}.cxc-final-detail .cxc-final-order>div:first-child{gap:6px}.cxc-final-detail .cxc-final-order .cxc-badge.active{background:#dcfce7;color:#166534}.cxc-final-detail .cxc-inline-trigger-row>button+button{border-left:1px solid #b8c5d8;padding-left:12px;margin-left:4px}.cxc-design-panels:empty{display:none}
+.crm-root:has(.cxc-page)>.crm-sidebar{top:0!important;bottom:0;height:100dvh!important;max-height:100dvh!important}
+@media(max-width:1000px){.cxc-design-panels{align-items:start}.cxc-final-detail .cxc-final-columns>section:not(:first-child){padding-left:0!important}}
+
+/* Final reference alignment: scoped to the subscription screen. */
+@media(min-width:1001px){
+.crm-root:has(.cxc-page)>.crm-sidebar{position:fixed!important;top:0!important;bottom:0!important;height:100vh!important;height:100dvh!important;max-height:none!important;align-self:stretch;overflow-y:auto}
+.cxc-page .cxc-kpi{min-height:68px;padding:7px 12px;border-color:transparent}
+.cxc-page .cxc-kpi-top{margin-bottom:2px}
+.cxc-page .cxc-kpi-value{font-size:29px;line-height:1.15}
+.cxc-final-table .cxc-subscriptions-table tbody td:not([colspan]){padding:3px 8px;line-height:1.15}
+.cxc-final-table .cxc-subscriptions-table thead th{padding:8px!important}
+.cxc-final-avatar{width:30px;height:30px}
+.cxc-final-customer{gap:8px}.cxc-final-customer strong{font-weight:750}
+.cxc-final-detail .cxc-final-columns{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr) minmax(0,1.45fr)}
+.cxc-final-detail .cxc-final-columns>section{gap:2px;line-height:1.25}
+.cxc-design-panels{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr) minmax(0,1.58fr);gap:12px}
+.cxc-design-panels>.cxc-final-form{padding:10px 12px;gap:6px;margin-top:12px}
+.cxc-design-panels .cxc-inline-edit>label{grid-template-columns:82px minmax(0,1fr);gap:6px}
+.cxc-design-panels .cxc-inline-edit .cxc-input{height:28px;min-height:28px}
+.cxc-design-panels .cxc-inline-footer{padding-top:6px;margin-top:4px}
+.cxc-design-panels .cxc-inline-payment .cxc-inline-footer{margin-top:auto}
+}
+.crm-root:has(.cxc-page):not(.crm-dark) .cxc-kpi--blue{background:#e8effc}.crm-root:has(.cxc-page):not(.crm-dark) .cxc-kpi--green{background:#e9fbef}.crm-root:has(.cxc-page):not(.crm-dark) .cxc-kpi--purple{background:#f0eafb}.crm-root:has(.cxc-page):not(.crm-dark) .cxc-kpi--amber{background:#fcf3e9}.crm-root:has(.cxc-page):not(.crm-dark) .cxc-kpi--teal{background:#e6faf5}
+.cxc-page .cxc-btn-primary,.cxc-page .cxc-page-btn.active{background:#063df5;border-color:#063df5;color:#fff}.cxc-page .cxc-btn-primary:hover:not(:disabled){background:#0030cf}
+.cxc-page .cxc-page-info{color:#1647c7}.cxc-reference-owner{display:inline-block;background:#eeebff;color:#4338ca;border-radius:6px;padding:2px 8px;font-weight:600}
+.cxc-design-panels .cxc-reference-team .cxc-owner-only :is(th,td):nth-child(8){display:none}
+.cxc-payment-method{display:flex!important;flex-direction:column;gap:5px}.cxc-payment-method>span{border:1px solid #dbe3ef;border-radius:6px;padding:8px;font-weight:600}
+.cxc-design-panels .cxc-reference-team .cxc-reference-add-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}.cxc-reference-add-form .cxc-field:nth-child(3){grid-column:1/-1}.cxc-reference-add-form .cxc-field input,.cxc-reference-add-form .cxc-field select{min-width:0;width:100%}
+.cxc-final-detail .cxc-design-refund{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:6px}.cxc-final-detail .cxc-design-refund .cxc-refund-switch{grid-column:1;align-self:end}.cxc-final-detail .cxc-design-refund .cxc-refund-amount{grid-column:2;display:flex;flex-direction:column;gap:2px;min-width:0}.cxc-final-detail .cxc-design-refund .cxc-btn{min-width:0;padding:5px 8px;white-space:normal}.cxc-final-detail .cxc-design-refund .cxc-inline-footer{flex-wrap:wrap}
+
+/* Compact Add User state: keep the existing three-card layout. */
+.cxc-design-panels>.cxc-final-form{min-height:0;height:auto;justify-content:flex-start}
+.cxc-design-panels .cxc-inline-payment>label{flex:0 0 auto}
+.cxc-design-panels .cxc-inline-payment>.cxc-inline-footer{margin-top:auto}
+.cxc-design-panels .cxc-reference-team .cxc-add-compact{display:flex;flex-direction:column;gap:6px;margin:6px 0 0;padding:0;min-width:0}
+.cxc-design-panels .cxc-add-compact-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,.85fr) minmax(0,1fr);gap:8px;align-items:center}
+.cxc-design-panels .cxc-add-compact-row .cxc-input,.cxc-design-panels .cxc-add-name .cxc-input{height:30px;min-height:30px;margin:0;padding:4px 7px;font-size:12px;box-sizing:border-box}
+.cxc-add-price{font-size:12px;font-weight:600;text-align:right;overflow-wrap:anywhere;line-height:1.2}
+.cxc-add-name{font-size:11px;color:inherit;opacity:.85}.cxc-add-name summary{cursor:pointer}.cxc-add-name[open] input{margin-top:5px!important}
+.cxc-design-panels .cxc-add-compact-actions{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;margin-top:5px;flex-wrap:wrap}
+.cxc-design-panels .cxc-add-compact-actions .cxc-btn{width:auto;min-height:32px;padding:5px 12px;white-space:nowrap}
+.cxc-design-panels .cxc-reference-team .cxc-reference-add-heading{margin-top:8px}
+@media(max-width:560px){.cxc-design-panels .cxc-add-compact-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cxc-add-price{grid-column:1/-1;text-align:left}}
