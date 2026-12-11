@@ -2319,6 +2319,8 @@
 .cxc-design-panels>.cxc-final-form{min-height:0;height:auto;justify-content:flex-start}
 .cxc-design-panels .cxc-inline-payment>label{flex:0 0 auto}
 .cxc-design-panels .cxc-inline-payment>.cxc-inline-footer{margin-top:auto}
+.cxc-design-panels .cxc-inline-payment .cxc-card-update button{display: block;}
+.cxc-design-panels .cxc-inline-payment .cxc-card-update small{display: none;}
 .cxc-design-panels .cxc-reference-team .cxc-add-compact{display:flex;flex-direction:column;gap:6px;margin:6px 0 0;padding:0;min-width:0}
 .cxc-design-panels .cxc-add-compact-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,.85fr) minmax(0,1fr);gap:8px;align-items:center}
 .cxc-design-panels .cxc-add-compact-row .cxc-input,.cxc-design-panels .cxc-add-name .cxc-input{height:30px;min-height:30px;margin:0;padding:4px 7px;font-size:12px;box-sizing:border-box}
@@ -2328,3 +2330,28 @@
 .cxc-design-panels .cxc-add-compact-actions .cxc-btn{width:auto;min-height:32px;padding:5px 12px;white-space:nowrap}
 .cxc-design-panels .cxc-reference-team .cxc-reference-add-heading{margin-top:8px}
 @media(max-width:560px){.cxc-design-panels .cxc-add-compact-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cxc-add-price{grid-column:1/-1;text-align:left}}
+/* Merchant-ready payment UX; no card collection or simulated transactions. */
+.cxc-design-panels .cxc-inline-payment{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:7px}
+.cxc-design-panels .cxc-inline-payment>p{margin:0;flex:none}
+.cxc-card-update{display:grid;gap:8px;margin-top:3px}
+.cxc-card-mask{display:flex;align-items:center;gap:9px;border:1px solid #dbe3ef;border-radius:6px;padding:7px;min-width:0}
+.cxc-card-mask strong{background:#e9edff;color:#1647c7;border-radius:4px;padding:3px 6px;font-size:11px}
+.cxc-card-update .cxc-btn,.cxc-design-panels .cxc-payment-cancel .cxc-btn{width:100%}
+.cxc-card-update small{color:#64748b;font-size:11px}
+.cxc-design-panels .cxc-inline-payment>.cxc-payment-cancel{margin-top:auto;padding-top:4px}
+.cxc-final-order .cxc-card-order-line{display:grid!important;grid-template-columns:minmax(0,1.5fr) auto auto auto auto;gap:6px;align-items:center}
+.cxc-card-order-line>button:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cxc-card-order-line>button:disabled{opacity:.55;cursor:not-allowed}
+.cxc-card-order-detail{padding-top:6px;overflow-wrap:anywhere}
+@media(max-width:1200px){.cxc-final-order .cxc-card-order-line{display:flex!important;flex-wrap:wrap}}
+
+/* Reference payment panel: one method selector, compact aligned actions. */
+.cxc-design-panels .cxc-inline-payment .cxc-method-picker{position:relative;display:flex;align-items:center;min-width:0;border:1px solid #dbe3ef;border-radius:6px;min-height:38px}
+.cxc-design-panels .cxc-method-picker .cxc-method-brand{position:absolute;left:8px;pointer-events:none;background:#e9edff;color:#063df5;border-radius:4px;padding:3px 6px;font-size:11px;max-width:60px;overflow:hidden;text-overflow:ellipsis}
+.cxc-design-panels .cxc-method-picker .cxc-input{width:100%;min-width:0;height:38px;padding:5px 22px 5px 78px;border:0;background:transparent;box-shadow:none;margin:0;font-size:12px}
+.cxc-design-panels .cxc-inline-payment .cxc-card-update{margin-top:22px;gap:5px}
+.cxc-design-panels .cxc-inline-payment .cxc-card-update .cxc-btn{min-height:34px}
+.cxc-design-panels .cxc-inline-payment .cxc-card-update small{font-size:10px;line-height:1.2}
+.cxc-design-panels .cxc-inline-payment>.cxc-payment-cancel{margin-top:0;padding-top:2px}
+.cxc-design-panels .cxc-payment-cancel .cxc-btn{min-height:32px}
+.cxc-design-panels>.cxc-final-form{justify-content:flex-start;min-height:0}
