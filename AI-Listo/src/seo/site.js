@@ -68,7 +68,7 @@ const ALL = ["en", "es", "pt"];
 export const NOINDEX_PUBLIC_PAGES = [
   ...[
     "/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/trial",
-    "/checkout", "/checkout-business-offer", "/payment-success", "/verify-email",
+    "/checkout", "/checkout/success", "/checkout-business-offer", "/payment-success", "/verify-email",
     "/onboarding", "/card",
   ].map((path) => ({ path, languages: ALL })),
   ...[
