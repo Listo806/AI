@@ -13,7 +13,7 @@ export async function recordBankFirstPayment(client: PoolClient, userId: string,
   // Freeze attribution on the verified order. Record even unattributed first payments.
   await client.query(`INSERT INTO taboola_conversion_events(customer_id,event_name,payment_id,click_id,status)
     SELECT u.id,'first_paid_subscription',$2,b.taboola_click_id,
-      CASE WHEN b.taboola_click_id IS NULL OR b.taboola_click_id !~ '^[A-Za-z0-9_.~:+/-]{1,512}$' OR b.taboola_click_id='click_id' THEN 'skipped' ELSE 'pending' END
+      CASE WHEN b.taboola_click_id IS NULL OR char_length(b.taboola_click_id) NOT BETWEEN 1 AND 512 OR b.taboola_click_id !~ '^[A-Za-z0-9_.~:+/-]+$' OR b.taboola_click_id='click_id' THEN 'skipped' ELSE 'pending' END
     FROM users u JOIN cortexa_ec_bank_transfers b ON b.user_id=u.id AND b.id::text=$2
     WHERE u.id=$1 AND b.status='verified' AND b.reviewed_at IS NOT NULL AND b.subscription_id IS NOT NULL AND b.bank_transaction_reference IS NOT NULL AND b.currency='USD' AND b.offer_type='regular' AND b.amount_cents>0 AND b.billing_period IN ('monthly','annual')
     AND NOT EXISTS (SELECT 1 FROM cortexa_ec_bank_transfers b WHERE b.user_id=u.id AND b.id::text<>$2 AND b.offer_type='regular' AND b.status='verified' AND b.amount_cents>0 AND b.billing_period IN ('monthly','annual'))
