@@ -1,3 +1,4 @@
+import { validTaboolaClick } from '../taboola/taboola.service';
 import {
   ForbiddenException,
   Injectable,
@@ -110,7 +111,7 @@ export class TrialService {
 
   async startTrial(
     dto: any,
-    geo?: { country?: string | null; region?: string | null; ip?: string | null },
+    geo?: { country?: string | null; region?: string | null; ip?: string | null; origin?: string | null },
   ) {
     try {
       // Never log the raw payload: it carries the customer's password.
@@ -254,6 +255,7 @@ export class TrialService {
           first_touch_device,
           first_touch_intent,
           first_touch_competitor,
+          taboola_click_id,
           registered_at,
           created_at,
           updated_at
@@ -264,7 +266,7 @@ export class TrialService {
           $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
           $21, $22, $23, $24, COALESCE($25::timestamptz, NOW()),
           $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36,
-          NOW(), NOW(), NOW()
+          $37, NOW(), NOW(), NOW()
         )
         RETURNING id
         `,
@@ -305,6 +307,7 @@ export class TrialService {
           firstTouch.device,
           firstTouch.intent,
           firstTouch.competitor,
+          ['https://www.cortexaaicrm.com', 'https://cortexaaicrm.com'].includes(geo?.origin || '') ? validTaboolaClick(dto.taboolaClickId) : null,
         ],
       );
 

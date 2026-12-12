@@ -1,3 +1,4 @@
+import { getTaboolaClick } from "../../utils/taboola";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -578,7 +579,7 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!isEcuadorFlow || !user?.id || !ecBank?.configured || !planIsValid) return;
     let canceled = false;
-    apiClient.request('/ecuador/bank-checkout/create', {method:'POST', body:JSON.stringify({planKey:nuveiPlanKey,billing:ecBilling,source:ecSource})})
+    apiClient.request('/ecuador/bank-checkout/create', {method:'POST', body:JSON.stringify({planKey:nuveiPlanKey,billing:ecBilling,source:ecSource,taboolaClickId:getTaboolaClick()})})
       .then(order => { if (!canceled) setEcOrder(order); })
       .catch(err => { if (!canceled) setEcMessage(err?.message || 'No se pudo generar la referencia de pago.'); });
     return () => { canceled = true; };
@@ -591,7 +592,7 @@ export default function CheckoutPage() {
   const createBankOrder = async () => {
     if(!ecBank?.configured) {setEcMessage('Verifica los datos bancarios.');return;}
     setEcSubmitting(true);setEcMessage('');
-    try {const result=await apiClient.request('/ecuador/bank-checkout/create',{method:'POST',body:JSON.stringify({planKey:nuveiPlanKey,billing:ecBilling,source:ecSource})});setEcOrder(result);}
+    try {const result=await apiClient.request('/ecuador/bank-checkout/create',{method:'POST',body:JSON.stringify({planKey:nuveiPlanKey,billing:ecBilling,source:ecSource,taboolaClickId:getTaboolaClick()})});setEcOrder(result);}
     catch(e){setEcMessage(e?.message||'No se pudo generar la referencia.');}
     finally{setEcSubmitting(false);}
   };
@@ -605,6 +606,10 @@ export default function CheckoutPage() {
         method: 'POST', body: JSON.stringify({bankTransactionReference:ecTxn.trim()})
       });
       setEcOrder(result); setEcDialog(false);
+      if (result.offerType === "regular" && result.id) {
+        navigate(`/es-ec/checkout/success?transfer=${encodeURIComponent(result.id)}`);
+        return;
+      }
       setEcMessage('Confirmación recibida. Verificación de pago pendiente. Te avisaremos por correo electrónico cuando tu plan esté activo.');
     } catch(e) { setEcMessage(e?.message || 'No se pudo enviar la confirmación.'); }
     finally { setEcSubmitting(false); }

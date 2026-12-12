@@ -49,7 +49,7 @@ function serve() {
 
 // Requests the snapshot must never make: analytics and ads would count the
 // build machine as a visitor.
-const BLOCKED = /googletagmanager\.com|google-analytics\.com|doubleclick\.net|googleadservices\.com|google\.com\/ccm|facebook\.net|connect\.facebook|hotjar|clarity\.ms|paymentez\.com|paddle\.com/;
+const BLOCKED = /taboola\.com|googletagmanager\.com|google-analytics\.com|doubleclick\.net|googleadservices\.com|google\.com\/ccm|facebook\.net|connect\.facebook|hotjar|clarity\.ms|paymentez\.com|paddle\.com/;
 
 async function snapshot(browser, origin, pagePath) {
   const context = await browser.createBrowserContext();
@@ -58,6 +58,7 @@ async function snapshot(browser, origin, pagePath) {
     await page.setViewport(VIEWPORT);
     await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
     await page.evaluateOnNewDocument(() => {
+      window.__cortexaPrerender = true;
       try {
         localStorage.setItem("cortexa_internal_traffic", "1");
         // A visitor who has already chosen a language is never auto-redirected.

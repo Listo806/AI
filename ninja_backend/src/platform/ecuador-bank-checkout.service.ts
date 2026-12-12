@@ -1,3 +1,4 @@
+import { recordBankFirstPayment, validTaboolaClick } from '../taboola/taboola.service';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { MarketplacePlansService } from './marketplace-plans.service';
@@ -26,7 +27,7 @@ export class EcuadorBankCheckoutService {
       ON cortexa_ec_bank_transfers(user_id,plan_key,offer_type,billing_period) WHERE status IN ('awaiting_transfer','pending_review')`);
   }
   bankDetails() { return this.marketplace.bankDetails(); }
-  async create(userId:string, planKey:string, billing='monthly', source='') {
+  async create(userId:string, planKey:string, billing='monthly', source='', taboolaClickId?:unknown) {
     const requestedPlan = String(planKey||'').toLowerCase();
     const plan = ({team:'business',growth:'scale'} as Record<string,string>)[requestedPlan] || requestedPlan;
     if (!Object.prototype.hasOwnProperty.call(AMOUNTS,plan)) throw new BadRequestException('Invalid plan');
@@ -43,12 +44,13 @@ export class EcuadorBankCheckoutService {
     const extra = offer==='regular' ? Number((await this.db.query(`SELECT count(*)::int AS n FROM team_addon_history h JOIN teams t ON t.id=h.team_id WHERE t.owner_id=$1 AND h.addon_key='seat' AND h.disabled_at IS NULL AND h.bank_transfer_id IS NOT NULL`,[userId])).rows[0].n) : 0;
     if(extra && period==='annual') throw new ConflictException('Annual billing with extra seats requires reconciliation');
     const quoted = withIva((period==='annual'?80400:offer==='trial'?TRIAL_FEES[plan]:AMOUNTS[plan])+extra*6700);
+    const click = validTaboolaClick(taboolaClickId);
     const existing = await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers
       WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') ORDER BY created_at DESC LIMIT 1`,[userId,plan,offer,period]);
-    if (existing.rows.length) { if(Number(existing.rows[0].amount_cents)!==quoted) throw new ConflictException('Pending quote requires admin reconciliation'); return this.format(existing.rows[0]); }
-    const row = await this.db.query(`INSERT INTO cortexa_ec_bank_transfers(user_id,plan_key,amount_cents,reference,offer_type,billing_period)
-      VALUES($1,$2,$3,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12)),$4,$5)
-      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,quoted,offer,period]);
+    if (existing.rows.length) { if(Number(existing.rows[0].amount_cents)!==quoted) throw new ConflictException('Pending quote requires admin reconciliation'); if (click) await this.db.query(`UPDATE cortexa_ec_bank_transfers SET taboola_click_id=$2 WHERE id=$1 AND user_id=$3 AND status='awaiting_transfer' AND taboola_click_id IS NULL`,[existing.rows[0].id,click,userId]); return this.format(existing.rows[0]); }
+    const row = await this.db.query(`INSERT INTO cortexa_ec_bank_transfers(user_id,plan_key,amount_cents,reference,offer_type,billing_period,taboola_click_id)
+      VALUES($1,$2,$3,'CX-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,12)),$4,$5,COALESCE($6,(SELECT taboola_click_id FROM users WHERE id=$1)))
+      ON CONFLICT DO NOTHING RETURNING id,reference,status,amount_cents,plan_key,offer_type,billing_period`,[userId,plan,quoted,offer,period,click]);
     if(row.rows.length) return this.format(row.rows[0]);
     const retry=await this.db.query(`SELECT id,reference,status,amount_cents,plan_key,offer_type,billing_period FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND plan_key=$2 AND offer_type=$3 AND billing_period=$4 AND status IN ('awaiting_transfer','pending_review') LIMIT 1`,[userId,plan,offer,period]);
     return this.format(retry.rows[0]);
@@ -124,12 +126,12 @@ export class EcuadorBankCheckoutService {
   }
   async mine(userId:string,id:string) {
     await this.schema();
-    const r=await this.db.query(`SELECT t.*,o.status AS workspace_order_status,o.workspace_instance_id,o.next_billing_at
+    const r=await this.db.query(`SELECT t.*,COALESCE((SELECT sum(r.amount_cents) FROM crm_bank_refunds r WHERE r.transfer_id=t.id),0) AS refunded_cents,o.status AS workspace_order_status,o.workspace_instance_id,o.next_billing_at
       FROM cortexa_ec_bank_transfers t LEFT JOIN workspace_bank_orders o ON o.bank_transfer_id=t.id AND o.requested_by=t.user_id
       WHERE t.id=$1 AND t.user_id=$2`,[id,userId]);
     if(!r.rows.length)throw new NotFoundException();
     const row=r.rows[0];
-    return {...this.format(row),workspaceOrderStatus:row.workspace_order_status,workspaceInstanceId:row.workspace_instance_id,nextBillingDate:row.next_billing_at,accessActivated:row.workspace_order_status==='active' && !!row.workspace_instance_id};
+    return {...this.format(row),paymentConfirmed:row.status==='verified' && row.offer_type==='regular' && ['monthly','annual'].includes(row.billing_period) && row.currency==='USD' && !!row.reviewed_at && !!row.bank_transaction_reference && !!row.subscription_id && Number(row.amount_cents)>Number(row.refunded_cents),workspaceOrderStatus:row.workspace_order_status,workspaceInstanceId:row.workspace_instance_id,nextBillingDate:row.next_billing_at,accessActivated:row.workspace_order_status==='active' && !!row.workspace_instance_id};
   }
   async adminWorkspaceReceipt(id:string) {
     const r=await this.db.query(`SELECT r.mime_type,r.receipt_data FROM workspace_bank_receipts r JOIN cortexa_ec_bank_transfers t ON t.id=r.transfer_id WHERE r.transfer_id=$1 AND t.offer_type IN ('workspace','workspace_renewal')`,[id]);
@@ -363,6 +365,9 @@ export class EcuadorBankCheckoutService {
       const reviewed=await client.query(`UPDATE cortexa_ec_bank_transfers
         SET status='verified',reviewed_by=$2,reviewed_at=NOW(),review_note=$3,updated_at=NOW()
         WHERE id=$1 RETURNING id,status,reference`,[id,adminId,String(note||'').slice(0,1000)]);
+      if (!isTrial && transfer.offer_type === 'regular' && ['monthly','annual'].includes(transfer.billing_period)) {
+        await recordBankFirstPayment(client, transfer.user_id, id);
+      }
       return {...reviewed.rows[0],accessActivated:true,subscriptionId:subId,paidThrough:end,trial:isTrial,autoRenew:false};
     });
     // Payment is committed before setup. A setup failure must not roll back

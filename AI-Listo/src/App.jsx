@@ -1,3 +1,4 @@
+import { captureTaboolaClick } from "./utils/taboola";
 import React, { useEffect, useRef } from "react";
 import ProductBillingPlans from "./pages/ProductBillingPlans";
 import Landing from "./pages/landing/Landing";
@@ -81,6 +82,7 @@ import EditorialBusinessAI from "./pages/editorial/EditorialBusinessAI";
 import EditorialBusinessAIEs from "./pages/editorial/EditorialBusinessAIEs";
 import EditorialBusinessAIPt from "./pages/editorial/EditorialBusinessAIPt";
 import LocaleLayout from "./components/LocaleLayout";
+import ConfirmedPayment from "./pages/checkout/ConfirmedPayment";
 import PaymentSuccess from "./pages/checkout/PaymentSuccess";
 import Onboarding from "./pages/checkout/Onboarding";
 import EmailVerificationPage from "./pages/auth/EmailVerificationPage";
@@ -297,6 +299,7 @@ function publicRoutes(prefix) {
       <Route path={`${p}/trial`} element={<Trial />} />
       <Route path={`${p}/checkout`} element={<CheckoutPage />} />
       <Route path={`${p}/checkout-business-offer`} element={<Navigate to={`${p}/checkout?plan=team`} replace />} />
+      <Route path={`${p}/checkout/success`} element={<ConfirmedPayment />} />
       <Route path={`${p}/payment-success`} element={<PaymentSuccess />} />
       <Route path={`${p}/verify-email`} element={<EmailVerificationPage />} />
       <Route path={`${p}/onboarding`} element={<Onboarding />} />
@@ -820,10 +823,12 @@ function PageViewTracker() {
     // synthetic hop entirely. The redirect target records the page_view AND
     // the first touch, so the visitor's real landing page and language
     // (/es, "es") are what gets stored, not "/" and "en".
+    captureTaboolaClick();
     if (pendingHomeRedirect(location)) return;
     const pageKey = location.pathname + location.search;
     if (lastPageRef.current === pageKey) return;
     lastPageRef.current = pageKey;
+    window.__cortexaTaboolaPageView?.(pageKey);
     // Configure GA4 once (no-op until a Measurement ID is set), then record the
     // page view for both GA4 (funnel analysis) and Google Ads (audiences).
     initAnalytics();

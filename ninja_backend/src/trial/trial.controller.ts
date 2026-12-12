@@ -16,6 +16,7 @@ export class TrialController {
   startTrial(@Body() dto: any, @Req() req: any) {
     // Registration country: Cloudflare's country header first, IP as the fallback.
     return this.trialService.startTrial(dto, {
+      origin: req?.headers?.origin,
       country: countryFromHeaders(req?.headers),
       region: regionFromHeaders(req?.headers),
       ip: clientIpFromHeaders(req?.headers, req),

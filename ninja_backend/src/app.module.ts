@@ -1,3 +1,4 @@
+import { TaboolaService } from './taboola/taboola.service';
 import { ChartsModule } from './charts/charts.module';
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
@@ -105,6 +106,7 @@ import { ContactModule } from './contact/contact.module';
     ContactModule,
   ],
   controllers: [AppController],
+  providers: [TaboolaService],
 })
 export class AppModule {}
 

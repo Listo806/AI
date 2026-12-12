@@ -1,3 +1,4 @@
+import { validTaboolaClick } from '../taboola/taboola.service';
 import {
   Injectable,
   UnauthorizedException,
@@ -178,6 +179,10 @@ export class AuthService {
                         original_source_url = COALESCE(NULLIF(original_source_url, ''), $3)
        WHERE id = $1`, [user.id, platform, sourceUrl],
     );
+
+    if (platform === 'CRM' && validTaboolaClick(signupDto.taboolaClickId)) {
+      await this.db.query('UPDATE users SET taboola_click_id=$2 WHERE id=$1 AND taboola_click_id IS NULL', [user.id, validTaboolaClick(signupDto.taboolaClickId)]);
+    }
 
     // Where this customer originally came from, when the browser sends it.
     // Write-once, so a later visit through another channel cannot replace it.

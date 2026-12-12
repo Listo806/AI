@@ -1,3 +1,4 @@
+import { getTaboolaClick } from "../utils/taboola";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
@@ -252,6 +253,7 @@ export default function ExitIntentOffer() {
             // Original acquisition source, kept even when the customer signs up
             // through this popup rather than the normal form.
             firstTouch: attribution.firstTouch || null,
+        taboolaClickId: getTaboolaClick(),
           }),
         });
         const data = await res.json().catch(() => ({}));

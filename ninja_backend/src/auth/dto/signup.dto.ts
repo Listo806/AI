@@ -74,6 +74,10 @@ export class SignupDto {
   @IsObject()
   firstTouch?: Record<string, any>;
 
+  @IsOptional()
+  @IsString()
+  taboolaClickId?: string;
+
   @ApiPropertyOptional({
     description:
       'Last-touch acquisition: the visit that brought the customer back. Same shape as firstTouch, plus referrerHost and lastVisitAt. Never replaces the first touch.',

@@ -1,3 +1,4 @@
+import { getTaboolaClick } from "../../utils/taboola";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -303,6 +304,7 @@ export default function StartTrial() {
         // Where this customer originally came from. Stored once and never
         // changed, so it stays with them through checkout and beyond.
         firstTouch: attribution.firstTouch || null,
+        taboolaClickId: getTaboolaClick(),
 
         // And the visit that brought them back to sign up, kept separately so
         // one never overwrites the other.

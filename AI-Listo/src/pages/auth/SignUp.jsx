@@ -1,3 +1,4 @@
+import { getTaboolaClick } from "../../utils/taboola";
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +59,7 @@ export default function SignUp() {
       try {
         res = await apiClient.request('/auth/signup', {
           method: 'POST',
-          body: JSON.stringify({ email, password, role, language, firstTouch, lastTouch, originalPlatform: 'CRM', originalSourceUrl: window.location.href }),
+          body: JSON.stringify({ email, password, role, language, firstTouch, lastTouch, taboolaClickId: getTaboolaClick(), originalPlatform: 'CRM', originalSourceUrl: window.location.href }),
         });
       } catch (err) {
         // Resilience: an older backend that predates the `language` or

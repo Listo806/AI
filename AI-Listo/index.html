@@ -24,6 +24,33 @@
     // must not send its own automatic one as well.
     gtag('config', 'AW-17836518151', { send_page_view: false });
   </script>
+  <!-- Taboola base pixel: direct installation, page views only.
+       Enable only after confirming no GTM installation of account 2159285. -->
+  <script>
+    (function () {
+      if (!['www.cortexaaicrm.com','cortexaaicrm.com'].includes(location.hostname)) return;
+      if ('%VITE_TABOOLA_DIRECT_PIXEL%' !== 'true' || window.__cortexaPrerender) return;
+      if (window.__cortexaTaboolaPageView || document.getElementById('tb_tfa_script') ||
+          document.querySelector('script[src*="taboola.com/libtrc/unip/2159285/"]')) return;
+      window._tfa = window._tfa || [];
+      if (Array.isArray(window._tfa) && window._tfa.some(function (event) {
+        return event && String(event.id) === '2159285';
+      })) return;
+      var lastPage;
+      window.__cortexaTaboolaPageView = function (pageKey) {
+        if (lastPage === pageKey) return;
+        lastPage = pageKey;
+        window._tfa.push({notify: 'event', name: 'page_view', id: 2159285});
+      };
+      window.__cortexaTaboolaPageView(location.pathname + location.search);
+      !function (t, f, a, x) {
+        if (!document.getElementById(x)) {
+          t.async = 1; t.src = a; t.id = x; f.parentNode.insertBefore(t, f);
+        }
+      }(document.createElement('script'), document.getElementsByTagName('script')[0],
+        'https://cdn.taboola.com/libtrc/unip/2159285/tfa.js', 'tb_tfa_script');
+    })();
+  </script>
   <style>
     /* First-paint splash: shown before the JS bundle mounts React, and reused
          by the app's auth-loading state so the handoff is seamless. */
