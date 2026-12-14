@@ -2355,3 +2355,8 @@
 .cxc-design-panels .cxc-inline-payment>.cxc-payment-cancel{margin-top:0;padding-top:2px}
 .cxc-design-panels .cxc-payment-cancel .cxc-btn{min-height:32px}
 .cxc-design-panels>.cxc-final-form{justify-content:flex-start;min-height:0}
+
+.cxc-selection-bar { flex-wrap: wrap; }
+.cxc-selection-bar .cxc-bulk-delete { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dc2626; color: #dc2626; background: #fff; border-radius: 6px; padding: 5px 10px; min-height: 30px; font-weight: 600; white-space: nowrap; }
+.cxc-selection-bar .cxc-bulk-delete:hover:not(:disabled) { background: #fef2f2; }
+.cxc-selection-bar .cxc-bulk-delete:disabled { opacity: .55; cursor: not-allowed; }

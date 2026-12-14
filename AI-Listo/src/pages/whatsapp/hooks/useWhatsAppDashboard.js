@@ -93,7 +93,7 @@ export function useWhatsAppDashboard() {
   // Deep-link from Leads. Only select a conversation that belongs to this lead.
   const requestedLeadId = new URLSearchParams(window.location.search).get("leadId");
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (preferredPhone) => {
     try {
       const res = await whatsappService.getDashboard();
       const data = res?.data || res || {};
@@ -112,6 +112,10 @@ export function useWhatsAppDashboard() {
       setConversations(normalized);
       setAiStatus(data.aiStatus || null);
       setSelectedConversation((prev) => {
+        if (typeof preferredPhone === "string") {
+          const match = normalized.find(item => String(item.contact_phone || "").replace(/\D/g, "") === preferredPhone.replace(/\D/g, ""));
+          if (match) return match;
+        }
         if (requestedLeadId) {
           return normalized.find((item) =>
             String(item.lead_id ?? item.leadId ?? "") === requestedLeadId
@@ -171,10 +175,10 @@ export function useWhatsAppDashboard() {
     }
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (preferredPhone) => {
     try {
       setLoading(true);
-      await Promise.all([loadStatus(), loadDashboard()]);
+      await Promise.all([loadStatus(), loadDashboard(preferredPhone)]);
     } finally {
       setLoading(false);
     }

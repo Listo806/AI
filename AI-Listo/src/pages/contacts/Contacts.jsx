@@ -2390,7 +2390,7 @@ export default function ContactsRelationshipsPage() {
       <section className="contacts-mobile-v2">
         <header className="cmv2-header">
           <div className="cmv2-heading">
-            <h1>Contacts & Relationships</h1>
+            <h1>{t("contacts.pageTitle")}</h1>
             <p>
               Manage every customer, prospect, company, and relationship in one
               AI-powered workspace.

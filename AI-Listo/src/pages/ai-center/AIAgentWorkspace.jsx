@@ -479,6 +479,22 @@ export default function AIAgentWorkspace() {
 
   const canSend = (input.trim() || attachments.length > 0) && !sending;
   const isEmpty = messages.length === 0 && !loadingMessages;
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const resize = () => {
+      el.style.height = "auto";
+      const style = window.getComputedStyle(el);
+      const max = parseFloat(style.maxHeight) || 180;
+      const min = parseFloat(style.minHeight) || 0;
+      const height = Math.max(min, Math.min(max, el.scrollHeight));
+      el.style.height = `${height}px`;
+      el.style.overflowY = el.scrollHeight > height ? "auto" : "hidden";
+    };
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [input, isEmpty]);
 
   return (
     <div

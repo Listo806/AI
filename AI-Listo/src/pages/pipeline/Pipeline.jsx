@@ -43,6 +43,7 @@ import {
   LogOut,
   AlertTriangle,
   FileText,
+  BriefcaseBusiness,
   DollarSign,
   ShieldCheck,
   CheckCircle2,
@@ -2759,10 +2760,10 @@ export default function PipelinePage() {
       </section>
       </div>
       {showCreateDealModal && (
-        <div className="pipeline-modal-overlay">
+        <div className="pipeline-modal-overlay pd-new-deal-overlay">
           <div className="pipeline-modal pd-new-deal" role="dialog" aria-modal="true" aria-label={t("pipeline.createNewDeal")}>
             <div className="pipeline-modal-header">
-              <h3><span className="pd-new-icon"><FileText size={24}/></span>{t("pipeline.createNewDeal")}</h3>
+              <h3><span className="pd-new-icon"><BriefcaseBusiness size={22}/></span>{t("pipeline.createNewDeal")}</h3>
 
               <button
                 type="button"

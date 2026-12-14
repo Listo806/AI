@@ -2050,3 +2050,34 @@
 .crm-dark .aiw-root.aiw-root-unified {--aiw-reference-bg:#0b0f19;--aiw-reference-panel:#111827;--aiw-reference-border:#334155;--aiw-reference-text:#f8fafc;background:var(--aiw-reference-bg);}
 .crm-dark .aiw-root-unified .aiw-main {background:var(--aiw-reference-bg);}
 }
+
+/* AI Agent-only background trial and compact expanding composer. */
+body:not(.crm-dark) .crm-content:has(.aiw-root-unified),
+body:not(.crm-dark) .aiw-root.aiw-root-unified,
+body:not(.crm-dark) .aiw-root-unified .aiw-main {
+  background: #F6F8FC;
+  --aiw-bg: #F6F8FC;
+  --aiw-reference-bg: #F6F8FC;
+}
+.aiw-root-unified .aiw-textarea { box-sizing: border-box; max-height: 180px; overflow-y: hidden; }
+@media (min-width: 1025px) {
+  .aiw-root-unified.aiw-root-empty .aiw-inputrow { min-height: 103px; padding: 10px 18px; gap: 6px; }
+  .aiw-root-unified.aiw-root-empty .aiw-textarea { min-height: 23px; max-height: 180px; flex: 0 0 auto; padding: 0; }
+  .aiw-root-unified.aiw-root-empty .aiw-actions { margin-top: 0; }
+}
+
+/* Full-height AI Agent canvas, including the shared header and bottom gutter.
+   Scoped by the mounted workspace; other routes and dark mode are unchanged. */
+body:not(.crm-dark) .crm-main:has(.aiw-root-unified) {
+  background: #F6F8FC !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body:not(.crm-dark) .crm-main:has(.aiw-root-unified)::before,
+body:not(.crm-dark) .crm-main:has(.aiw-root-unified)::after {
+  display: none !important;
+}
+body:not(.crm-dark) .crm-main:has(.aiw-root-unified) > .crm-header,
+body:not(.crm-dark) .crm-main:has(.aiw-root-unified) > .crm-content {
+  background: #F6F8FC !important;
+}

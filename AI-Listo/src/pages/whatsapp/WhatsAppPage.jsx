@@ -1,4 +1,5 @@
 import React from "react";
+import NewConversationModal from "./NewConversationModal";
 import { useTranslation } from "react-i18next";
 import { QRCodeCanvas } from "qrcode.react";
 import { useWhatsAppDashboard } from "./hooks/useWhatsAppDashboard";
@@ -49,6 +50,7 @@ import {
 import qrImg from "../../assets/cortexa/qr.png";
 export default function WhatsAppPage() {
   const { t } = useTranslation();
+  const [newConversationOpen, setNewConversationOpen] = React.useState(false);
   const [showChatTools, setShowChatTools] = React.useState(false);
   const [desktopFilters, setDesktopFilters] = React.useState(false);
   const [showTimelineDrawer, setShowTimelineDrawer] = React.useState(false);
@@ -303,6 +305,7 @@ export default function WhatsAppPage() {
   return (
     <div className="leads-page whatsapp-page">
       <AiCapBanner />
+      {newConversationOpen && <NewConversationModal conversations={conversations} onClose={() => setNewConversationOpen(false)} onSent={async (phone) => { await refresh(phone); setMobileChatOpen(true); }} />}
       <div className="whatsapp-mobile-heading-row">
         <div>
           <div className="heading_page">
@@ -325,9 +328,10 @@ export default function WhatsAppPage() {
         <button
           type="button"
           className="whatsapp-mobile-heading-more"
-          aria-label="More WhatsApp options"
+          aria-label={t("whatsapp.newConversation", {defaultValue: "New Conversation"})}
+          onClick={() => setNewConversationOpen(true)}
         >
-          <MoreVertical size={26} />
+          <Plus size={26} />
         </button>
       </div>
 
@@ -858,7 +862,7 @@ export default function WhatsAppPage() {
         <h1>{t("whatsapp.conversationsTitle")}</h1>
         <div className="cv-heading-actions">
           <button type="button" className="cv-outline" aria-expanded={desktopFilters} onClick={() => setDesktopFilters(v => !v)}><SlidersHorizontal size={17}/> {t("common.filters", {defaultValue: "Filters"})}</button>
-          <Link className="cv-primary" to="/dashboard/leads" title="Select a lead to start a conversation">{t("whatsapp.newConversation", {defaultValue: "New Conversation"})}</Link>
+          <button type="button" className="cv-primary" onClick={() => setNewConversationOpen(true)}>{t("whatsapp.newConversation", {defaultValue: "New Conversation"})}</button>
         </div>
       </div>
 

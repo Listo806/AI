@@ -48,6 +48,7 @@ import {
   Bookmark,
   Send,
   Languages,
+  Trash2,
 } from "lucide-react";
 import {
   getCustomersHub,
@@ -1041,7 +1042,7 @@ export default function AdminCustomers() {
   const deleteSelectedCustomers = async () => {
     if (bulkDeleting || !selected.size) return;
     const ids = Array.from(selected);
-    if (!window.confirm(`Delete these ${ids.length} customer records?`)) return;
+    if (!window.confirm(`Delete these ${ids.length} customer records? This removes them from Customers and blocks access. Payment records are kept.`)) return;
     setBulkDeleting(true);
     setBulkFailures([]);
     setBulkProgress({ done: 0, total: ids.length });
@@ -1050,7 +1051,11 @@ export default function AdminCustomers() {
     // Bounded batches avoid flooding the API and preserve per-customer permissions.
     for (let start = 0; start < ids.length; start += 5) {
       const batch = ids.slice(start, start + 5);
-      const results = await Promise.allSettled(batch.map((id) => deleteCustomerHub(id)));
+      const results = await Promise.allSettled(batch.map(async (id) => {
+        const result = await deleteCustomerHub(id);
+        if (result?.deleted === false || result?.success === false) throw new Error(result.message || "Deletion rejected");
+        return result;
+      }));
       results.forEach((result, index) => {
         if (result.status === "fulfilled") deleted += 1;
         else failures.push({ id: batch[index], reason: result.reason?.message || "Request failed" });
@@ -1396,10 +1401,11 @@ export default function AdminCustomers() {
             </div>
           </div>
         </div>
-        {selected.size>0 && <div className="cxc-selection-bar" role="status"><span>{selected.size} selected</span><button className="cxc-final-link" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll?"Selecting…":`Select all ${total} matching customers`}</button><button className="cxc-final-link" onClick={clearSelection}>Clear selection</button></div>}
+        {selected.size>0 && <div className="cxc-selection-bar" role="status"><span>{selected.size} selected</span><button className="cxc-final-link" disabled={selectingAll || bulkDeleting} onClick={selectAllMatching}>{selectingAll?"Selecting…":`Select all ${total} matching customers`}</button><button type="button" className="cxc-final-link" disabled={bulkDeleting || selectingAll} onClick={clearSelection}>Clear selection</button><button type="button" className="cxc-btn cxc-bulk-delete" disabled={bulkDeleting || selectingAll || loading} onClick={deleteSelectedCustomers}><Trash2 size={15}/>{bulkDeleting ? `Deleting ${bulkProgress.done}/${bulkProgress.total}…` : `Delete selected (${selected.size})`}</button></div>}
+        {bulkDeleting && <div role="status">Deleting {bulkProgress.done} of {bulkProgress.total} customers…</div>}
         <div className="cxc-final-table">
-          <div className="cxc-table-wrap"><table className="cxc-table cxc-subscriptions-table"><colgroup>{["check","customer","source","subscription","status","country","registered","active"].map(k=><col key={k} className={`cxc-col-${k}`}/>)}</colgroup><thead><tr><th><input aria-label="Select page" type="checkbox" checked={allChecked} onChange={toggleAll}/></th>{["Customer","Source","Subscription","Status","Country","Registered","Last Active"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
-            {loading?<tr><td colSpan={8}>Loading…</td></tr>:!rows.length?<tr><td colSpan={8}>No customers match these filters.</td></tr>:rows.map(r=><Fragment key={r.id}><tr><td><input aria-label={`Select ${r.email}`} type="checkbox" checked={selected.has(r.id)} onChange={()=>toggleSelect(r.id)}/></td><td><button className="cxc-final-customer" aria-expanded={detail.id===r.id} onClick={()=>setDetail({id:detail.id===r.id?null:r.id})}>{detail.id===r.id?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span className="cxc-final-avatar">{(r.name||r.email||"?").slice(0,2).toUpperCase()}</span><span><strong>{r.name||"—"}</strong><small>{r.email}</small></span></button></td><td>{r.original_platform||"Unknown"}</td><td>{recurringLabel(r)}</td><td>{getCustomerStatusLabel(r,r.status)}</td><td><CountryCell code={r.country} state={r.state}/></td>{[r.registered_at||r.created_at,r.last_seen_at].map((d,i)=><td key={i}>{fmtDate(d)}<div className="cxc-sub-date">{fmtTime(d)}</div></td>)}</tr>{detail.id===r.id&&<tr><td colSpan={8} className="cxc-final-detail-cell"><InlineCustomer key={r.id} row={r} onChanged={load}/></td></tr>}</Fragment>)}
+          <div className="cxc-table-wrap"><table className="cxc-table cxc-subscriptions-table"><colgroup>{["check","customer","source","subscription","status","country","registered","active"].map(k=><col key={k} className={`cxc-col-${k}`}/>)}</colgroup><thead><tr><th><input aria-label="Select page" type="checkbox" checked={allChecked} disabled={bulkDeleting || selectingAll} onChange={toggleAll}/></th>{["Customer","Source","Subscription","Status","Country","Registered","Last Active"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
+            {loading?<tr><td colSpan={8}>Loading…</td></tr>:!rows.length?<tr><td colSpan={8}>No customers match these filters.</td></tr>:rows.map(r=><Fragment key={r.id}><tr><td><input aria-label={`Select ${r.email}`} type="checkbox" checked={selected.has(r.id)} disabled={bulkDeleting || selectingAll} onChange={()=>toggleSelect(r.id)}/></td><td><button className="cxc-final-customer" aria-expanded={detail.id===r.id} onClick={()=>setDetail({id:detail.id===r.id?null:r.id})}>{detail.id===r.id?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span className="cxc-final-avatar">{(r.name||r.email||"?").slice(0,2).toUpperCase()}</span><span><strong>{r.name||"—"}</strong><small>{r.email}</small></span></button></td><td>{r.original_platform||"Unknown"}</td><td>{recurringLabel(r)}</td><td>{getCustomerStatusLabel(r,r.status)}</td><td><CountryCell code={r.country} state={r.state}/></td>{[r.registered_at||r.created_at,r.last_seen_at].map((d,i)=><td key={i}>{fmtDate(d)}<div className="cxc-sub-date">{fmtTime(d)}</div></td>)}</tr>{detail.id===r.id&&<tr><td colSpan={8} className="cxc-final-detail-cell"><InlineCustomer key={r.id} row={r} onChanged={load}/></td></tr>}</Fragment>)}
           </tbody></table></div>
           {/* Pagination */}
           <div className="cxc-pagination">

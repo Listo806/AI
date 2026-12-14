@@ -47,3 +47,15 @@
 .pipeline-reference .pd-new-deal .pipeline-form-field input,.pipeline-reference .pd-new-deal .pipeline-form-field select,.pipeline-reference .pd-new-deal .pipeline-form-field textarea{box-sizing:border-box;border-radius:9px;padding:10px 14px}.pipeline-reference .pd-new-deal .pipeline-form-field textarea{min-height:90px}
 .pipeline-reference .pd-new-deal .pipeline-modal-footer{background:#eaf0ff;padding:14px 24px}.pipeline-reference .pd-new-deal .pipeline-btn-save{background:#0755f5;color:#fff;border:1px solid #0755f5;border-radius:9px;box-shadow:none}.pipeline-reference .pd-new-deal .pipeline-btn-cancel{border-radius:9px}
 .crm-dark .pipeline-reference .pd-new-deal{background:#111e35;color:#e9efff}.crm-dark .pipeline-reference .pd-new-deal .pipeline-modal-header h3,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field label{color:#e9efff}.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field input,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field select,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field textarea,.crm-dark .pipeline-reference .pd-new-deal .pipeline-modal-footer{background:#202c48;color:#e9efff;border-color:#344767}
+.pipeline-page .pd-new-deal-overlay{background:rgba(15,23,42,.58);backdrop-filter:none;padding:16px}
+.pipeline-page.pipeline-reference .pd-new-deal{width:min(100%,520px);max-width:520px;border-radius:16px;text-align:left}
+.pipeline-reference .pd-new-deal .pipeline-modal-header{padding:16px 20px 8px}
+.pipeline-reference .pd-new-deal .pipeline-modal-header h3{font-size:23px;gap:14px}
+.pipeline-reference .pd-new-deal .pd-new-icon{width:36px;height:36px}
+.pipeline-reference .pd-new-deal .pipeline-modal-body{padding:10px 20px 20px}
+.pipeline-reference .pd-new-deal .pipeline-form-grid{gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pipeline-reference .pd-new-deal .pipeline-form-field{min-width:0;text-align:left}
+.pipeline-reference .pd-new-deal .pipeline-form-field input,.pipeline-reference .pd-new-deal .pipeline-form-field select{height:36px;width:100%;min-width:0;padding:6px 10px}
+.pipeline-reference .pd-new-deal .pipeline-form-field textarea{width:100%;min-height:80px}
+.pipeline-reference .pd-new-deal .pipeline-modal-footer{padding:12px 20px}
+@media(max-width:480px){.pipeline-reference .pd-new-deal .pipeline-form-grid{grid-template-columns:1fr}}
