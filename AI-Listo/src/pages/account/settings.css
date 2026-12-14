@@ -93,3 +93,29 @@
  .st-icon{width:34px;height:34px;flex-basis:34px}
  .st-outline{font-size:11px}.st-badge{font-size:10px}
 }
+
+/* Account settings reference — scoped to this page */
+.st-page{--st-blue:#075bf5;--st-border:#cfd8e7;--st-ink:#101a32;text-align:left;padding:0;color:var(--st-ink)}
+.st-page header h1{font-size:32px;font-weight:750;margin:0;letter-spacing:-.7px;text-align:left}
+.st-page header p,.st-page .st-sub{display:none}
+.st-page .st-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--st-border);border-radius:9px;overflow:hidden;margin:20px 0 18px;background:#fff;gap:0}
+.st-page .st-tabs button{margin:0;padding:10px 5px;min-height:44px;border:0;border-right:1px solid var(--st-border);border-bottom:3px solid transparent;color:var(--st-ink);font-size:16px;font-weight:500;border-radius:0}
+.st-page .st-tabs button:last-child{border-right:0}
+.st-page .st-tabs button.active{background:#deebfc;color:var(--st-blue);border-bottom-color:var(--st-blue);font-weight:700}
+.st-page h2{font-size:28px;margin:0 0 16px;font-weight:750;text-align:left}
+.st-page .st-box{border-color:var(--st-border);border-radius:10px}
+.st-page .st-box h3{font-size:20px;line-height:1.2;margin:0;padding:9px 16px;border-bottom:1px solid var(--st-border);font-weight:700;text-align:left}
+.st-page .st-row{padding:5px 20px;gap:16px;min-height:46px;box-sizing:border-box}
+.st-page .st-icon{width:36px;height:36px;flex-basis:36px;background:#e8f2ff;color:var(--st-blue)}
+.st-page .st-copy b{font-size:15px;color:var(--st-ink)}
+.st-page .st-copy span{font-size:13px;color:#42516b;margin-top:1px}
+.st-page .st-toggle{width:56px;height:25px;padding:3px;box-sizing:border-box}
+.st-page .st-toggle span{width:19px;height:19px}.st-page .st-toggle.on{background:var(--st-blue)}.st-page .st-toggle.on span{transform:translateX(31px)}
+.st-page .st-delivery,.st-page .st-section{margin-top:16px}
+.st-page .st-save{margin-top:20px}.st-page .st-save button{background:var(--st-blue);min-width:190px;min-height:40px;font-size:16px;border-radius:8px}
+.st-preferences .st-row{min-height:66px}.st-preferences .st-icon{width:46px;height:46px;flex-basis:46px}.st-preferences .st-copy b{font-size:18px}.st-preferences .st-copy span{font-size:15px}
+.st-preferences .st-row select,.st-preferences .st-segment{width:40%;max-width:40%;height:40px;font-size:16px;border-color:#bac7db}.st-preferences .st-segment button{font-size:16px}.st-preferences .st-segment button.active{background:var(--st-blue)}
+.st-account-security .st-row{min-height:62px}.st-account-security .st-icon,.st-device .st-icon{background:transparent;color:inherit}.st-account-security .st-outline{background:var(--st-blue);color:white;border-color:var(--st-blue)}
+.st-table-wrap{overflow-x:auto;padding:0 14px}.st-session-table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:14px;min-width:460px}.st-session-table th,.st-session-table td{padding:9px 12px;border-bottom:1px solid var(--st-border)}.st-session-table th{color:#42516b}.st-session-table th:first-child{width:48%}.st-session-table th:nth-child(2){width:35%}.st-session-table .current td{background:#dceafa}.st-device{display:flex;align-items:center;gap:8px}.st-device small{display:block;color:#60769b}.st-session-table .st-outline{min-width:90px;padding:5px 12px}.st-pagination{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:14px}.st-pagination button,.st-pagination span{border:1px solid var(--st-border);border-radius:6px;background:white;color:var(--st-ink);padding:7px 12px}.st-pagination span{background:var(--st-blue);color:white}.st-pagination button:disabled{opacity:.45;cursor:not-allowed}
+.crm-dark .st-page{--st-ink:#f5f8ff;--st-border:#334155}.crm-dark .st-page .st-tabs,.crm-dark .st-pagination button{background:#111827}.crm-dark .st-page .st-tabs button.active,.crm-dark .st-session-table .current td{background:#203657}.crm-dark .st-page .st-copy span,.crm-dark .st-session-table th{color:#aabbd4}.crm-dark .st-page .st-icon{background:#172640}
+@media(max-width:760px){.st-page header h1{font-size:26px}.st-page h2{font-size:23px}.st-page .st-tabs button{font-size:13px}.st-page .st-row{padding:8px 10px;gap:9px}.st-page .st-copy b{font-size:14px}.st-page .st-copy span{font-size:12px}.st-preferences .st-row{flex-wrap:wrap}.st-preferences .st-row select,.st-preferences .st-segment{width:100%;max-width:100%;margin-left:0}.st-account-security .st-row{flex-wrap:wrap}.st-page .st-save button{width:100%}}

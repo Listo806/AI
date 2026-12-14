@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./contacts.css";
+import "./ClientsReference.css";
 import { useNavigate, useLocation } from "react-router-dom";
 import apiClient from "../../api/apiClient";
 import { useTranslation } from "react-i18next";
@@ -2739,13 +2740,47 @@ export default function ContactsRelationshipsPage() {
         <Modals />
       </section>
 
-      <div className="contacts-desktop-v2">
+      <div className="contacts-desktop-v2 clients-reference">
     <div>
-      <div className="heading_page">
-        <Users className="header-icon" size={20} />
+      <div className="clients-reference-header contacts-page">
         <h1>{t("contacts.pageTitle")}</h1>
+                <div className="filter-actions">
+                  <button
+                    className="action-btn insights"
+                    onClick={loadAiInsights}
+                  >
+                    <Sparkles /> {t("contacts.aiInsights")}
+                  </button>
+
+                  <button
+                    className="action-btn runai"
+                    onClick={runAiReview}
+                  >
+                    <Bot /> {t("contacts.runAiReview")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="action-btn import"
+                    onClick={() => {
+                      setImportRows([]);
+                      setImportFileName("");
+                      setImportResult(null);
+                      setImportDuplicateStrategy("skip");
+                      setShowImportModal(true);
+                    }}
+                  >
+                    <Download /> {t("contacts.import")}
+                  </button>
+
+                  <button
+                    className="primary-btn"
+                    onClick={() => setShowCreateModal(true)}
+                  >
+                    <Plus size={18} /> {t("contacts.addContactTitle")}
+                  </button>
+                </div>
       </div>
-      <p className="sub_head">{t("contacts.pageSubtitle")}</p>
       <div className="contacts-page">
         <main className="main-content">
           <div className="content-wrapper">
@@ -2787,7 +2822,7 @@ export default function ContactsRelationshipsPage() {
                   }`}
                   onClick={resetDesktopFilters}
                 >
-                  {t("contacts.filterAll")}
+                  {t("contacts.filterAll")} <ChevronDown size={14} />
                 </button>
 
                 <label className="filter-select">
@@ -2891,42 +2926,7 @@ export default function ContactsRelationshipsPage() {
                   <ChevronDown />
                 </label>
 
-                <div className="filter-actions">
-                  <button
-                    className="action-btn insights"
-                    onClick={loadAiInsights}
-                  >
-                    <Sparkles /> {t("contacts.aiInsights")}
-                  </button>
 
-                  <button
-                    className="action-btn runai"
-                    onClick={runAiReview}
-                  >
-                    <Bot /> {t("contacts.runAiReview")}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="action-btn import"
-                    onClick={() => {
-                      setImportRows([]);
-                      setImportFileName("");
-                      setImportResult(null);
-                      setImportDuplicateStrategy("skip");
-                      setShowImportModal(true);
-                    }}
-                  >
-                    <Download /> {t("contacts.import")}
-                  </button>
-
-                  <button
-                    className="primary-btn"
-                    onClick={() => setShowCreateModal(true)}
-                  >
-                    <Plus size={18} /> {t("contacts.addContactTitle")}
-                  </button>
-                </div>
               </div>
             </div>
 
@@ -3164,7 +3164,12 @@ export default function ContactsRelationshipsPage() {
                       ) : (
                         <tr>
                           <td colSpan="10" className="contacts-table-empty">
-                            {t("contacts.noContacts")}
+                            <div className="clients-empty-state">
+                              <UserPlus size={48} strokeWidth={1.6} />
+                              <h2>{t("contacts.noContacts")}</h2>
+                              <p>{t("contacts.emptyClientHint", { defaultValue: "Add a client or import an existing list." })}</p>
+                              <button type="button" onClick={() => setShowCreateModal(true)}>{t("contacts.addContactTitle")}</button>
+                            </div>
                           </td>
                         </tr>
                       )}
@@ -3631,10 +3636,10 @@ export default function ContactsRelationshipsPage() {
 
           {/* CREATE MODAL */}
           {showCreateModal && (
-            <div className="modal-overlay">
-              <div className="contact-modal">
+            <div className="modal-overlay clients-create-overlay">
+              <div className="contact-modal clients-create-modal" role="dialog" aria-modal="true" aria-labelledby="clients-create-title">
                 <div className="modal-header">
-                  <h2>{t("contacts.addContactTitle")}</h2>
+                  <span className="clients-create-icon"><UserPlus size={28} /></span><h2 id="clients-create-title">{t("contacts.addContactTitle")}</h2>
                   <button
                     className="icon-btn"
                     onClick={() => setShowCreateModal(false)}
@@ -3644,10 +3649,11 @@ export default function ContactsRelationshipsPage() {
                 </div>
                 <form onSubmit={createContact}>
                   <div className="modal-grid">
-                    <div className="form-group">
+                    <div className="form-group full">
                       <label>{t("contacts.contactName")}</label>
                       <input
                         type="text"
+                        autoFocus
                         required
                         value={createForm.name}
                         onChange={(e) =>
@@ -3696,8 +3702,18 @@ export default function ContactsRelationshipsPage() {
                         <option>Renter</option>
                       </select>
                     </div>
-                    <div className="form-group full">
-                      <label>{t("contacts.notes")}</label>
+                    <div className="form-group">
+                      <label>{t("contacts.labelStatus")}</label>
+                      <select value={createForm.status} onChange={(e) => setCreateForm({ ...createForm, status: e.target.value })}>
+                        {["Cold", "Warm", "Hot", "Active", "Archived"].map(status => <option key={status}>{status}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>{t("contacts.labelSource")}</label>
+                      <input value={createForm.source} onChange={(e) => setCreateForm({ ...createForm, source: e.target.value })} />
+                    </div>
+                    <details className="form-group full clients-notes">
+                      <summary>{t("contacts.notes")}</summary>
                       <textarea
                         rows="4"
                         value={createForm.notes}
@@ -3708,7 +3724,7 @@ export default function ContactsRelationshipsPage() {
                           })
                         }
                       />
-                    </div>
+                    </details>
                   </div>
                   <div className="modal-actions">
                     <button

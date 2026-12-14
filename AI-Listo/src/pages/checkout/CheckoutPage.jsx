@@ -1,3 +1,4 @@
+import DatafastSandboxCheckout from "./DatafastSandboxCheckout";
 import { getTaboolaClick } from "../../utils/taboola";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
@@ -718,6 +719,7 @@ export default function CheckoutPage() {
               )}
             </section>
             )}
+            {isEcuadorFlow && <DatafastSandboxCheckout planKey={nuveiPlanKey} billing={billing} source={ecSource} userId={user?.id} />}
           </div>
         </div>
 
@@ -727,6 +729,11 @@ export default function CheckoutPage() {
           <div className="cxo-next-item"><div className="cxo-next-badge">2</div><div><b>{tr.next2}</b><small>{tr.next2s}</small></div></div>
         </div>}
         {isEcuadorFlow && <div className="ec-bottom-banner"><ShieldCheck size={21}/><div><small>SIGUIENTE PASO</small><strong>{ecConfirmed ? 'Confirmación recibida. Verificación de pago pendiente.' : 'Verificación del pago y activación de tu plan'}</strong><p>{ecConfirmed ? 'Te avisaremos por correo cuando tu plan esté activo. Después podrás iniciar sesión en tu CRM.' : 'Envía la confirmación de tu transferencia. Cuando verifiquemos los fondos, te avisaremos por correo electrónico.'}</p></div></div>}
+        <nav aria-label={lang === "es" ? "Información legal" : lang === "pt" ? "Informações legais" : "Legal information"} className="cxo-consent" style={{display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "8px 16px", marginTop: 24}}>
+          {[["/terms", tr.terms], ["/privacy-policy", tr.privacy], ["/contact", isEcuadorFlow || lang === "es" ? "Contacto" : lang === "pt" ? "Contato" : "Contact"]].map(([path, label]) => (
+            <a key={path} href={isEcuadorFlow ? `/es-ec${path}` : buildLocalizedPath(path, lang)} target="_blank" rel="noopener noreferrer">{label}</a>
+          ))}
+        </nav>
       </div>
       {isEcuadorFlow && ecDialog && <div className="ec-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget&&!ecSubmitting)setEcDialog(false)}}><div className="ec-modal" role="dialog" aria-modal="true" aria-labelledby="ec-modal-title"><button type="button" className="ec-modal-close" aria-label="Cerrar" disabled={ecSubmitting} onClick={()=>setEcDialog(false)}><X size={19}/></button><h2 id="ec-modal-title">Confirmar transferencia bancaria</h2><p>Introduce la referencia de tu operación bancaria para solicitar la verificación.</p><label>Referencia de la transacción bancaria<input value={ecTxn} maxLength={120} onChange={e=>setEcTxn(e.target.value)} placeholder="Número de comprobante del banco" /></label><p className="ec-modal-note">La confirmación no activa el plan automáticamente. Nuestro equipo verificará el pago.</p><div className="ec-modal-actions"><button type="button" onClick={()=>setEcDialog(false)} disabled={ecSubmitting}>Cancelar</button><button type="button" disabled={ecSubmitting||ecTxn.trim().length<4} onClick={sendTransferConfirmation}>{ecSubmitting?'Enviando…':'Enviar confirmación'}</button></div></div></div>}
     </main>

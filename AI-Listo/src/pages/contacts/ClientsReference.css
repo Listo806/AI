@@ -1,0 +1,54 @@
+/* Desktop Clients reference layout. Mobile and shared CRM styles are untouched. */
+@media (min-width: 1025px) {
+ body:not(.crm-dark) .crm-content.contacts-crm-content { background: #fff; }
+ .clients-reference { --client-blue:#0755f5; --client-border:#d5dce7; }
+ .clients-reference .clients-reference-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin: 12px 0 24px; }
+ .clients-reference .clients-reference-header h1 { font-size:32px; font-weight:750; margin:0; line-height:1.2; }
+ .clients-reference .clients-reference-header .filter-actions { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+ .clients-reference .clients-reference-header button { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 15px; border:1px solid #a7b9df; border-radius:8px; font-size:13px; font-weight:600; background:transparent; color:var(--client-blue); white-space:nowrap; }
+ .clients-reference .clients-reference-header button svg { width:19px; height:19px; }
+ .clients-reference .clients-reference-header .primary-btn { background:var(--client-blue); border-color:var(--client-blue); color:white; }
+ .clients-reference .kpi-grid, .clients-reference .contacts-table-summary { display:none !important; }
+ .clients-reference .contacts-page .content-wrapper { padding:0; height:auto; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar { margin:0; padding:0; background:transparent; border:0; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .filter-left { display:flex; flex-wrap:wrap; gap:10px; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .search-box { flex:1 1 180px; min-width:170px; width:auto; height:42px; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .search-box input { min-width:0; width:100%; font-size:13px; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .filter-btn { display:inline-flex; align-items:center; gap:7px; font-size:13px; padding:0 10px; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .filter-select { height:42px; flex:0 0 auto; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .filter-select select { font-size:13px; padding:0 24px 0 10px; }
+ .clients-reference .contacts-page .contacts-desktop-filter-bar .filter-select > svg:last-child { right:7px; }
+ .clients-reference .contacts-table-layout { margin-top:24px; }
+ .clients-reference .contacts-table-card { border-color:var(--client-border); border-radius:12px; }
+ .clients-reference .contacts-table { min-width:850px; }
+ .clients-reference .contacts-table thead th { height:54px; font-size:12px; border-top:0; background:#f8fafc; color:#182238; }
+ .clients-reference .contacts-table thead th:first-child { border-top-left-radius:11px; }
+ .clients-reference .contacts-table thead th:last-child { border-top-right-radius:11px; }
+ .clients-reference .contacts-table td { font-size:12px; }
+ .clients-reference .contacts-table td.contacts-table-empty { height:clamp(290px,43vh,440px) !important; text-align:center; cursor:default; }
+ .clients-reference .clients-empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; }
+ .clients-reference .clients-empty-state > svg { color:var(--client-blue); }
+ .clients-reference .clients-empty-state h2 { font-size:25px; color:#101a30; margin:0; }
+ .clients-reference .clients-empty-state p { font-size:15px; margin:0; }
+ .clients-reference .clients-empty-state button { border:1px solid var(--client-blue); color:var(--client-blue); background:transparent; border-radius:8px; padding:11px 30px; margin-top:8px; font-weight:600; cursor:pointer; }
+ .clients-reference .contacts-table-pagination { min-height:58px; font-size:13px; }
+ .clients-reference .contacts-table-pages button.active { background:#eaf1ff; border-color:#8aaeff; color:var(--client-blue); }
+ .clients-reference .contacts-page .clients-create-overlay { background:rgba(15,23,42,.65); padding:20px; }
+ .clients-reference .contacts-page .clients-create-modal { width:570px; max-width:100%; max-height:calc(100dvh - 40px); padding:0; border-radius:16px; box-shadow:0 20px 60px #0003; }
+ .clients-reference .clients-create-modal .modal-header { padding:20px 24px 0; margin-bottom:20px; justify-content:flex-start; gap:14px; }
+ .clients-reference .clients-create-modal .modal-header h2 { flex:1; font-size:25px; }
+ .clients-reference .clients-create-icon { display:grid; place-items:center; width:50px; height:50px; border-radius:11px; color:var(--client-blue); background:#e7efff; }
+ .clients-reference .clients-create-modal .modal-grid { padding:0 24px; gap:16px; }
+ .clients-reference .clients-create-modal .form-group { min-width:0; gap:6px; }
+ .clients-reference .clients-create-modal .form-group input,.clients-reference .clients-create-modal .form-group select,.clients-reference .clients-create-modal .form-group textarea { width:100%; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; }
+ .clients-reference .clients-create-modal .form-group :is(input,select,textarea):focus { border-color:var(--client-blue); box-shadow:0 0 0 2px #0755f530; }
+ .clients-reference .clients-create-modal .clients-notes { display:block; }
+ .clients-reference .clients-notes summary { cursor:pointer; padding:12px; background:#f0f3f8; border-radius:8px; font-weight:600; }
+ .clients-reference .clients-notes textarea { margin-top:8px; }
+ .clients-reference .clients-create-modal .modal-actions { background:#eaf1ff; padding:16px 24px; margin-top:20px; }
+ .clients-reference .clients-create-modal .modal-actions button { border-radius:8px; padding:10px 24px; font-weight:600; border:1px solid var(--client-blue); }
+ .clients-reference .clients-create-modal .primary-action { background:var(--client-blue); color:white; }
+ .clients-reference .clients-create-modal .secondary-action { background:white; color:var(--client-blue); }
+ body.crm-dark .clients-reference .contacts-table thead th, body.crm-dark .clients-reference .clients-notes summary, body.crm-dark .clients-reference .clients-create-modal .modal-actions { background:#182235; color:#e5eaf3; }
+ body.crm-dark .clients-reference .clients-empty-state h2 { color:#e5eaf3; }
+}

@@ -23,6 +23,7 @@ import {
 
 import { useTranslation } from "react-i18next";
 
+import "../setup/SetupReference.css";
 import WhatsAppConnectCard from "./components/WhatsAppConnectCard";
 
 export default function CortexaAISetup({
@@ -44,7 +45,8 @@ export default function CortexaAISetup({
   onDismissWorkspaceRecommendation,
   workspaceId = "",
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const english = (i18n.resolvedLanguage || i18n.language || "en").startsWith("en");
   const isAesthetic = workspaceId === "aesthetic-wellness";
   const [workspaceRecommendationDismissed, setWorkspaceRecommendationDismissed] = useState(false);
 
@@ -257,7 +259,7 @@ export default function CortexaAISetup({
   };
 
   return (
-    <div className="cx-ai-setup-page">
+    <div className="cx-ai-setup-page setup-training-reference">
       <header className="cx-ai-setup-topbar heading_page">
         <div className="cx-ai-setup-title-mobile">
           <h1>
@@ -271,7 +273,7 @@ export default function CortexaAISetup({
             <Sparkles size={30} />
           </div>
           <div>
-            <h1>{t("aiCenter.desktopWelcomeTitle")}</h1>
+            <h1>{english ? "AI Agent Setup" : t("aiCenter.desktopWelcomeTitle")}</h1>
             <p className="sub_head">{t("aiCenter.desktopWelcomeSubtitle")}</p>
           </div>
         </div>
@@ -279,7 +281,7 @@ export default function CortexaAISetup({
 
       <main className="cx-ai-setup-layout">
         <section className="cx-ai-setup-main">
-          <h2>{t("aiCenter.setupProgressTitle")}</h2>
+          <div className="training-reference-progress"><div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, progress))}><span style={{width: `${Math.max(0, Math.min(100, progress))}%`}} /></div><span>{english ? `${completedSteps} of ${totalSteps} steps complete` : `${completedSteps} / ${totalSteps} · ${t("aiCenter.setupProgressTitle")}`}</span></div>
 
           <div className="cx-setup-list">
             {setupSteps.map((step) => {

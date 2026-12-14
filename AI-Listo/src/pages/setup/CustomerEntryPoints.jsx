@@ -12,6 +12,7 @@ import { setupApi } from "./setupApi";
 import { setupCopy, setupLanguage } from "./setupTranslations";
 import websiteMobilePreview from "../../assets/cortexa/website-mobile-preview.png";
 import "./setup.css";
+import "./SetupReference.css";
 
 const sectionKeys = [
   "channels", "website", "phone", "whatsapp", "marketing",
@@ -338,6 +339,8 @@ export default function CustomerEntryPoints() {
           </div>
           <div className="cep-destination-stack">
             <label><span>{tr.destination}</span><select value={website.destination || ""} onChange={e => patchWebsite("destination", e.target.value, true)}><option value="">Select</option><option>Product checkout</option><option>Appointment booking</option><option>Quote request</option><option>AI conversation</option></select></label>
+          </div>
+          <div className="cep-destination-stack cep-after-click">
             <label><span>{tr.afterClick}</span><select value={website.afterClickAction || "Start AI-assisted purchase conversation"} onChange={e => patchWebsite("afterClickAction", e.target.value, true)}><option>Start AI-assisted purchase conversation</option><option>Open checkout</option><option>Book appointment</option></select></label>
           </div>
         </div>
@@ -546,7 +549,7 @@ export default function CustomerEntryPoints() {
 
       <section className="cep-main-card">{active === "website" ? renderWebsite() : renderGeneric()}</section>
 
-      <aside className="cep-journey">
+      <aside className="cep-journey-column"><div className="cep-journey">
         <h2>{tr.journey}</h2><p>{tr.journeySub}</p>
         <div className="cep-journey-list">
           {tr.journeySteps.map(([title, sub], i) => {
@@ -556,12 +559,12 @@ export default function CustomerEntryPoints() {
             </div>;
           })}
         </div>
-        <div className="cep-preview-title">{tr.mobilePreview}</div>
+        </div><div className="cep-journey cep-preview-card"><div className="cep-preview-title">{tr.mobilePreview}</div>
         <div className="cep-phone-image-wrap"><img src={websiteMobilePreview} alt={tr.mobilePreview} /></div>
         <div className="cep-preview-checks">
           {(tr.previewChecks || ["Source tracked","Product context","Pipeline ready"]).map(label => <span key={label}><Check/>{label}</span>)}
         </div>
-      </aside>
+      </div></aside>
     </div>
 
     <footer className="cep-footer">

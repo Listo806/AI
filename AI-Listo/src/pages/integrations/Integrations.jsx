@@ -13,6 +13,7 @@ import {
   FolderSync,
   Headphones,
   Link2,
+  Layers as LayersIcon,
   Mail,
   MessageCircle,
   Search,
@@ -29,6 +30,7 @@ import {
 import apiClient from "../../api/apiClient";
 import { getPlanUsage } from "../../api/platformApi";
 import "./AppsIntegrationsHub.css";
+import "./IntegrationsReference.css";
 
 const CATEGORIES = [
   { label: "All", target: "integration-directory" },
@@ -231,16 +233,15 @@ function DirectoryCard({ item, onAction, onRequest, t }) {
   const unavailable = item.status === "coming_soon" || item.status === "request";
   const clickable = !unavailable;
   return (
-    <article className={`directory-card ${clickable ? "is-clickable" : ""}`} onClick={() => clickable && onAction(item)}>
+    <article className={`directory-card ${clickable ? "is-clickable" : ""}`} >
       <div className="directory-logo"><IntegrationLogo item={item} /></div>
       <div className="directory-card-copy">
         <div className="directory-card-heading">
           <h4>{item.title}</h4>
-          {clickable && <ArrowRight size={18} />}
+          
         </div>
         <p>{t(`integrations.directory.apps.${item.key}.description`, { defaultValue: item.description })}</p>
-        <span className="directory-category">{t(`integrations.directory.categories.${item.category}`, { defaultValue: item.category })}</span>
-        <StatusText status={item.status} onRequest={() => onRequest(item)} t={t} />
+        <div className="ir-card-actions">{clickable ? <button type="button" onClick={() => onAction(item)}>{t("integrations.reference.viewDetails", {defaultValue: "View details"})} <ArrowRight size={15}/></button> : <StatusText status={item.status} onRequest={() => onRequest(item)} t={t}/>} {item.status === "connected" && <StatusText status={item.status} t={t}/>}</div>
       </div>
     </article>
   );
@@ -258,6 +259,8 @@ export default function AppsIntegrationsHub() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("communication");
+  const [connectedOnly, setConnectedOnly] = useState(false);
   const [states, setStates] = useState({});
   const [usage, setUsage] = useState(null);
   const [requestModal, setRequestModal] = useState(null);
@@ -377,47 +380,34 @@ export default function AppsIntegrationsHub() {
     // remain truthful directory entries until their existing route is supplied here.
   };
 
-  const scrollCategory = (target) => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
-
+  const groups = [
+    { key: "all", label: "All integrations", icon: Boxes, items: ALL_APPS },
+    { key: "communication", label: "Communication & Scheduling", icon: CalendarDays, items: communication },
+    { key: "marketing", label: "Marketing", icon: BarChart3, items: marketing.filter(x => x.category !== "Automation") },
+    { key: "automation", label: "Leads & Automation", icon: Zap, items: marketing.filter(x => x.category === "Automation" || x.key.includes("lead")) },
+    { key: "ecommerce", label: "E-Commerce Operations", icon: ShoppingBag, items: [...stores, ...payments, ...affiliates, ...fraud] },
+    { key: "customer-service", label: "Customer Service & Call Centers", icon: Headphones, items: [...customerService, ...callCenters] },
+    { key: "data-developer", label: "Data, Migration, Files & Developer Tools", icon: Database, items: [...migration, ...files, ...developer] },
+    { key: "workspaces", label: "Workspace Integrations", icon: LayersIcon, items: [...teamWorkspace, ...realEstate, ...insurance, ...finance] },
+  ];
+  const selected = groups.find(g => g.key === category) || groups[0];
+  const visible = (query ? searchResults : connectedOnly ? hydrated : byKeys(selected.items)).filter(item => !connectedOnly || item.status === "connected" || item.status === "active");
   return (
-    <div className="integrations-directory" id="integration-directory">
-      <section className="directory-hero">
-        <span className="directory-eyebrow">{t("integrations.directory.hero.eyebrow")}</span>
-        <h1>{t("integrations.directory.hero.titleLine1")}<br />{t("integrations.directory.hero.titleLine2")}</h1>
-        <p>{t("integrations.directory.hero.description")}</p>
-        <div className="directory-search"><Search size={23} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("integrations.directory.hero.searchPlaceholder")} /></div>
-        <div className="directory-meta"><strong><Boxes size={20} /> {connectedCount} {t(connectedCount === 1 ? "integrations.directory.hero.connectedApp" : "integrations.directory.hero.connectedApps")}</strong><i /><button type="button" onClick={requestIntegration}>{t("integrations.directory.actions.requestAnIntegration")} <ArrowRight size={16} /></button></div>
-        <div className="logo-orbit" aria-hidden="true">
-          <svg className="logo-orbit-lines" viewBox="0 0 1200 300" preserveAspectRatio="none">
-            <path className="orbit-path orbit-path-top" d="M8 18 C150 62 330 126 600 132 C870 126 1050 62 1192 18" />
-            <path className="orbit-path orbit-path-bottom" d="M8 126 C150 170 330 234 600 240 C870 234 1050 170 1192 126" />
-            {[
-              [145,58],[285,96],[430,121],[600,132],[770,121],[915,96],[1055,58],
-              [285,202],[915,202]
-            ].map(([cx,cy], index) => <circle key={index} className="orbit-node" cx={cx} cy={cy} r="5" />)}
-          </svg>
-          {["whatsapp", "gmail", "microsoftoutlook", "googlecalendar", "googleads", "tiktok", "mailchimp", "zapier", "make", "shopify", "googledrive"].map((slug) => <span key={slug}><img src={logo(slug)} alt="" /></span>)}
-        </div>
-        <div className="directory-benefits"><div><Zap /><p><b>{t("integrations.directory.benefits.saveTime")}</b><small>{t("integrations.directory.benefits.saveTimeDesc")}</small></p></div><div><Link2 /><p><b>{t("integrations.directory.benefits.workSmarter")}</b><small>{t("integrations.directory.benefits.workSmarterDesc")}</small></p></div><div><Users /><p><b>{t("integrations.directory.benefits.growFaster")}</b><small>{t("integrations.directory.benefits.growFasterDesc")}</small></p></div></div>
-      </section>
-
-      <section className="directory-explore">
-        <SectionTitle title={t("integrations.directory.explore.title")} description={t("integrations.directory.explore.description")} />
-        <div className="directory-filters">{CATEGORIES.map((cat) => <button key={cat.label} className={cat.label === "All" ? "active" : ""} onClick={() => scrollCategory(cat.target)}>{t(`integrations.directory.filters.${cat.label}`, { defaultValue: cat.label })}</button>)}</div>
-      </section>
-
-      {query ? (
-        <section className="directory-section search-results"><SectionTitle eyebrow={t("integrations.directory.search.eyebrow")} title={t("integrations.directory.search.resultsFor", { search })} description={t(searchResults.length === 1 ? "integrations.directory.search.oneFound" : "integrations.directory.search.manyFound", { count: searchResults.length })} />{searchResults.length ? <CardGrid items={searchResults} onAction={onAction} onRequest={requestIntegration} t={t} /> : <div className="directory-empty">{t("integrations.directory.search.empty")}</div>}</section>
-      ) : <>
-        <section className="directory-section" id="communication"><SectionTitle title={t("integrations.directory.sections.communication.title")} description={t("integrations.directory.sections.communication.description")} /><CardGrid items={byKeys(communication)} onAction={onAction} onRequest={requestIntegration} t={t} /></section>
-        <section className="directory-section" id="marketing"><SectionTitle title={t("integrations.directory.sections.marketing.title")} description={t("integrations.directory.sections.marketing.description")} /><CardGrid items={byKeys(marketing)} onAction={onAction} onRequest={requestIntegration} t={t} className="marketing-grid" /></section>
-        <section className="directory-section" id="ecommerce"><SectionTitle title={t("integrations.directory.sections.ecommerce.title")} description={t("integrations.directory.sections.ecommerce.description")} /><h3 className="directory-group-title">{t("integrations.directory.groups.stores")}</h3><CardGrid items={byKeys(stores)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.payments")}</h3><CardGrid items={byKeys(payments)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.affiliate")}</h3><CardGrid items={byKeys(affiliates)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.fraud")}</h3><CardGrid items={byKeys(fraud)} onAction={onAction} onRequest={requestIntegration} t={t} /></section>
-        <section className="directory-section" id="customer-service"><SectionTitle title={t("integrations.directory.sections.customerService.title")} description={t("integrations.directory.sections.customerService.description")} /><h3 className="directory-group-title">{t("integrations.directory.groups.customerService")}</h3><CardGrid items={byKeys(customerService)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.callCenters")}</h3><CardGrid items={byKeys(callCenters)} onAction={onAction} onRequest={requestIntegration} t={t} /></section>
-        <section className="directory-section" id="data-developer"><SectionTitle title={t("integrations.directory.sections.data.title")} description={t("integrations.directory.sections.data.description")} /><h3 className="directory-group-title">{t("integrations.directory.groups.crmMigration")}</h3><CardGrid items={byKeys(migration)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.files")}</h3><CardGrid items={byKeys(files)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.developer")}</h3><CardGrid items={byKeys(developer)} onAction={onAction} onRequest={requestIntegration} t={t} /></section>
-        <section className="directory-section" id="workspaces"><SectionTitle title={t("integrations.directory.sections.workspaces.title")} description={t("integrations.directory.sections.workspaces.description")} /><h3 className="directory-group-title">{t("integrations.directory.groups.teamWorkspace")}</h3><CardGrid items={byKeys(teamWorkspace)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.realEstate")}</h3><CardGrid items={byKeys(realEstate)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.insurance")}</h3><CardGrid items={byKeys(insurance)} onAction={onAction} onRequest={requestIntegration} t={t} /><h3 className="directory-group-title">{t("integrations.directory.groups.financialServices")}</h3><CardGrid items={byKeys(finance)} onAction={onAction} onRequest={requestIntegration} t={t} /></section>
-      </>}
-
-      <section className="directory-final-cta" id="integration-final-cta"><span>{t("integrations.directory.cta.eyebrow")}</span><h2>{t("integrations.directory.cta.title")}</h2><p>{t("integrations.directory.cta.description")}</p><div><button type="button" onClick={() => requestIntegration()}>{t("integrations.directory.actions.request")}</button><button type="button" onClick={() => navigate("/dashboard/integrations/api-access")}>{t("integrations.directory.actions.buildApi")}</button><button type="button" className="outline" onClick={() => navigate("/dashboard/integrations/api-access")}>{t("integrations.directory.actions.developerDocs")}</button></div></section>
+    <div className="integrations-directory integrations-reference" id="integration-directory">
+      <h1 className="ir-title">{t("integrations.reference.title", { defaultValue: "Apps & Integrations" })}</h1>
+      <div className="ir-toolbar">
+        <div className="directory-search"><Search size={20} /><input aria-label="Search integrations" value={search} onChange={e => setSearch(e.target.value)} placeholder={t("integrations.directory.hero.searchPlaceholder")} /></div>
+        <button type="button" className="ir-outline" aria-pressed={connectedOnly} onClick={() => setConnectedOnly(v => !v)}>{t("integrations.directory.hero.connectedApps")} ({connectedCount})</button>
+        <button type="button" className="ir-primary" onClick={() => requestIntegration()}>{t("integrations.directory.actions.requestAnIntegration")}</button>
+      </div>
+      <div className="ir-layout">
+        <nav className="ir-categories" aria-label="Integration categories">{groups.map(({key,label,icon: Icon}) => <button type="button" key={key} className={category === key && !connectedOnly ? "active" : ""} onClick={() => {setCategory(key); setSearch(""); setConnectedOnly(false);}}><Icon size={22}/><span>{t(`integrations.reference.categories.${key}`, {defaultValue: label})}</span></button>)}</nav>
+        <section className="ir-results">
+          <h2>{query ? t("integrations.directory.search.resultsFor", {search}) : connectedOnly ? t("integrations.directory.hero.connectedApps") : t(`integrations.reference.categories.${selected.key}`, {defaultValue: selected.label})}</h2>
+          {visible.length ? <CardGrid items={visible} onAction={onAction} onRequest={requestIntegration} t={t}/> : <div className="directory-empty">{connectedOnly && !query ? t("integrations.reference.noConnected", {defaultValue: "No connected apps yet."}) : t("integrations.directory.search.empty")}</div>}
+        </section>
+      </div>
+      <div className="ir-footer"><strong>{t("integrations.reference.needTool", {defaultValue: "Need a different tool?"})}</strong><button type="button" onClick={() => requestIntegration()}>{t("integrations.directory.actions.requestAnIntegration")} <ArrowRight size={16}/></button></div>
       {requestModal && <div className="integration-request-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeRequestModal(); }}>
         <div className="integration-request-modal" role="dialog" aria-modal="true" aria-labelledby="integration-request-title">
           <button type="button" className="integration-request-close" onClick={closeRequestModal} aria-label={t("integrations.directory.request.close")}><X size={20} /></button>
@@ -439,7 +429,7 @@ export default function AppsIntegrationsHub() {
       </div>}
 
       {usage?.isFree && <div className="directory-plan-note"><b>{t("integrations.directory.plan.freePlan")}</b> {usage.usage?.integrationsConnected ?? 0} {t("integrations.directory.plan.of")} {usage.limits?.integrations ?? 1} {t("integrations.directory.plan.connectedUsed")}. <button onClick={() => navigate("/pricing")}>{t("integrations.directory.plan.viewPlans")}</button></div>}
-      <footer className="directory-footer"><strong>CORTEXA</strong><div><span>{t("integrations.directory.footer.product")}</span><a href="#integration-directory">{t("integrations.directory.footer.integrations")}</a><a href="#workspaces">{t("integrations.directory.footer.workspaces")}</a></div><div><span>{t("integrations.directory.footer.resources")}</span><button onClick={() => navigate("/dashboard/integrations/api-access")}>{t("integrations.directory.footer.developerDocs")}</button><button onClick={requestIntegration}>{t("integrations.directory.footer.contactSupport")}</button></div><div><span>{t("integrations.directory.footer.legal")}</span><button type="button">{t("integrations.directory.footer.privacy")}</button><button type="button">{t("integrations.directory.footer.terms")}</button></div><small>{t("integrations.directory.footer.copyright")}</small></footer>
+
     </div>
   );
 }

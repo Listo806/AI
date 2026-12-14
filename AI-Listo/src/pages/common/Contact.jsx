@@ -10,6 +10,7 @@ import {
   Paperclip,
   Send,
   Headphones,
+  Phone,
   Globe,
   ChevronRight,
   ShieldCheck,
@@ -47,6 +48,11 @@ const STATUS_TEXT = {
     failed: "Não conseguimos enviar sua mensagem. Tente novamente ou escreva para support@cortexaaicrm.com.",
   },
 };
+
+// Public merchant support number, supplied by the business at build time.
+const supportPhone = String(import.meta.env.VITE_SUPPORT_PHONE || "").trim();
+const supportPhoneHref = /^\+[1-9][0-9]{6,14}$/.test(supportPhone.replace(/[\s().-]/g, ""))
+  ? `tel:${supportPhone.replace(/[\s().-]/g, "")}` : null;
 
 export default function Contact() {
   const helpItems = [
@@ -331,6 +337,17 @@ export default function Contact() {
                   </a>
                 </div>
               </div>
+
+              {supportPhoneHref && <>
+                <div className={styles.supportInfoDivider} />
+                <div className={styles.supportInfoItem}>
+                  <div className={`${styles.infoIcon} ${styles.infoIconBlue}`}><Phone size={27} /></div>
+                  <div>
+                    <h3>{currentSiteLanguage() === "es" ? "Teléfono de soporte" : currentSiteLanguage() === "pt" ? "Telefone de suporte" : "Support Phone"}</h3>
+                    <a href={supportPhoneHref}>{supportPhone}</a>
+                  </div>
+                </div>
+              </>}
 
               <div className={styles.supportInfoDivider} />
 

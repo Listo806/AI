@@ -227,3 +227,49 @@
 .crm-dark .itm-success-title {
   color: #e8ebf3;
 }
+
+/* Invite dialog: compact reference layout, scoped to this modal only. */
+.itm-ov {
+  background: rgba(20, 36, 62, .56);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+.itm-ov .itm-modal {
+  box-sizing: border-box;
+  max-width: 510px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  padding: 20px 27px 22px;
+  border: 1px solid #aebbd0;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(15, 29, 53, .16);
+  text-align: left;
+}
+.itm-modal .itm-head { display: block; margin: 0 0 20px; padding-right: 30px; }
+.itm-modal .itm-badge, .itm-modal .itm-head p, .itm-modal .itm-field-ico { display: none; }
+.itm-modal .itm-head h3 { font-size: 24px; line-height: 1.3; font-weight: 700; letter-spacing: -.45px; }
+.itm-modal .itm-x { top: 19px; right: 20px; color: #53647d; }
+.itm-modal .itm-form { gap: 0; text-align: left; }
+.itm-modal .itm-label { font-size: 16px; line-height: 1.35; font-weight: 650; margin: 15px 0 5px; text-align: left; }
+.itm-modal .itm-label:first-child { margin-top: 0; }
+.itm-modal .itm-field { padding: 0 15px; border-color: #b9c5d7; border-radius: 8px; min-height: 44px; box-sizing: border-box; }
+.itm-modal .itm-field input, .itm-modal .itm-field select { box-sizing: border-box; min-width: 0; font-size: 16px; line-height: 22px; padding: 10px 0; box-shadow: none; }
+.itm-modal .itm-field input::placeholder { color: #53647d; opacity: 1; }
+.itm-modal .itm-field:focus-within { border-color: #0755ff; box-shadow: 0 0 0 2px rgba(7,85,255,.12); }
+.itm-modal .itm-hint { font-size: 14px; line-height: 1.5; color: #53647d; margin-top: 10px; }
+.itm-modal .itm-actions { border-top: 1px solid #d3dce9; padding-top: 20px; margin-top: 22px; gap: 12px; }
+.itm-modal .itm-btn { min-height: 44px; font-size: 16px; font-weight: 650; padding: 10px 18px; border-radius: 8px; }
+.itm-modal .itm-btn-primary { background: #0645ed; color: #fff; }
+.itm-modal .itm-btn-primary:hover:not(:disabled) { background: #0638c9; }
+.itm-modal .itm-btn-ghost { border-color: #899ab5; }
+.crm-dark .itm-modal .itm-field { border-color: #2a3450; }
+.crm-dark .itm-modal .itm-hint, .crm-dark .itm-modal .itm-field input::placeholder { color: #a6b3ca; }
+.crm-dark .itm-modal .itm-actions { border-color: #2a3450; }
+@media (max-width: 540px) {
+  .itm-ov .itm-modal { padding: 20px 18px; }
+  .itm-modal .itm-head h3 { font-size: 21px; }
+  .itm-modal .itm-btn { font-size: 14px; padding: 10px 12px; }
+  .itm-modal .itm-success-actions { flex-wrap: wrap; }
+}

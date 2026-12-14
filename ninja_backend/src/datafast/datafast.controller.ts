@@ -1,0 +1,20 @@
+import { DatafastRenewalConsentService } from './datafast-renewal-consent.service';
+import { Body, Query, Ip, Delete, Controller, Get, Post, Param, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { DatafastCheckoutService } from './datafast-checkout.service';
+import { DatafastVerificationService } from './datafast-verification.service';
+import { DatafastRegistrationService } from './datafast-registration.service';
+@Controller('datafast')
+@UseGuards(JwtAuthGuard)
+export class DatafastController {
+  constructor(private renewalConsent: DatafastRenewalConsentService, private checkout: DatafastCheckoutService, private verification: DatafastVerificationService, private registrations: DatafastRegistrationService) {}
+  @Get('recurring/:team') recurring(@CurrentUser() user:any,@Param('team') team:string){return this.renewalConsent.get(user.id,team);}
+  @Post('recurring/:team') setRecurring(@CurrentUser() user:any,@Param('team') team:string,@Body() body:any){return this.renewalConsent.set(user.id,team,body);}
+  @Get('quote') quote(@CurrentUser() user:any,@Query('plan') plan:string,@Query('billing') billing:string){return this.checkout.quote(user.id,plan,billing);}
+  @Get('availability') availability(@CurrentUser() user: any) { return { production: this.checkout.productionAvailable(user.id), enabled: this.checkout.available(user.id), phase2: this.checkout.available(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true', tokenization: !this.checkout.productionAvailable(user.id) && this.checkout.available(user.id) && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true' }; }
+  @Post('checkout/:id/verify') verify(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) { return this.verification.verify(user.id,id,body?.resourcePath); }
+  @Get('registrations') list(@CurrentUser() user: any) { return this.registrations.list(user.id); }
+  @Delete('registrations/:id') remove(@CurrentUser() user: any, @Param('id') id: string) { return this.registrations.remove(user.id,id); }
+  @Post('checkout') create(@CurrentUser() user: any, @Body() body: any, @Ip() ip: string) { return this.checkout.create(user.id,body,ip); }
+}

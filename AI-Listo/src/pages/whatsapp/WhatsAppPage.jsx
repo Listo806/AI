@@ -4,6 +4,8 @@ import { QRCodeCanvas } from "qrcode.react";
 import { useWhatsAppDashboard } from "./hooks/useWhatsAppDashboard";
 import AiCapBanner from "../../components/AiCapBanner";
 import "./WhatsApp.css";
+import "./ConversationsLayout.css";
+import { Link } from "react-router-dom";
 
 import {
   Search,
@@ -47,6 +49,8 @@ import {
 import qrImg from "../../assets/cortexa/qr.png";
 export default function WhatsAppPage() {
   const { t } = useTranslation();
+  const [showChatTools, setShowChatTools] = React.useState(false);
+  const [desktopFilters, setDesktopFilters] = React.useState(false);
   const [showTimelineDrawer, setShowTimelineDrawer] = React.useState(false);
   const [visibleConversations, setVisibleConversations] = React.useState(10);
   const [mobileChatOpen, setMobileChatOpen] = React.useState(false);
@@ -850,22 +854,11 @@ export default function WhatsAppPage() {
         </div>
       </section>
 
-      <div className="whatsapp-desktop-heading-row">
-        <div>
-          <div className="heading_page">
-            <div className="wa-title-with-status">
-              <h1>{t("whatsapp.conversationsTitle")}</h1>
-              {status?.connected && (
-                <span className="wa-connected-badge">
-                  <i aria-hidden="true" />
-                  {t("whatsapp.whatsappConnected")}
-                </span>
-              )}
-            </div>
-          </div>
-          <p className="sub_head">
-            {t("whatsapp.conversationsSubHeading")}
-          </p>
+      <div className="whatsapp-desktop-heading-row cv-heading">
+        <h1>{t("whatsapp.conversationsTitle")}</h1>
+        <div className="cv-heading-actions">
+          <button type="button" className="cv-outline" aria-expanded={desktopFilters} onClick={() => setDesktopFilters(v => !v)}><SlidersHorizontal size={17}/> {t("common.filters", {defaultValue: "Filters"})}</button>
+          <Link className="cv-primary" to="/dashboard/leads" title="Select a lead to start a conversation">{t("whatsapp.newConversation", {defaultValue: "New Conversation"})}</Link>
         </div>
       </div>
 
@@ -886,59 +879,32 @@ export default function WhatsAppPage() {
       {/* MAIN THREE-COLUMN WORKSPACE */}
       <div className="leads-layout main-workspace-layout">
         <div className="main-workspace-left">
-          {/* TOP STATS COUNTERS */}
-          <div className="top-stats-row-grid">
-            {(dashboardStats || []).map((item, index) => (
-              <div className="stat-metric-box" key={index}>
-                <div
-                  className={`metric-icon-wrap ${
-                    index === 0
-                      ? "bg-light-green"
-                      : index === 1
-                        ? "bg-light-blue"
-                        : index === 2
-                          ? "bg-light-orange"
-                          : index === 3
-                            ? "bg-light-purple"
-                            : index === 4
-                              ? "bg-light-amber"
-                              : index === 5
-                                ? "bg-light-teal"
-                                : "bg-light-indigo"
-                  }`}
-                >
-                  {item.iconKey === "smartphone" ? (
-                    <Smartphone size={18} color="#16a34a" />
-                  ) : item.iconKey === "bot" ? (
-                    <Bot size={18} color="#9333ea" />
-                  ) : item.iconKey === "calendar" ? (
-                    <Calendar size={18} color="#d97706" />
-                  ) : item.iconKey === "clock" ? (
-                    <Clock3 size={18} color="#0d9488" />
-                  ) : item.iconKey === "trend" ? (
-                    <TrendingUp size={18} color="#4f46e5" />
-                  ) : (
-                    <MessageCircle size={18} color="#2563eb" />
-                  )}
-                </div>
-
-                <div className="metric-details">
-                  <span className="metric-label">{item.label}</span>
-                  <h3 className="metric-value">{item.value}</h3>
-                  <span className={`metric-subtext ${item.className}`}>
-                    {index === 0
-                      ? t("whatsapp.unreadConversationsCount", {
-                          count: unreadConversationCount,
-                        })
-                      : item.subtext}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
           <div className="main-workspace-1">
             {/* COLUMN 1: CONVERSATIONS LIST */}
             <div className="lead-sidebar conversations-inbox-column">
+              <h2 className="cv-inbox-title">{t("whatsapp.inbox", {defaultValue: "Inbox"})}</h2>
+              <div className="inbox-search-bar-wrapper">
+                <Search size={16} className="search-icon" />
+                <input
+                  type="text"
+                  placeholder={t("whatsapp.searchPlaceholder")}
+                  className="inbox-search-input"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+
+                {search && (
+                  <button
+                    className="wa-search-clear-btn"
+                    onClick={() => setSearch("")}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <div className="cv-channel"><MessageCircle size={16}/> {t("whatsapp.channelWhatsApp")}</div>
+              {desktopFilters && <div className="cv-filter-panel"><label>{t("whatsapp.aiStatus")} <select value={aiFilter} onChange={e => setAiFilter(e.target.value)}><option value="all">{t("whatsapp.tabAll")}</option><option value="ai">AI</option><option value="human">{t("whatsapp.humanMode")}</option></select></label><button type="button" onClick={() => {setSearch(""); setStatusFilter("all"); setAiFilter("all");}}>Reset</button></div>}
               <div className="inbox-tabs-navigation">
                 <button
                   className={`tab-item ${statusFilter === "all" ? "active" : ""}`}
@@ -966,26 +932,6 @@ export default function WhatsAppPage() {
                     {conversations.filter((i) => !i.ai_enabled).length}
                   </span>
                 </button>
-              </div>
-              <div className="inbox-search-bar-wrapper">
-                <Search size={16} className="search-icon" />
-                <input
-                  type="text"
-                  placeholder={t("whatsapp.searchPlaceholder")}
-                  className="inbox-search-input"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-
-                {search && (
-                  <button
-                    className="wa-search-clear-btn"
-                    onClick={() => setSearch("")}
-                    type="button"
-                  >
-                    ×
-                  </button>
-                )}
               </div>
               <div className="lead-list inbox-cards-stack">
                 {filteredConversations.length ? (
@@ -1138,6 +1084,7 @@ export default function WhatsAppPage() {
                 </div>
 
                 <div className="conversation-actions center-header-action-cluster">
+                  <button type="button" className="cv-outline cv-tools-toggle" aria-expanded={showChatTools} onClick={() => setShowChatTools(v => !v)}><User size={16}/> {responseMode === "ai" ? "AI" : responseMode === "shared" ? "Shared" : "Human"} <ChevronDown size={14}/></button>
                   <span
                     className="ai-handling-badge"
                     onClick={toggleSelectedAi}
@@ -1147,22 +1094,243 @@ export default function WhatsAppPage() {
                       ? t("whatsapp.aiHandling")
                       : t("whatsapp.humanHandling")}
                   </span>
-                  <button className="icon-btn-borderless btn-normal">
+                  <button className="icon-btn-borderless btn-normal" onClick={toggleSelectedAi} disabled={!selectedConversation}>
                     <BriefcaseBusiness size={16} />
                     {selectedConversation?.ai_enabled
                       ? t("whatsapp.takeOver")
                       : t("whatsapp.resumeAi")}
                   </button>
-                  <button className="icon-btn-borderless">
+                  <button className="icon-btn-borderless" type="button" onClick={() => setShowTimelineDrawer(true)} aria-label="Conversation activity">
                     <MoreVertical size={16} />
                   </button>
                 </div>
               </div>
 
+              {/* DIALOGUE STREAM SCROLL */}
+              <div className="chat-body message-stream-container">
+                {/* Incoming Customer Message */}
+                {messagesLoading ? (
+                  <div className="chat-message-row user-incoming-msg">
+                    <div className="message-bubble-body">
+                      <p>{t("whatsapp.loadingMessages")}</p>
+                    </div>
+                  </div>
+                ) : messages.length ? (
+                  messages.map((msg) => {
+                    const isInbound = msg.direction === "inbound";
+                    const isAi = msg.sender_type === "ai";
+
+                    return (
+                      <div
+                        className={`chat-message-row ${
+                          isInbound ? "user-incoming-msg" : "agent-outgoing-msg"
+                        }`}
+                        key={msg.id}
+                      >
+                        {isInbound && (
+                          <div className="avatar-letters bg-orange-avatar size-28">
+                            {selectedConversation?.initials || "?"}
+                          </div>
+                        )}
+
+                        <div
+                          className={`message-bubble-body ${
+                            !isInbound ? "bg-light-blue-bubble" : ""
+                          }`}
+                        >
+                          <p>
+                            {msg.body || `[${msg.message_type || "message"}]`}
+                          </p>
+                          <span
+                            className={`message-time-stamp ${!isInbound ? "text-right" : ""}`}
+                          >
+                            {formatChatDateTime(msg.created_at)}
+                            {!isInbound && getMessageStatusIcon(msg)}
+                          </span>
+                        </div>
+
+                        {!isInbound && (
+                          <div className="chat-avatar-badge-bot">
+                            {isAi ? (
+                              <Bot size={14} color="white" />
+                            ) : (
+                              <Users size={14} color="white" />
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="chat-message-row user-incoming-msg">
+                    <div className="message-bubble-body">
+                      <p>{t("whatsapp.emptyMessages")}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className={`cv-chat-tools ${showChatTools ? "is-open" : ""}`}>
+              <div className="response-mode-banner">
+                <div className="banner-title">{t("whatsapp.whoIsResponding")}</div>
+
+                <div className="mode-options-group">
+                  <button
+                    type="button"
+                    className={`mode-btn btn-ai ${responseMode === "ai" ? "active" : ""}`}
+                    onClick={() => changeLegacyResponseMode("ai")}
+                    disabled={!selectedConversation}
+                  >
+                    <Bot size={16} />
+                    <span>{t("whatsapp.responseModeAi")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mode-btn btn-human ${responseMode === "human" ? "active" : ""}`}
+                    onClick={() => changeLegacyResponseMode("human")}
+                    disabled={!selectedConversation}
+                  >
+                    <User size={16} />
+                    <span>{t("whatsapp.responseModeHuman")}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mode-btn btn-shared ${responseMode === "shared" ? "active" : ""}`}
+                    onClick={() => changeLegacyResponseMode("shared")}
+                    disabled={!selectedConversation}
+                  >
+                    <Users size={16} />
+                    <span>{t("whatsapp.responseModeShared")}</span>
+                  </button>
+                </div>
+
+                <button className="info-icon-btn">
+                  <Info size={16} />
+                </button>
+              </div>
+              {/* AI CONTEXT SUGGESTED UTILITIES CHIPS */}
+              <div className="suggested-chips-scroll panel-mid-utilities-row">
+                {(selectedIntelligence.suggestedReplies || []).length ? (
+                  selectedIntelligence.suggestedReplies.map((reply, index) => (
+                    <button
+                      className="utility-chip-action-btn"
+                      key={index}
+                      onClick={() => setMessageText(reply)}
+                    >
+                      <Sparkles size={12} /> {reply}
+                    </button>
+                  ))
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="utility-chip-action-btn"
+                      onClick={() => setMessageText(t("whatsapp.genericSuggestionThanks"))}
+                    >
+                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionThanks")}
+                    </button>
+                    <button
+                      type="button"
+                      className="utility-chip-action-btn"
+                      onClick={() => setMessageText(t("whatsapp.genericSuggestionServices"))}
+                    >
+                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionServices")}
+                    </button>
+                    <button
+                      type="button"
+                      className="utility-chip-action-btn"
+                      onClick={() => setMessageText(t("whatsapp.genericSuggestionFollowUp"))}
+                    >
+                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionFollowUp")}
+                    </button>
+                  </>
+                )}
+              </div>
+              </div>
+
+              {/* ACTION INSIGHTS INPUT BLOCK */}
+              <div className="chat-input-box modern-input-container">
+                <div className="chat-input-top text-area-row">
+                  <div className="chat-input-left">
+                    <button className="attachment-clip-btn" type="button" disabled title="Attachments are not supported by this composer">
+                      <Paperclip size={18} />
+                    </button>
+                    <input
+                      placeholder={t("whatsapp.writeReply", {defaultValue: "Write a reply..."})}
+                      value={messageText}
+                      onChange={(e) => setMessageText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+
+                          if (!sending && messageText.trim()) {
+                            sendMessage();
+                          }
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="chat-input-right">
+                    <button
+                      className="ai-assist-spark-inline-btn"
+                      onClick={async () => {
+                        setShowAiAssist(true);
+                        if (!aiAssistReply) {
+                          await generateAiAssistReply();
+                        }
+                      }}
+                      disabled={
+                        !selectedConversation?.contact_phone || aiAssistLoading
+                      }
+                    >
+                      <Sparkles size={16} color="#2563eb" />
+                      {aiAssistLoading ? t("whatsapp.thinking") : t("whatsapp.draftWithAi", {defaultValue: "Draft with AI"})}
+                    </button>
+                    <button
+                      className={`send-message-main-submit-btn ${
+                        sending ? "is-sending" : ""
+                      }`}
+                      onClick={sendMessage}
+                      disabled={
+                        sending ||
+                        !selectedConversation?.contact_phone ||
+                        !messageText.trim()
+                      }
+                      title={
+                        !selectedConversation?.contact_phone
+                          ? t("whatsapp.selectConversationFirst")
+                          : !messageText.trim()
+                            ? t("whatsapp.typeMessageFirst")
+                            : t("whatsapp.sendMessageTitle")
+                      }
+                    >
+                      {sending ? (
+                        <span className="wa-send-spinner" />
+                      ) : (
+                        <span>{t("common.send", {defaultValue: "Send"})}</span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="main-workspace-2">
+          <section className="cv-contact">
+            <h2>{t("whatsapp.contactDetails", {defaultValue: "Contact Details"})}</h2>
+            {selectedConversation && <>
+              <div className="cv-profile"><span className="cv-avatar">{selectedConversation.initials}</span><strong>{selectedConversation.displayName}</strong></div>
+              <dl><dt><CheckCircle2 size={17}/> Status</dt><dd><span className="cv-status">{selectedConversation.lead_status || selectedConversation.status || "—"}</span></dd><dt><MessageCircle size={17}/> Channel</dt><dd>WhatsApp</dd><dt><User size={17}/> Assigned to</dt><dd>{selectedConversation.assigned_agent_name || "—"}</dd></dl>
+              {(selectedConversation.lead_id || selectedConversation.leadId) && <Link className="cv-outline cv-view" to={`/dashboard/leads/${encodeURIComponent(selectedConversation.lead_id || selectedConversation.leadId)}`}><ArrowUpRight size={16}/> View Lead</Link>}
+            </>}
+          </section>
               {/* AI SUMMARY BOX BANNER */}
               <div className="ai-summary horizontal-summary-banner">
                 <div className="summary-banner-content-top">
-                  <h4>{t("whatsapp.aiSummary")}</h4>
+                  <h4><Sparkles size={19}/> {t("whatsapp.aiSummary")}</h4>
                   {selectedIntelligence?.property && (
                     <div className="wa-property-summary">
                       <div>🏠 {selectedIntelligence.property.title}</div>
@@ -1242,218 +1410,8 @@ export default function WhatsAppPage() {
                 </div>
               </div>
 
-              {/* DIALOGUE STREAM SCROLL */}
-              <div className="chat-body message-stream-container">
-                {/* Incoming Customer Message */}
-                {messagesLoading ? (
-                  <div className="chat-message-row user-incoming-msg">
-                    <div className="message-bubble-body">
-                      <p>{t("whatsapp.loadingMessages")}</p>
-                    </div>
-                  </div>
-                ) : messages.length ? (
-                  messages.map((msg) => {
-                    const isInbound = msg.direction === "inbound";
-                    const isAi = msg.sender_type === "ai";
+          <details className="cv-extra"><summary>Conversation insights &amp; activity</summary>
 
-                    return (
-                      <div
-                        className={`chat-message-row ${
-                          isInbound ? "user-incoming-msg" : "agent-outgoing-msg"
-                        }`}
-                        key={msg.id}
-                      >
-                        {isInbound && (
-                          <div className="avatar-letters bg-orange-avatar size-28">
-                            {selectedConversation?.initials || "?"}
-                          </div>
-                        )}
-
-                        <div
-                          className={`message-bubble-body ${
-                            !isInbound ? "bg-light-blue-bubble" : ""
-                          }`}
-                        >
-                          <p>
-                            {msg.body || `[${msg.message_type || "message"}]`}
-                          </p>
-                          <span
-                            className={`message-time-stamp ${!isInbound ? "text-right" : ""}`}
-                          >
-                            {formatChatDateTime(msg.created_at)}
-                            {!isInbound && getMessageStatusIcon(msg)}
-                          </span>
-                        </div>
-
-                        {!isInbound && (
-                          <div className="chat-avatar-badge-bot">
-                            {isAi ? (
-                              <Bot size={14} color="white" />
-                            ) : (
-                              <Users size={14} color="white" />
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="chat-message-row user-incoming-msg">
-                    <div className="message-bubble-body">
-                      <p>{t("whatsapp.emptyMessages")}</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="response-mode-banner">
-                <div className="banner-title">{t("whatsapp.whoIsResponding")}</div>
-
-                <div className="mode-options-group">
-                  <button
-                    type="button"
-                    className={`mode-btn btn-ai ${responseMode === "ai" ? "active" : ""}`}
-                    onClick={() => changeLegacyResponseMode("ai")}
-                    disabled={!selectedConversation}
-                  >
-                    <Bot size={16} />
-                    <span>{t("whatsapp.responseModeAi")}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`mode-btn btn-human ${responseMode === "human" ? "active" : ""}`}
-                    onClick={() => changeLegacyResponseMode("human")}
-                    disabled={!selectedConversation}
-                  >
-                    <User size={16} />
-                    <span>{t("whatsapp.responseModeHuman")}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`mode-btn btn-shared ${responseMode === "shared" ? "active" : ""}`}
-                    onClick={() => changeLegacyResponseMode("shared")}
-                    disabled={!selectedConversation}
-                  >
-                    <Users size={16} />
-                    <span>{t("whatsapp.responseModeShared")}</span>
-                  </button>
-                </div>
-
-                <button className="info-icon-btn">
-                  <Info size={16} />
-                </button>
-              </div>
-              {/* AI CONTEXT SUGGESTED UTILITIES CHIPS */}
-              <div className="suggested-chips-scroll panel-mid-utilities-row">
-                {(selectedIntelligence.suggestedReplies || []).length ? (
-                  selectedIntelligence.suggestedReplies.map((reply, index) => (
-                    <button
-                      className="utility-chip-action-btn"
-                      key={index}
-                      onClick={() => setMessageText(reply)}
-                    >
-                      <Sparkles size={12} /> {reply}
-                    </button>
-                  ))
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="utility-chip-action-btn"
-                      onClick={() => setMessageText(t("whatsapp.genericSuggestionThanks"))}
-                    >
-                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionThanks")}
-                    </button>
-                    <button
-                      type="button"
-                      className="utility-chip-action-btn"
-                      onClick={() => setMessageText(t("whatsapp.genericSuggestionServices"))}
-                    >
-                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionServices")}
-                    </button>
-                    <button
-                      type="button"
-                      className="utility-chip-action-btn"
-                      onClick={() => setMessageText(t("whatsapp.genericSuggestionFollowUp"))}
-                    >
-                      <Sparkles size={12} /> {t("whatsapp.genericSuggestionFollowUp")}
-                    </button>
-                  </>
-                )}
-                <button className="utility-chip-arrow-nav-btn">❯</button>
-              </div>
-
-              {/* ACTION INSIGHTS INPUT BLOCK */}
-              <div className="chat-input-box modern-input-container">
-                <div className="chat-input-top text-area-row">
-                  <div className="chat-input-left">
-                    <button className="attachment-clip-btn">
-                      <Paperclip size={18} />
-                    </button>
-                    <input
-                      placeholder={t("whatsapp.typeMessagePlaceholder")}
-                      value={messageText}
-                      onChange={(e) => setMessageText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-
-                          if (!sending && messageText.trim()) {
-                            sendMessage();
-                          }
-                        }
-                      }}
-                    />
-                  </div>
-                  <div className="chat-input-right">
-                    <button
-                      className="ai-assist-spark-inline-btn"
-                      onClick={async () => {
-                        setShowAiAssist(true);
-                        if (!aiAssistReply) {
-                          await generateAiAssistReply();
-                        }
-                      }}
-                      disabled={
-                        !selectedConversation?.contact_phone || aiAssistLoading
-                      }
-                    >
-                      <Sparkles size={16} color="#2563eb" />
-                      {aiAssistLoading ? t("whatsapp.thinking") : t("whatsapp.aiAssist")}
-                    </button>
-                    <button
-                      className={`send-message-main-submit-btn ${
-                        sending ? "is-sending" : ""
-                      }`}
-                      onClick={sendMessage}
-                      disabled={
-                        sending ||
-                        !selectedConversation?.contact_phone ||
-                        !messageText.trim()
-                      }
-                      title={
-                        !selectedConversation?.contact_phone
-                          ? t("whatsapp.selectConversationFirst")
-                          : !messageText.trim()
-                            ? t("whatsapp.typeMessageFirst")
-                            : t("whatsapp.sendMessageTitle")
-                      }
-                    >
-                      {sending ? (
-                        <span className="wa-send-spinner" />
-                      ) : (
-                        <Send size={16} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="main-workspace-2">
           <div className="ai-status-card">
             <div className="card-header">
               <h3 className="card-title">{t("whatsapp.aiStatus")}</h3>
@@ -1694,6 +1652,7 @@ export default function WhatsAppPage() {
               </div>
             </div>
           </div>
+          </details>
         </div>
       </div>
       {showTimelineDrawer && (

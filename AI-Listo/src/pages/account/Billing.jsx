@@ -1,3 +1,4 @@
+import DatafastAutoRenewal from "./DatafastAutoRenewal";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -354,7 +355,7 @@ export default function Billing() {
                     </span>
                   )}
                 </div>
-                <WorkspaceBankBilling key={teamId} teamId={teamId} />
+                <><WorkspaceBankBilling key={teamId} teamId={teamId} /><DatafastAutoRenewal key={`df-${teamId}`} teamId={teamId} /></>
               </div>
 
               <button

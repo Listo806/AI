@@ -1,0 +1,49 @@
+/* Scoped desktop layout; legacy mobile and other CRM pages are untouched. */
+@media(min-width:769px){
+.pipeline-page.pipeline-reference .pipeline-design-desktop{display:flex;flex-direction:column;gap:14px;text-align:left}
+.pipeline-reference .pd-heading-row{align-items:center;flex-wrap:nowrap}
+.pipeline-reference .pd-heading-row h1{font-size:32px;font-weight:750}
+.pipeline-reference .pd-header-actions{display:flex;gap:10px}
+.pipeline-reference .pd-header-actions button,.pipeline-reference .pd-board-state button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #cfd8e6;border-radius:8px;padding:10px 16px;background:var(--crm-card-bg,#fff);color:inherit;font-weight:600;cursor:pointer}
+.pipeline-reference .pd-header-actions .pd-primary,.pipeline-reference .pd-board-state button{background:#0755f5;color:white;border-color:#0755f5}
+.pipeline-page.pipeline-reference .pd-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,2fr) auto;flex:none;width:100%;gap:10px}
+.pipeline-page.pipeline-reference .pd-toolbar .pd-select select,.pipeline-page.pipeline-reference .pd-toolbar .pd-select:first-child select{width:100%;min-width:0;max-width:none}
+.pipeline-page.pipeline-reference .pd-toolbar .pd-search{min-width:0;width:100%;box-sizing:border-box}
+.pipeline-page.pipeline-reference .pd-kpis{grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border:1px solid #d5dce7;border-radius:12px;padding:14px 0;margin:0}
+.pipeline-page.pipeline-reference .pd-kpi{border:0;border-radius:0;background:transparent;padding:4px 12px;gap:10px}
+.pipeline-page.pipeline-reference .pd-kpi:not(:last-child){border-right:1px solid #d5dce7}
+.pipeline-page.pipeline-reference .pd-icon{background:#f0f3f8;color:#334155;border-radius:10px;width:38px;height:38px;flex-basis:38px}
+.pipeline-reference .pd-kpi small{display:none}
+.pipeline-reference .pd-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:stretch}
+.pipeline-reference .pd-main>.pd-card{min-height:285px;min-width:0}
+.pipeline-reference .pd-board .pd-card-heading{flex-wrap:wrap;gap:8px}
+.pipeline-reference .pd-board .pd-card-heading h2 svg,.pipeline-reference .pd-stage-hint{display:none}
+.pipeline-reference .pd-board .pd-stage-grid:not(.pd-stage-grid--list){grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(145px,1fr);overflow-x:auto;padding-bottom:6px}
+.pipeline-reference .pd-board-state{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;color:#64748b}
+.pipeline-reference .pd-board-state p{margin:0;font-size:13px}.pipeline-reference .pd-board-state h2{color:inherit}
+.pipeline-reference .pd-detail{display:flex;flex-direction:column;gap:16px}
+.pipeline-page.pipeline-reference .pd-selected{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
+.pipeline-reference .pd-selected>div:first-child{grid-column:1/-1;min-width:0}
+.pipeline-page.pipeline-reference .pd-selected-icon{background:transparent;color:inherit!important;padding:0}
+.pipeline-reference .pd-selected>div:not(:first-child){overflow-wrap:anywhere}
+.pipeline-page.pipeline-reference .pd-command-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;width:100%;gap:8px;border-top:1px solid #d5dce7;padding-top:12px;margin-top:auto}
+.pipeline-page.pipeline-reference .pd-command-actions button,.pipeline-page.pipeline-reference .pd-command-actions select{flex:1 1 auto;min-width:0;max-width:100%;white-space:normal;background:#f0f3f8;color:#334155;border:1px solid #d5dce7;justify-content:center}
+.pipeline-page.pipeline-reference .pd-command-actions :disabled{opacity:.55}
+.pipeline-page.pipeline-reference .pd-insights{margin:0;gap:12px;flex-wrap:wrap;padding:10px 14px!important}
+.pipeline-page.pipeline-reference .pd-insights-icon{background:transparent;color:#0755f5;width:32px;height:32px;flex:0 0 32px}
+.pipeline-page.pipeline-reference .pd-insights-copy{flex:0 1 auto;min-width:0}.pipeline-reference .pd-insights-copy p{display:none}
+.pipeline-page.pipeline-reference .pd-insight-result{flex:1 1 120px;min-width:0;border:0;border-left:1px solid #d5dce7;border-radius:0;background:transparent;padding:8px 12px}.pipeline-reference .pd-insight-result svg{display:none}
+.pipeline-page.pipeline-reference .pd-insight-buttons{flex:0 1 auto;flex-wrap:wrap}
+.pipeline-page.pipeline-reference .pd-three{grid-template-columns:repeat(3,minmax(0,1fr));margin:0;gap:12px}.pipeline-page.pipeline-reference .pd-three>.pd-card{min-height:150px}
+.pipeline-reference .pd-card-heading h2,.pipeline-reference .pd-detail>h2{font-size:18px}
+.crm-content:not(.crm-dark) .pipeline-reference .pd-view-toggle button.active,.pipeline-reference .pd-insight-buttons .pd-primary{background:#0755f5;color:#fff}
+:root:not(.crm-dark) .pipeline-reference .pd-insights{background:var(--crm-card-bg,#fff);border-color:#d5dce7}
+@media(max-width:1100px){.pipeline-page.pipeline-reference .pd-kpis{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}.pipeline-reference .pd-main{grid-template-columns:minmax(0,1fr)}.pipeline-page.pipeline-reference .pd-three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+}
+.pipeline-page.pipeline-reference .pd-new-deal{max-width:620px;border-radius:18px;max-height:calc(100dvh - 32px);overflow:auto}
+.pipeline-reference .pd-new-deal .pipeline-modal-header{border:0;padding:20px 24px 8px}.pipeline-reference .pd-new-deal .pipeline-modal-header h3{display:flex;align-items:center;gap:16px;font-size:25px}
+.pipeline-reference .pd-new-icon{display:grid;place-items:center;background:#eaf1ff;color:#0755f5;width:44px;height:44px;border-radius:10px}
+.pipeline-reference .pd-new-deal .pipeline-modal-body{padding:12px 24px 24px}.pipeline-reference .pd-new-deal .pipeline-form-field label{font-size:16px;color:#101a30;font-weight:700}
+.pipeline-reference .pd-new-deal .pipeline-form-field input,.pipeline-reference .pd-new-deal .pipeline-form-field select,.pipeline-reference .pd-new-deal .pipeline-form-field textarea{box-sizing:border-box;border-radius:9px;padding:10px 14px}.pipeline-reference .pd-new-deal .pipeline-form-field textarea{min-height:90px}
+.pipeline-reference .pd-new-deal .pipeline-modal-footer{background:#eaf0ff;padding:14px 24px}.pipeline-reference .pd-new-deal .pipeline-btn-save{background:#0755f5;color:#fff;border:1px solid #0755f5;border-radius:9px;box-shadow:none}.pipeline-reference .pd-new-deal .pipeline-btn-cancel{border-radius:9px}
+.crm-dark .pipeline-reference .pd-new-deal{background:#111e35;color:#e9efff}.crm-dark .pipeline-reference .pd-new-deal .pipeline-modal-header h3,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field label{color:#e9efff}.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field input,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field select,.crm-dark .pipeline-reference .pd-new-deal .pipeline-form-field textarea,.crm-dark .pipeline-reference .pd-new-deal .pipeline-modal-footer{background:#202c48;color:#e9efff;border-color:#344767}

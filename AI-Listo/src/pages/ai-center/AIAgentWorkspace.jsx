@@ -180,7 +180,7 @@ export default function AIAgentWorkspace() {
   const [selectedMobileContext, setSelectedMobileContext] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(() => {
     if (typeof window === "undefined") return true;
-    return window.innerWidth > 860;
+    return false;
   });
 
   const scrollRef = useRef(null);
@@ -572,6 +572,8 @@ export default function AIAgentWorkspace() {
           </div>
         </header>
 
+        <div className="aiw-reference-heading"><h1>{t("aiCenter.aiAgent")}</h1><div className="aiw-reference-heading-actions"><button type="button" className="aiw-icon-btn" onClick={() => setHistoryOpen(o => !o)} title={t("aiCenter.toggleHistoryTitle")} aria-label={t("aiCenter.toggleHistoryTitle")}><IconMenu /></button>{!isEmpty && <button type="button" className="aiw-reference-new" onClick={startNewChat}><IconPlus />{t("aiCenter.desktop.newChat")}</button>}</div></div>
+        {!isEmpty && <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}</div>}
         <div className="aiw-scroll" ref={scrollRef}>
           {isEmpty ? (
             <>
@@ -686,7 +688,7 @@ export default function AIAgentWorkspace() {
               </div>
 
               <div className="aiw-active-contexts" aria-label={t("aiCenter.desktop.contextsLabel")}>
-                {desktopContexts.slice(0, 6).map((context) => (
+                {desktopContexts.map((context) => (
                   <button
                     type="button"
                     key={context.id}
@@ -840,28 +842,14 @@ export default function AIAgentWorkspace() {
               <button type="button">{t("aiCenter.desktop.learnMore")}</button>
             </div>
 
+            <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}</div>
             <section className="aiw-desktop-try">
               <h3>{t("aiCenter.desktop.tryAsking")}</h3>
               <div className="aiw-desktop-try-grid">
-                {desktopTryCards.map((card) => (
-                  <button
-                    type="button"
-                    key={card.title}
-                    className="aiw-desktop-try-card"
-                    onClick={() => submitSuggestedPrompt(card.prompt)}
-                  >
-                    <span className="aiw-desktop-try-icon">
-                      <IconContext type={card.icon} />
-                    </span>
-                    <span className="aiw-desktop-try-copy">
-                      <strong>{card.title}</strong>
-                      <small>{card.sub}</small>
-                    </span>
-                    <span className="aiw-desktop-try-chevron">
-                      <IconChevronRight />
-                    </span>
-                  </button>
-                ))}
+                {[
+                  { title: t("aiCenter.desktop.reviewBusiness", { defaultValue: "Review your business" }), icon: "analytics", cards: [desktopTryCards[0], {...desktopTryCards[1], prompt: t("aiCenter.desktop.monthRevenue", {defaultValue: "What's my revenue this month?"})}, desktopTryCards[5]] },
+                  { title: t("aiCenter.desktop.manageLeads", { defaultValue: "Manage leads & appointments" }), icon: "appointments", cards: [desktopTryCards[3], desktopTryCards[4], {...desktopTryCards[2], prompt: t("aiCenter.desktop.bookAppointment", {defaultValue: "Book an appointment with a lead"})}] },
+                ].map(group => <div className="aiw-reference-group" key={group.icon}><h4><IconContext type={group.icon}/>{group.title}</h4>{group.cards.map(card => <button type="button" key={card.icon} className="aiw-reference-prompt" disabled={sending} onClick={() => submitSuggestedPrompt(card.prompt)}><IconContext type={card.icon}/><span>{card.prompt}</span><IconChevronRight/></button>)}</div>)}
               </div>
             </section>
 

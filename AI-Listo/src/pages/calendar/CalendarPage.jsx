@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -28,9 +29,10 @@ import {
   MessageCircle,
   Phone,
   MoreHorizontal,
-  ChevronDown
+  ChevronDown, X
 } from "lucide-react";
 import "./CalendarPage.css";
+import "./CalendarReference.css";
 import { useAuth } from "../../context/AuthContext";
 import workspaceApi from "../../api/workspaceApi";
 import {
@@ -581,7 +583,7 @@ export default function CalendarPage() {
   const desktopNow = new Date();
 
   return (
-    <div className="cal-page">
+    <div className="cal-page cal-reference-v2">
       <section className="cal-mobile-shell">
         <div className="cal-mobile-top">
           <div className="cal-mobile-title">
@@ -893,9 +895,16 @@ export default function CalendarPage() {
               <Settings size={16} />
               {t("calendar.desktop.settings")}
             </button>
+            <button className="cal-btn cal-btn-primary cal-new-appointment" onClick={() => openNew()}>
+              <Plus size={16} />
+              {t("calendar.newAppointment")}
+              <ChevronDown size={15} className="cal-new-chevron" />
+            </button>
           </div>
         </div>
 
+        <div className="cal-desktop-content-grid">
+          <main className="cal-desktop-main">
         <div className="cal-desktop-navrow">
           <div className="cal-desktop-navleft">
             <button className="cal-btn" onClick={() => setAnchor(new Date())}>
@@ -926,11 +935,7 @@ export default function CalendarPage() {
               ))}
             </div>
 
-            <button className="cal-btn cal-btn-primary cal-new-appointment" onClick={() => openNew()}>
-              <Plus size={16} />
-              {t("calendar.newAppointment")}
-              <ChevronDown size={15} className="cal-new-chevron" />
-            </button>
+
           </div>
         </div>
 
@@ -985,8 +990,7 @@ export default function CalendarPage() {
           ))}
         </div>
 
-        <div className="cal-desktop-content-grid">
-          <main className="cal-desktop-main">
+
             <div className="cal-desktop-filterbar">
               <div className="cal-filter-left">
                 <label className="cal-type-select">
@@ -1233,49 +1237,11 @@ export default function CalendarPage() {
           </main>
 
           <aside className="cal-desktop-sidebar">
-            <section className="cal-side-card cal-insights-card">
-              <div className="cal-side-title">
-                <span>
-                  <Sparkles size={16} />
-                  {t("calendar.desktop.aiInsights")}
-                </span>
-                <Sparkles size={14} />
-              </div>
 
-              <div className="cal-insight-list">
-                {desktopInsights.length ? (
-                  desktopInsights.map((insight, index) => (
-                    <button
-                      type="button"
-                      key={`${insight.tone}-${index}`}
-                      className={`cal-insight-row ${insight.tone}`}
-                    >
-                      <span className="cal-insight-icon">{insight.icon}</span>
-                      <span>
-                        <strong>{insight.title}</strong>
-                        <small>{insight.sub}</small>
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="cal-side-empty">
-                    {t("calendar.desktop.noInsights")}
-                  </div>
-                )}
-              </div>
-
-              <button type="button" className="cal-side-link">
-                {t("calendar.desktop.viewAllInsights")}
-                <ChevronRight size={14} />
-              </button>
-            </section>
 
             <section className="cal-side-card cal-mini-card">
-              <div className="cal-side-title">
-                <span>{t("calendar.desktop.miniCalendar")}</span>
-              </div>
               <div className="cal-mini-month-head">
-                <button type="button" onClick={() => move(-1)}>
+                <button type="button" onClick={() => setAnchor((date) => new Date(date.getFullYear(), date.getMonth() + (-1), 1))}>
                   <ChevronLeft size={14} />
                 </button>
                 <strong>
@@ -1284,7 +1250,7 @@ export default function CalendarPage() {
                     year: "numeric",
                   })}
                 </strong>
-                <button type="button" onClick={() => move(1)}>
+                <button type="button" onClick={() => setAnchor((date) => new Date(date.getFullYear(), date.getMonth() + (1), 1))}>
                   <ChevronRight size={14} />
                 </button>
               </div>
@@ -1363,6 +1329,43 @@ export default function CalendarPage() {
 
               <button type="button" className="cal-side-link" onClick={() => setView("agenda")}>
                 {t("calendar.desktop.viewAllUpcoming")}
+                <ChevronRight size={14} />
+              </button>
+            </section>
+
+            <section className="cal-side-card cal-insights-card">
+              <div className="cal-side-title">
+                <span>
+                  <Sparkles size={16} />
+                  {t("calendar.desktop.aiInsights")}
+                </span>
+                <Sparkles size={14} />
+              </div>
+
+              <div className="cal-insight-list">
+                {desktopInsights.length ? (
+                  desktopInsights.map((insight, index) => (
+                    <button
+                      type="button"
+                      key={`${insight.tone}-${index}`}
+                      className={`cal-insight-row ${insight.tone}`}
+                    >
+                      <span className="cal-insight-icon">{insight.icon}</span>
+                      <span>
+                        <strong>{insight.title}</strong>
+                        <small>{insight.sub}</small>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="cal-side-empty">
+                    {t("calendar.desktop.noInsights")}
+                  </div>
+                )}
+              </div>
+
+              <button type="button" className="cal-side-link">
+                {t("calendar.desktop.viewAllInsights")}
                 <ChevronRight size={14} />
               </button>
             </section>
@@ -1467,14 +1470,14 @@ export default function CalendarPage() {
         </div>
       )}
 
-      {modalOpen && mode === "form" && form && (
-        <div className="cal-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}>
-          <div className="cal-modal">
-            <h2>{editing ? t("calendar.editAppointment") : t("calendar.newAppointment")}</h2>
+      {modalOpen && mode === "form" && form && createPortal(
+        <div className="cal-modal-overlay cal-appointment-overlay" onClick={(e) => { if (e.target === e.currentTarget) setModalOpen(false); }}>
+          <div className="cal-modal cal-appointment-form" role="dialog" aria-modal="true" aria-labelledby="cal-appointment-title">
+            <div className="cal-form-heading"><span className="cal-form-icon"><CalendarDays size={24} /></span><h2 id="cal-appointment-title">{editing ? t("calendar.editAppointment") : t("calendar.newAppointment")}</h2><button type="button" className="cal-form-close" aria-label={t("calendar.close")} onClick={() => setModalOpen(false)} disabled={saving}><X size={20} /></button></div>
             {error && <div className="cal-err">{error}</div>}
-            <div className="cal-field">
+            <div className="cal-form-columns"><section className="cal-form-schedule"><h3>{t("calendar.formSchedule", { defaultValue: "Schedule" })}</h3><div className="cal-field">
               <label>{t("calendar.field.title")}</label>
-              <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t("calendar.placeholderTitle")} />
+              <input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t("calendar.placeholderTitle")} />
             </div>
             <div className="cal-row2">
               <div className="cal-field">
@@ -1521,9 +1524,9 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            <div className="cal-field cal-crm">
+            </section><section className="cal-form-attendees"><h3>{t("calendar.formAttendees", { defaultValue: "Attendees & location" })}</h3><div className="cal-field cal-crm">
               <label>{t("calendar.field.contactLead")}</label>
-              <div className="cal-crm-input">
+              <div className="cal-crm-input cal-form-search"><Search size={17} aria-hidden="true" />
                 <input
                   value={crmQuery}
                   placeholder={t("calendar.placeholderCrm")}
@@ -1548,6 +1551,16 @@ export default function CalendarPage() {
               </div>
             </div>
 
+            <div className="cal-row2">
+              <div className="cal-field">
+                <label>{t("calendar.field.attendeeName")}</label>
+                <input value={form.attendeeName} onChange={(e) => setForm({ ...form, attendeeName: e.target.value })} />
+              </div>
+              <div className="cal-field">
+                <label>{t("calendar.field.attendeeEmail")}</label>
+                <input value={form.attendeeEmail} onChange={(e) => setForm({ ...form, attendeeEmail: e.target.value })} />
+              </div>
+            </div>
             <div className="cal-field">
               <label>{t("calendar.field.propertyOptional")}</label>
               <select value={form.propertyId || ""} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
@@ -1562,20 +1575,11 @@ export default function CalendarPage() {
               <label>{t("calendar.field.location")}</label>
               <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder={t("calendar.placeholderLocation")} />
             </div>
-            <div className="cal-row2">
-              <div className="cal-field">
-                <label>{t("calendar.field.attendeeName")}</label>
-                <input value={form.attendeeName} onChange={(e) => setForm({ ...form, attendeeName: e.target.value })} />
-              </div>
-              <div className="cal-field">
-                <label>{t("calendar.field.attendeeEmail")}</label>
-                <input value={form.attendeeEmail} onChange={(e) => setForm({ ...form, attendeeEmail: e.target.value })} />
-              </div>
-            </div>
             <div className="cal-field">
               <label>{t("calendar.field.notes")}</label>
               <textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </div>
+</section></div>
             <div className="cal-modal-actions">
               <div>
                 {editing && <button className="cal-btn" style={{ color: "#dc2626" }} onClick={remove} disabled={saving}>{t("calendar.delete")}</button>}
@@ -1583,12 +1587,13 @@ export default function CalendarPage() {
               <div className="right">
                 <button className="cal-btn" onClick={() => (editing ? setMode("view") : setModalOpen(false))} disabled={saving}>{t("calendar.cancel")}</button>
                 <button className="cal-btn cal-btn-primary" onClick={save} disabled={saving}>
-                  {saving ? t("calendar.saving") : editing ? t("calendar.save") : t("calendar.create")}
+                  {saving ? t("calendar.saving") : editing ? t("calendar.save") : t("calendar.createAppointment", { defaultValue: "Create Appointment" })}
                 </button>
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

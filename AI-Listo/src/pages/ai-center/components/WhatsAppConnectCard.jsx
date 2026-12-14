@@ -332,7 +332,7 @@ export default function WhatsAppConnectCard({
       <div className="cx-wa-setup-desktop">
         {error && <div className="cx-wa-connect-error">{error}</div>}
 
-        <div className="cx-wa-setup-desktop-grid">
+        <div className={`cx-wa-setup-desktop-grid ${!qr && !connecting && !connected ? "is-idle" : ""}`}>
           <div className="cx-wa-setup-desktop-guide">
             <h4>
               {t(
@@ -511,7 +511,7 @@ export default function WhatsAppConnectCard({
                   )
                 : connected
                   ? t("aiCenter.desktopReconnect", "Reconnect")
-                  : t("aiCenter.desktopConnect", "Connect")}
+                  : t("aiCenter.whatsappConnect.connectWhatsapp", "Connect WhatsApp")}
             </button>
           </div>
         </div>

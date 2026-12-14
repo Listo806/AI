@@ -1,0 +1,93 @@
+import { phase2Fields } from './datafast-phase2.util';
+import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { randomUUID } from 'crypto';
+import { DatabaseService } from '../database/database.service';
+import { DatafastConfigService } from './datafast-config.service';
+import { DatafastClientService } from './datafast-client.service';
+import { datafastAmount, datafastTaxFields } from './datafast-tax.util';
+
+// Certification-only Phase 1. No subscription activation or production charges.
+@Injectable()
+export class DatafastCheckoutService {
+  constructor(private db: DatabaseService, private config: DatafastConfigService, private gateway: DatafastClientService) {}
+  productionAvailable(userId: string) { return this.config.enabled && process.env.DATAFAST_ENV === 'production' && process.env.DATAFAST_PRODUCTION_APPROVED === 'true' && process.env.DATAFAST_PRODUCTION_CHECKOUT_ENABLED === 'true' && process.env.DATAFAST_ACTIVATION_ENABLED === 'true' && process.env.DATAFAST_PHASE2_ENABLED === 'true' && (process.env.DATAFAST_PRODUCTION_TEST_USER_IDS || '').split(',').map(v=>v.trim()).includes(userId); }
+  available(userId: string) { return this.productionAvailable(userId) || (process.env.DATAFAST_PHASE1_TEST_USER_IDS || '').split(',').map(v => v.trim()).includes(userId) && this.config.enabled && process.env.DATAFAST_ENV === 'sandbox' && process.env.DATAFAST_PHASE1_ENABLED === 'true'; }
+  async quote(userId:string,plan:string,period:string) {
+    if(!this.productionAvailable(userId)||!['solo','business','scale'].includes(plan)||!['monthly','annual'].includes(period)) throw new ServiceUnavailableException('Quote unavailable');
+    const id=process.env[`DATAFAST_PLAN_${plan.toUpperCase()}_ID`];
+    if(!id||! /^[0-9a-f-]{36}$/i.test(id)) throw new ServiceUnavailableException('Plan mapping unavailable');
+    const q=(await this.db.query("SELECT price,annual_price FROM subscription_plans WHERE id=$1 AND is_active=true AND deleted_at IS NULL AND plan_category='agentic_crm' AND plan_kind='base'",[id])).rows[0];
+    const raw=String(period==='annual'?q?.annual_price:q?.price), rate=process.env.DATAFAST_PRODUCTION_VAT_BPS;
+    const net=Math.round(Number(raw)*100);
+    if(!/^\d+(\.\d{1,2})?$/.test(raw)||!rate||!/^\d{1,5}$/.test(rate)||Number(rate)>10000||!Number.isSafeInteger(net)||net<=0||net>100000000) throw new ServiceUnavailableException('Quote unavailable');
+    const vat=Math.round(net*Number(rate)/10000);
+    return {amountCents:net+vat,netCents:net,vatCents:vat,currency:'USD'};
+  }
+  async create(userId: string, input: any, ip: string) {
+    if (!this.available(userId)) throw new ServiceUnavailableException('Datafast certification checkout disabled');
+
+    const phase2 = process.env.DATAFAST_PHASE2_ENABLED === 'true';
+    const cfg = this.config.requireCheckout();
+    const production = cfg.env === 'production';
+    if (production && !this.productionAvailable(userId)) throw new ServiceUnavailableException('Production unavailable');
+    if (input?.consent !== true) throw new BadRequestException('Consent required');
+    const plan = input?.planKey;
+    const period = input?.billing;
+    if (!['solo','business','scale'].includes(plan) || !['monthly','annual'].includes(period) || input?.source === 'trial') throw new BadRequestException('Unsupported subscription');
+    // Explicit certification quote, not a live subscription price. No tax assumptions.
+    const brands = (process.env[production?'DATAFAST_PRODUCTION_BRANDS':'DATAFAST_SANDBOX_BRANDS'] || '').split(' ').filter(Boolean);
+    if (!brands.length || brands.some(b => !['VISA','MASTER','AMEX','DINERS','DISCOVER'].includes(b))) throw new ServiceUnavailableException('Card brands not configured');
+    const tokenEnabled = !production && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
+    const save = tokenEnabled && input?.saveCard === true && !input?.savedMethodId;
+    if (input?.savedMethodId && (!tokenEnabled || !/^[0-9a-f-]{36}$/i.test(input.savedMethodId))) throw new BadRequestException('Invalid saved method');
+    const id = randomUUID();
+    const row = await this.db.transaction(async client => {
+      const u = await client.query('SELECT id,email,taboola_click_id,team_id FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[userId]);
+      if (!u.rows.length) throw new BadRequestException('Customer unavailable');
+      let cents: number, tax: {zeroRatedCents:number;taxableCents:number;vatCents:number};
+      let teamId=null, planId=null, seats=null;
+      if (production) {
+        const team=(await client.query('SELECT id FROM teams WHERE id=$1 AND owner_id=$2 FOR UPDATE',[u.rows[0].team_id,userId])).rows[0];
+        if(!team) throw new ConflictException('Team owner required');
+        if((await client.query("SELECT id FROM subscriptions WHERE team_id=$1 AND status IN ('active','trialing','past_due','unpaid','incomplete')",[team.id])).rows.length) throw new ConflictException('Existing subscription requires review');
+        if((await client.query("SELECT id FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND status IN ('awaiting_transfer','pending_review') AND offer_type IN ('regular','trial')",[userId])).rows.length) throw new ConflictException('Resolve bank checkout first');
+        const configuredId=process.env[`DATAFAST_PLAN_${plan.toUpperCase()}_ID`];
+        if(!configuredId || !/^[0-9a-f-]{36}$/i.test(configuredId)) throw new ServiceUnavailableException('Plan mapping unavailable');
+        const q=(await client.query("SELECT id,seat_limit,price,annual_price FROM subscription_plans WHERE id=$1 AND is_active=true AND deleted_at IS NULL AND plan_category='agentic_crm' AND plan_kind='base'",[configuredId])).rows[0];
+        if(!q) throw new ServiceUnavailableException('Plan unavailable');
+        const raw=String(period==='annual'?q.annual_price:q.price);
+        if(!/^\d+(\.\d{1,2})?$/.test(raw)) throw new ServiceUnavailableException('Price unavailable');
+        const net=Math.round(Number(raw)*100);
+        const rate=process.env.DATAFAST_PRODUCTION_VAT_BPS;
+        if(!rate || !/^\d{1,5}$/.test(rate) || Number(rate)>10000 || !Number.isSafeInteger(net) || net<=0 || net>100000000) throw new ServiceUnavailableException('Approved tax or price unavailable');
+        const vat=Math.round(net*Number(rate)/10000);
+        tax={zeroRatedCents:Number(rate)===0?net:0,taxableCents:Number(rate)===0?0:net,vatCents:vat}; cents=net+vat;
+        teamId=team.id;planId=q.id;seats=Number(q.seat_limit);
+        if(!Number.isSafeInteger(seats)||seats<=0) throw new ServiceUnavailableException('Invalid seat limit');
+        if(input?.acceptedAmountCents!==cents) throw new ConflictException('Price changed; confirm the server quote');
+      } else {
+        cents=Number(process.env.DATAFAST_PHASE1_AMOUNT_CENTS);
+        tax={zeroRatedCents:Number(process.env.DATAFAST_PHASE1_BASE0_CENTS),taxableCents:Number(process.env.DATAFAST_PHASE1_BASEIMP_CENTS),vatCents:Number(process.env.DATAFAST_PHASE1_VAT_CENTS)};
+        if(!['AMOUNT','BASE0','BASEIMP','VAT'].every(k=>/^\d+$/.test(process.env[`DATAFAST_PHASE1_${k}_CENTS`]||''))||cents>5000) throw new ServiceUnavailableException('Certification quote not configured');
+      }
+      const fields=datafastTaxFields(cents,tax);
+      const extra = phase2 ? phase2Fields(input,userId,u.rows[0].email,ip,plan,period,tax.zeroRatedCents+tax.taxableCents) : {};
+      const existing = await client.query("SELECT id FROM datafast_checkout_orders WHERE user_id=$1 AND environment=$2 AND status IN ('created','pending','review_required','verified') AND (environment='production' OR status<>'verified') LIMIT 1",[userId,cfg.env]);
+      if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');
+      const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
+      if(input?.savedMethodId&&!method) throw new BadRequestException('Saved method unavailable');
+      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,u.rows[0].taboola_click_id,save,teamId,planId,seats])).rows[0];
+      return {...order, registration:method?.registration_id, extra, cents, fields};
+    });
+    try {
+      const result = await this.gateway.createCheckout({amount:datafastAmount(row.cents),currency:'USD',paymentType:'DB',merchantTransactionId:id,...row.fields,...row.extra,...(row.registration ? {"registrations[0].id":row.registration} : {})});
+      const checkoutId = result.id;
+      if (typeof checkoutId !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(checkoutId)) throw new Error('Invalid checkout response');
+      await this.db.query("UPDATE datafast_checkout_orders SET checkout_id=$2,status='pending',updated_at=now() WHERE id=$1 AND status='created'",[row.id,checkoutId]);
+      return {id,checkoutId,environment:cfg.env,saveCard:save,amount:datafastAmount(row.cents),currency:'USD',brands:brands.join(' '),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(checkoutId)}`};
+    } catch {
+      await this.db.query("UPDATE datafast_checkout_orders SET status='review_required',updated_at=now() WHERE id=$1 AND status='created'",[id]);
+      throw new ServiceUnavailableException('Checkout requires reconciliation; do not retry');
+    }
+  }
+}

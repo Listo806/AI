@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { io } from "socket.io-client";
 import apiClient from "../../api/apiClient";
 import "./leads.css";
+import "./LeadsReference.css";
 import EmojiPicker from "emoji-picker-react";
 import {
   Search,
@@ -1945,7 +1946,8 @@ export default function LeadsPage() {
     };
   }, []);
   return (
-    <div className="leads-page">
+    <div className="leads-page leads-reference">
+      <div className="ld-reference-heading">
       <div className="heading_page">
         <Users className="header-icon" size={20} />
         <h1>
@@ -2045,6 +2047,7 @@ export default function LeadsPage() {
         </div>
       </div>
 
+      </div>
       {isMobile && (
         <div className="mobile-overview-search-row">
           <label className="mobile-overview-search">
@@ -2181,7 +2184,7 @@ export default function LeadsPage() {
       )}
       {/* FILTERS */}
       {!isMobile && (
-        <div className="filters-row">
+        <div className={`filters-row ${showFilters ? "ld-filters-open" : ""}`}>
           <div className="filter-btn">
             <select
               value={leadFilters.source}
@@ -2266,7 +2269,7 @@ export default function LeadsPage() {
             />
           </div>
 
-          <button className="filter-btn">
+          <button className="filter-btn" onClick={()=>setShowFilters(false)}>
             <SlidersHorizontal size={16} />
             {t("leads.filters")}
           </button>
@@ -2312,8 +2315,8 @@ export default function LeadsPage() {
               <header className="ld-panel-head"><h2>{t("leadsDesign.leadList")}</h2>
                 <button className="ld-primary" onClick={()=>setShowCreateLeadModal(true)}><Plus size={17}/>{t("leads.newLead")}</button></header>
               <div className="ld-tab">{t("leadsDesign.allLeads")} <strong>{leadStats?.total ?? leadsData.length}</strong></div>
-              <div className="ld-search"><Search size={19}/><input value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} placeholder={t("leadsDesign.search")}/>
-                <button type="button" onClick={()=>setShowFilters(true)} aria-label={t("leads.filters")}><SlidersHorizontal size={18}/></button></div>
+              <div className="ld-search-row"><div className="ld-search"><Search size={19}/><input value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} placeholder={t("leadsDesign.search")}/>
+                </div><button className="ld-filter-toggle" type="button" onClick={()=>setShowFilters(v=>!v)} aria-expanded={showFilters}><SlidersHorizontal size={18}/>{t("leads.filters")}</button></div>
               <div className="ld-filter-grid">
                 <label>{t("leadsDesign.status")}
                   <select value={designStatusFilter} onChange={e=>setDesignStatusFilter(e.target.value)}>
@@ -2352,6 +2355,7 @@ export default function LeadsPage() {
             </section>
             <div className="ld-center">
               <section className="ld-panel ld-detail">
+                <h2>{t("leadsDesign.leadDetails", "Lead Details")}</h2>
                 {selectedLead ? <>
                   <div className="ld-profile"><span className="ld-avatar ld-avatar-lg">{getInitials(selectedLead.name)}</span>
                     <div><h2>{selectedLead.name}</h2><p>{[selectedLead.email,selectedLead.phone,selectedLead.source].filter(Boolean).join(" · ")}</p></div></div>
@@ -2383,7 +2387,7 @@ export default function LeadsPage() {
               <section className="ld-panel ld-activity">
                 <nav className="ld-activity-tabs">{["activity","notes","emails","calls","whatsapp","files","tasks"].map(k=>
                   <button key={k} type="button" className={mobileConversationTab===k?"is-active":""} onClick={()=>setMobileConversationTab(k)}>{t(`leadsDesign.${k}`)}</button>)}
-                  <button type="button" className="ld-open-conversations" disabled={!selectedLead?.id} onClick={()=>navigate(`/dashboard/conversations?leadId=${encodeURIComponent(selectedLead.id)}`)}>{t("leadsDesign.openConversations", "Open in Conversations")} ↗</button></nav>
+                  </nav><div className="ld-activity-link"><button type="button" className="ld-open-conversations" disabled={!selectedLead?.id} onClick={()=>navigate(`/dashboard/conversations?leadId=${encodeURIComponent(selectedLead.id)}`)}>{t("leadsDesign.openConversations", "Open in Conversations")} ↗</button></div>
                 <div className="ld-activity-body">
                   {!selectedLead ? <div className="ld-empty"><FileText size={32}/><p>{t("leadsDesign.activityEmpty")}</p></div> :
                     mobileConversationTab==="notes" && selectedLead.notes ? <p className="ld-brief">{selectedLead.notes}</p> :
@@ -5089,19 +5093,22 @@ export default function LeadsPage() {
         </div>
       )}
       {showCreateLeadModal && (
-        <div className="lead-modal-overlay">
-          <div className="lead-timeline-modal">
+        <div className="lead-modal-overlay ld-create-overlay">
+          <div className="lead-timeline-modal ld-create-modal">
             <div className="lead-modal-header">
-              <h3>{t("leads.newLead")}</h3>
+              <h3><span className="ld-create-icon"><Users size={24}/></span>{t("leads.newLead")}</h3>
               <button onClick={() => setShowCreateLeadModal(false)}>✕</button>
             </div>
 
             <form onSubmit={createLead}>
-              <div className="lead-form-grid">
-                <div className="lead-form-field">
+              <div className="lead-form-grid ld-create-grid">
+                <h4>{t("leadsDesign.contactInformation", "Contact information")}</h4>
+                <div className="lead-form-field ld-create-name">
                   <label>{t("leads.name")}</label>
                   <input
                     required
+                    autoFocus
+                    placeholder={t("leadsDesign.fullName", "Full name")}
                     value={createLeadForm.name}
                     onChange={(e) =>
                       setCreateLeadForm({
@@ -5117,6 +5124,7 @@ export default function LeadsPage() {
                   <input
                     type="email"
                     required
+                    placeholder={t("leadsDesign.enterEmail", "Enter email")}
                     value={createLeadForm.email}
                     onChange={(e) =>
                       setCreateLeadForm({
@@ -5131,6 +5139,7 @@ export default function LeadsPage() {
                   <label>{t("leads.phone")}</label>
                   <input
                     required
+                    placeholder={t("leadsDesign.enterPhone", "Enter phone number")}
                     value={createLeadForm.phone}
                     onChange={(e) =>
                       setCreateLeadForm({
@@ -5141,7 +5150,8 @@ export default function LeadsPage() {
                   />
                 </div>
 
-                <div className="lead-form-field">
+                <h4 className="ld-create-section">{t("leadsDesign.leadDetails", "Lead details")}</h4>
+                <div className="lead-form-field ld-create-third">
                   <label>{t("leads.source")}</label>
                   <input
                     value={createLeadForm.source}
@@ -5155,7 +5165,7 @@ export default function LeadsPage() {
                   />
                 </div>
 
-                <div className="lead-form-field form-group">
+                <div className="lead-form-field form-group ld-create-third">
                   <label>{t("leads.status")}</label>
                   <select
                     value={createLeadForm.status}
@@ -5175,7 +5185,7 @@ export default function LeadsPage() {
                   </select>
                 </div>
 
-                <div className="lead-form-field form-group">
+                <div className="lead-form-field form-group ld-create-third">
                   <label>{t("leads.priority")}</label>
                   <select
                     value={createLeadForm.priority}
@@ -5195,7 +5205,8 @@ export default function LeadsPage() {
                 <div className="lead-form-field full">
                   <label>{t("leads.notes")}</label>
                   <textarea
-                    rows="4"
+                    rows="3"
+                    placeholder={t("leadsDesign.addNote", "Add a note...")}
                     value={createLeadForm.notes}
                     onChange={(e) =>
                       setCreateLeadForm({
