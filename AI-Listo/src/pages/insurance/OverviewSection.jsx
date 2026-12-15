@@ -49,7 +49,7 @@ export default function OverviewSection({ stats, onGoTo }) {
         </div>
       </div>
 
-      <div style={ST.grid}>
+      <div className="insurance-overview-grid" style={ST.grid}>
         <SummaryTile
           label="In-force premium"
           value={money(inForce)}
@@ -74,9 +74,9 @@ export default function OverviewSection({ stats, onGoTo }) {
         />
       </div>
 
-      <div style={ST.quickWrap}>
+      <div className="insurance-overview-quick" style={ST.quickWrap}>
         <span style={ST.quickLabel}>Quick actions</span>
-        <div style={ST.quickRow}>
+        <div className="insurance-overview-quick-row" style={ST.quickRow}>
           {QUICK.map((q) => (
             <button
               key={q.tab}
@@ -97,7 +97,7 @@ export default function OverviewSection({ stats, onGoTo }) {
 
 function SummaryTile({ label, value, note, tone = "default" }) {
   return (
-    <div style={{ ...ST.tile, ...(tone === "amber" ? ST.tileAmber : null) }}>
+    <div className="insurance-overview-tile" style={{ ...ST.tile, ...(tone === "amber" ? ST.tileAmber : null) }}>
       <span style={ST.tileLabel}>{label}</span>
       <strong style={ST.tileValue}>{value}</strong>
       {note && <small style={ST.tileNote}>{note}</small>}

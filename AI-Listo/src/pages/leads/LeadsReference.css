@@ -75,3 +75,15 @@ body:not(.crm-dark) .leads-reference .ld-lead.is-selected{background:#e5efff;bor
 .crm-dark .leads-reference .ld-create-modal .lead-modal-actions{background:#172741}
 .crm-dark .leads-reference .ld-create-grid select{background:#172741}
 @media(max-width:600px){.leads-reference .ld-create-grid .lead-form-field{grid-column:1/-1}.leads-reference .ld-create-modal{padding:16px 16px 0}.leads-reference .ld-create-modal .lead-modal-actions{margin-left:-16px;margin-right:-16px;padding:12px 16px}}
+
+/* Latest Leads reference: one creation action in the page toolbar. */
+@media (min-width:1025px) {
+  .leads-reference .ld-reference-heading .header-icon {display:none;}
+  .leads-reference .ld-list-body {flex:1;min-height:260px;}
+  .leads-reference .ld-list-body .ld-empty {min-height:260px;justify-content:center;}
+  .leads-reference .ld-list .ld-filter-grid {padding-bottom:18px;border-bottom:1px solid #e5eaf2;}
+  .leads-reference .ld-convert-wrap {justify-content:flex-end;}
+  .leads-reference .ld-convert-menu {right:0;transform:none;}
+  .leads-reference .ld-stat-icon {color:#0755f5;background:#eaf2ff;}
+  .leads-reference .ld-panel-head {min-height:32px;}
+}

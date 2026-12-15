@@ -367,7 +367,7 @@ export default function InsuranceWorkspace() {
     <div className={`insurance-ws ${activeTab === "Overview" ? "is-overview" : ""}`}>
       <div className="insurance-ws-header">
         <div>
-          <h1>Insurance Workspace</h1>
+          <h1>Insurance</h1>
           <p>Manage your entire insurance lifecycle from quote to claim and renewal.</p>
         </div>
 
@@ -528,22 +528,22 @@ export default function InsuranceWorkspace() {
           </label>
 
           {[
-            "Status · All",
-            "Policy Type · All Types",
-            "Carrier · All Carriers",
-            "Agent · All Agents",
-            "Date Range · All Time",
+            "Status",
+            "Policy Type",
+            "Carrier",
+            "Agent",
+            "Date Range",
             "More Filters",
           ].map((item) => (
             <button key={item}>{item}<ChevronDown size={14} /></button>
           ))}
 
-          <button className="reset"><RotateCcw size={13} /> Reset</button>
+          <button className="reset" onClick={() => { setSearch(""); setPage(1); }}><RotateCcw size={13} /> Reset</button>
 
           <span>View</span>
           <button><Table2 size={13} /> Table</button>
-          <button><List size={13} /></button>
-          <button><CalendarDays size={13} /></button>
+          <button><List size={13} /> List</button>
+          <button><CalendarDays size={13} /> Calendar</button>
         </div>
 
         <div className="insurance-ws-mobile-policy-list">
@@ -953,7 +953,7 @@ export default function InsuranceWorkspace() {
           </div>
 
           <div className="insurance-ws-type-layout">
-            <div className="insurance-ws-donut">
+            <div className="insurance-ws-donut" style={{ background: (() => { const rows = stats?.policiesByType || []; const total = rows.reduce((sum, row) => sum + Math.max(0, Number(row.count) || 0), 0); if (!total) return "#d8dde7"; const colors = ["#3b82f6", "#2563eb", "#4cc38a", "#72d0aa", "#7c3aed", "#a8b0bd"]; let offset = 0; return `conic-gradient(${rows.filter(row => Number(row.count) > 0).map((row, i) => { const start = offset; offset += Number(row.count) / total * 100; return `${colors[i % colors.length]} ${start}% ${offset}%`; }).join(", ")})`; })() }}>
               <b>
                 {(stats?.totalPolicies || 0).toLocaleString("en-US")}
                 <small>Total Policies</small>
@@ -988,7 +988,7 @@ export default function InsuranceWorkspace() {
 
           <div className="insurance-ws-activity-list">
             {(stats?.recentActivity || []).length === 0 ? (
-              <div className="insurance-ws-activity-row">
+              <div className="insurance-ws-activity-row insurance-ws-empty-summary">
                 <div>
                   <small>No recent activity</small>
                 </div>
@@ -1026,7 +1026,7 @@ export default function InsuranceWorkspace() {
 
           <div className="insurance-ws-renewals">
             {(stats?.upcomingRenewals || []).length === 0 ? (
-              <div>
+              <div className="insurance-ws-empty-summary">
                 <div>
                   <small>No renewals in the next 30 days</small>
                 </div>
@@ -1054,7 +1054,7 @@ export default function InsuranceWorkspace() {
             )}
           </div>
 
-          <button className="insurance-ws-link-btn">View all renewals →</button>
+          <button className="insurance-ws-link-btn" onClick={() => setActiveTab("Renewals")}>View all renewals →</button>
         </div>
       </div>
 

@@ -4219,3 +4219,24 @@ body:not(.crm-dark) .crm-root .crm-main::before, body:not(.crm-dark) .crm-root .
 .crm-workspace-quote-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .crm-root .crm-workspace-stage .crm-workspace-quote-actions button { margin: 0; }
 @media (max-width: 480px) { .crm-root .crm-workspace-stage { padding: 16px !important; } .crm-workspace-quote-grid { gap: 8px; } .crm-workspace-quote-actions { justify-content: stretch; } .crm-workspace-quote-actions button { flex: 1 1 auto; } }
+
+/* Approved light-mode canvas, scoped to the authenticated CRM layout. */
+body:not(.crm-dark) .crm-root {
+  --bg: #F6F8FC;
+  --crm-canvas-bg: #F6F8FC;
+  background: var(--crm-canvas-bg);
+  min-height: 100dvh;
+}
+body:not(.crm-dark) .crm-root .crm-main {
+  background: var(--crm-canvas-bg) !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body:not(.crm-dark) .crm-root .crm-main > .crm-header,
+body:not(.crm-dark) .crm-root .crm-main > .crm-content {
+  background: var(--crm-canvas-bg) !important;
+}
+/* Only page shells, not cards, dialogs or inputs. */
+body:not(.crm-dark) .crm-root .crm-content :is(.dashboard-container.dashboard-page,.leads-page,.contacts-desktop-v2,.contacts-page,.pipeline-page,.cal-page,.integrations-directory,.setup-shell,.cx-ai-setup-page,.st-page) {
+  background: transparent !important;
+}

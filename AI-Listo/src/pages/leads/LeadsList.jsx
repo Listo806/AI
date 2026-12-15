@@ -2312,8 +2312,7 @@ export default function LeadsPage() {
           </section>
           <div className="ld-columns">
             <section className="ld-panel ld-list">
-              <header className="ld-panel-head"><h2>{t("leadsDesign.leadList")}</h2>
-                <button className="ld-primary" onClick={()=>setShowCreateLeadModal(true)}><Plus size={17}/>{t("leads.newLead")}</button></header>
+              <header className="ld-panel-head"><h2>{t("leadsDesign.leadList")}</h2></header>
               <div className="ld-tab">{t("leadsDesign.allLeads")} <strong>{leadStats?.total ?? leadsData.length}</strong></div>
               <div className="ld-search-row"><div className="ld-search"><Search size={19}/><input value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} placeholder={t("leadsDesign.search")}/>
                 </div><button className="ld-filter-toggle" type="button" onClick={()=>setShowFilters(v=>!v)} aria-expanded={showFilters}><SlidersHorizontal size={18}/>{t("leads.filters")}</button></div>
@@ -2349,8 +2348,7 @@ export default function LeadsPage() {
                     <span><strong>{lead.name || lead.email || lead.phone}</strong><small>{lead.source || lead.status || "—"}</small></span>
                     <ChevronRight size={16}/>
                   </button>
-                )):<div className="ld-empty"><FileText size={31}/><strong>{t("leadsDesign.emptyLeads")}</strong><p>{t("leadsDesign.emptyLeadsDescription")}</p>
-                  <button className="ld-primary" onClick={()=>setShowCreateLeadModal(true)}><Plus size={16}/>{t("leads.newLead")}</button></div>}
+                )):<div className="ld-empty"><FileText size={31}/><strong>{t("leadsDesign.emptyLeads")}</strong><p>{t("leadsDesign.emptyLeadsDescription")}</p></div>}
               </div>
             </section>
             <div className="ld-center">

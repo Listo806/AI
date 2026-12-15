@@ -822,6 +822,18 @@ export default function Sidebar({
       path: "/dashboard/clinic-medical",
     },
   ];
+  // Display order requested for Add workspace; catalog IDs and routes stay intact.
+  const addWorkspaceOrder = [
+    ["business", "Business SuiteSales"], ["ecommerce", "E-Commerce"],
+    ["real-estate", "Real Estate"], ["insurance", "Insurance"],
+    ["financial", "Financial Services"], ["clinic-medical", "Clinic & Medical"],
+    ["aesthetic-wellness", "Aesthetic & Wellness"], ["customer-service", "Customer Service"],
+    ["team", "Team Workspace"],
+  ];
+  const addWorkspaceItems = addWorkspaceOrder.flatMap(([id, label]) => {
+    const workspace = workspaceItems.find(item => item.id === id);
+    return workspace ? [{ ...workspace, label }] : [];
+  });
   const getWorkspaceI18nKey = (workspace) =>
     String(workspace?.id || "").replace(/-/g, "_");
 
@@ -1564,7 +1576,7 @@ export default function Sidebar({
         <aside id="crm-add-workspace-panel" className={`crm-add-workspace-panel ${isOpen ? "open" : ""}`} aria-label="Add workspace" ref={flyoutRef} onPointerEnter={cancelFlyoutClose} onPointerLeave={scheduleFlyoutClose}>
           <h2>Add workspace</h2>
           <div className="crm-add-workspace-list">
-            {workspaceItems.filter((workspace) => workspace.id !== "lead-generator").map((workspace) => (
+            {addWorkspaceItems.map((workspace) => (
               <button type="button" key={workspace.id} onClick={() => { cancelFlyoutClose(); setHoveredWorkspace(workspace); onCloseWorkspacePanel?.(); }}>{workspace.label}</button>
             ))}
           </div>
