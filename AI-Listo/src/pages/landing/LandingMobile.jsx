@@ -1,3 +1,4 @@
+import {Workspaces, Setup, Reporting, Decisions, Deals, Connected} from "./ReplacementSections";
 import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
 import { useLocaleSwitch } from "../../i18n/useLocaleSwitch";
@@ -1229,249 +1230,10 @@ export default function LandingMobile() {
       <BusinessGrowthSection lang={lang} />
 
       {/* SPECIALIZED WORKSPACES */}
-      <section id="features" className="m-specialized-workspaces">
-        <div className="m-specialized-workspaces-inner">
-          <div className="m-specialized-eyebrow">
-            <span className="m-specialized-line" />
-            <span className="m-specialized-eyebrow-text">
-              {tr.workspacesSection.eyebrow}
-            </span>
-            <span className="m-specialized-line" />
-          </div>
-
-          <h2 className="m-specialized-title">
-            <span>{tr.workspacesSection.titleLine1}</span>
-            <span>{tr.workspacesSection.titleLine2}</span>
-            <span>{tr.workspacesSection.titleLine3}</span>
-          </h2>
-
-          <p className="m-specialized-description">
-            {tr.workspacesSection.description}
-          </p>
-
-          <p className="m-workspace-custom-note">{lang === "es" ? <>¿No encuentras tu sector? <strong>Nuestro equipo de desarrollo</strong> puede adaptar un workspace a tu negocio.</> : lang === "pt" ? <>Não encontrou seu setor? <strong>Nossa equipe de desenvolvimento</strong> pode personalizar um workspace para seu negócio.</> : <>Don’t see your industry? <strong>Our development team</strong> can tailor a workspace to your business.</>}</p>
-          <h3 className="m-specialized-includes-title">
-            {tr.workspacesSection.includesTitle}
-          </h3>
-
-          <div className="m-specialized-list">
-            {tr.workspacesSection.items.map((item, index) => {
-              const Icon = workspaceIncludeIcons[index];
-
-              return (
-                <div className="m-specialized-item" key={item}>
-                  <div
-                    className={`m-specialized-icon m-specialized-icon-${workspaceIncludeClasses[index]}`}
-                  >
-                    <Icon size={34} strokeWidth={1.9} aria-hidden="true" />
-                  </div>
-
-                  <span className="m-specialized-item-label">{item}</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* WORKSPACE CHOOSER */}
-      <section className="m-workspace-chooser">
-        <div className="m-workspace-chooser-inner">
-          <h2 className="m-workspace-chooser-title">
-            {tr.workspaceChooser.title}
-          </h2>
-
-          <div className="m-workspace-chooser-list">
-            {tr.workspaceChooser.items.map((item, index) => {
-              const Icon = workspaceChooserIcons[index];
-
-              return (
-                <div className={`m-workspace-chooser-item ${selectedWorkspace===index ? "selected" : ""}`} key={item} role="button" tabIndex={0} onClick={() => setSelectedWorkspace(index)} onKeyDown={(e)=>{if(e.key==="Enter")setSelectedWorkspace(index);}}>
-                  <div className="m-workspace-chooser-left">
-                    <div
-                      className={`m-workspace-chooser-icon m-workspace-chooser-icon-${workspaceChooserColors[index]}`}
-                    >
-                      <Icon size={35} strokeWidth={1.9} aria-hidden="true" />
-                    </div>
-
-                    <span className="m-workspace-chooser-label">{item}</span>
-                  </div>
-
-                  <ChevronRight
-                    className="m-workspace-chooser-arrow"
-                    size={32}
-                    strokeWidth={1.8}
-                    aria-hidden="true"
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* MORE SPECIALIZED WORKSPACES */}
-      <section className="m-more-workspaces">
-        <div className="m-more-workspaces-inner">
-          <p className="m-more-workspaces-eyebrow">{tr.moreWorkspaces.eyebrow}</p>
-
-          <div className="m-more-workspaces-list">
-            {tr.moreWorkspaces.items.map((item, index) => {
-              const Icon = moreWorkspaceIcons[index];
-              const isSelected = selectedWorkspace === index + 6;
-
-              return (
-                <div
-                  className={`m-more-workspaces-item ${isSelected ? "selected" : ""}`}
-                  key={item} role="button" tabIndex={0} onClick={() => setSelectedWorkspace(index+6)} onKeyDown={(e)=>{if(e.key==="Enter")setSelectedWorkspace(index+6);}}
-                >
-                  <div className="m-more-workspaces-left">
-                    <div
-                      className={`m-more-workspaces-icon m-more-workspaces-icon-${moreWorkspaceColors[index]}`}
-                    >
-                      <Icon size={35} strokeWidth={1.9} aria-hidden="true" />
-                    </div>
-
-                    <div className="m-more-workspaces-copy">
-                      <span className="m-more-workspaces-label">{item}</span>
-                      {isSelected && (
-                        <span className="m-more-workspaces-selected">
-                          {tr.moreWorkspaces.selected}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <ChevronRight
-                    className="m-more-workspaces-arrow"
-                    size={32}
-                    strokeWidth={1.8}
-                    aria-hidden="true"
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* SELECTED WORKSPACE DETAIL */}
-      <section className="m-selected-workspace-detail">
-        <div className="m-selected-workspace-detail-inner">
-          <div className="m-selected-workspace-hero-icon">
-            {(() => {const Icon=[...workspaceChooserIcons,...moreWorkspaceIcons][selectedWorkspace];return <Icon size={70} strokeWidth={1.75} aria-hidden="true"/>;})()}
-          </div>
-
-          <p className="m-selected-workspace-eyebrow">
-            {tr.selectedWorkspaceDetail.eyebrow}
-          </p>
-
-          <h2 className="m-selected-workspace-title">
-            {[...tr.workspaceChooser.items,...tr.moreWorkspaces.items][selectedWorkspace]}
-          </h2>
-
-          <p className="m-selected-workspace-description">
-            {selectedWorkspace===10 ? tr.selectedWorkspaceDetail.description : tr.workspacesSection.description}
-          </p>
-
-          <div className="m-selected-workspace-links">
-            {tr.selectedWorkspaceDetail.items.map((item, index) => {
-              const Icon = selectedWorkspaceIcons[index];
-
-              return (
-                <div className="m-selected-workspace-link" key={item}>
-                  <div className="m-selected-workspace-link-left">
-                    <Icon
-                      className={`m-selected-workspace-link-icon m-selected-workspace-link-icon-${selectedWorkspaceColors[index]}`}
-                      size={34}
-                      strokeWidth={1.9}
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </div>
-                  <ChevronRight size={28} strokeWidth={1.8} aria-hidden="true" />
-                </div>
-              );
-            })}
-          </div>
-
-          <a className="m-selected-workspace-preview" href="#m-workspace">
-            {tr.selectedWorkspaceDetail.preview}
-            <ArrowRight size={22} strokeWidth={2} aria-hidden="true" />
-          </a>
-
-          <div className="m-selected-workspace-divider" />
-
-          <p className="m-selected-workspace-connected">
-            {tr.selectedWorkspaceDetail.connected}
-          </p>
-
-          <a className="m-selected-workspace-explore" href="#m-workspace">
-            <span>{tr.selectedWorkspaceDetail.explore}</span>
-            <ArrowRight size={22} strokeWidth={2.2} aria-hidden="true" />
-          </a>
-
-          <p className="m-selected-workspace-note">
-            {tr.selectedWorkspaceDetail.note}
-          </p>
-        </div>
-      </section>
+      <Workspaces lp={lp} lang={lang} />
 
       {/* GUIDED CORTEXA SETUP */}
-      <section className="m-guided-setup">
-        <div className="m-guided-setup-inner">
-          <div className="m-guided-setup-eyebrow">
-            <span />
-            <strong>{tr.guidedSetup.eyebrow}</strong>
-            <span />
-          </div>
-
-          <h2 className="m-guided-setup-title">{tr.guidedSetup.title}</h2>
-
-          <p className="m-guided-setup-description">
-            {tr.guidedSetup.description}
-          </p>
-
-          <div className="m-guided-setup-steps">
-            {tr.guidedSetup.steps.map((step, index) => {
-              const Icon = guidedSetupIcons[index];
-
-              return (
-                <div className="m-guided-setup-step" key={step.title}>
-                  <div className="m-guided-setup-number">{index + 1}</div>
-
-                  <div
-                    className={`m-guided-setup-icon m-guided-setup-icon-${guidedSetupColors[index]}`}
-                  >
-                    <Icon size={34} strokeWidth={1.9} aria-hidden="true" />
-                  </div>
-
-                  <div className="m-guided-setup-copy">
-                    <h3>{step.title}</h3>
-                    <p>{step.description}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="m-guided-setup-help">
-            <h3>{tr.guidedSetup.helpTitle}</h3>
-            <p>{tr.guidedSetup.helpDescription}</p>
-
-            <a className="m-guided-setup-request" href={lp("/contact")}>
-              <span>{tr.guidedSetup.request}</span>
-              <ArrowRight size={22} strokeWidth={2.2} aria-hidden="true" />
-            </a>
-
-            <a className="m-guided-setup-guide" href={lp("/setup-guide")}>
-              {tr.guidedSetup.guide}
-            </a>
-
-            <p className="m-guided-setup-note">{tr.guidedSetup.note}</p>
-          </div>
-        </div>
-      </section>
+      <Setup lp={lp} lang={lang} />
 
       {/* WORKSPACE CLOSING / CONNECTED SYSTEM */}
       <section className="m-workspace-closing">
@@ -1546,7 +1308,8 @@ export default function LandingMobile() {
       </section>
 
       {/* TEAM WORKSPACE + WEB SOLUTIONS SHOWCASE */}
-      <section className="m-team-workspace-showcase">
+      <Reporting lang={lang} />
+<section className="m-team-workspace-showcase">
         <div className="m-team-workspace-showcase-inner">
           <div className="m-showcase-eyebrow m-team-showcase-eyebrow">
             <span className="m-showcase-eyebrow-line" />
@@ -1633,7 +1396,8 @@ export default function LandingMobile() {
         </div>
       </section>
 
-      <section className="m-web-connected-showcase">
+      <Decisions lang={lang} />
+<section className="m-web-connected-showcase">
         <div className="m-web-connected-showcase-inner">
           <div className="m-showcase-eyebrow m-web-connected-eyebrow">
             <span className="m-showcase-eyebrow-line" aria-hidden="true" />
@@ -1914,6 +1678,7 @@ export default function LandingMobile() {
           />
         </div>
       </section>
+<Deals lang={lang} />
       {/* TESTIMONIALS SECTION */}
 
       {/* FAQ SECTION */}
@@ -1973,68 +1738,7 @@ export default function LandingMobile() {
       </section>
 
       {/* FINAL BACKGROUND CTA BLOCK */}
-      <section className="m-bottom-cta" id="analytics">
-        <div className="m-bottom-cta-inner">
-          <h2 className="m-bottom-title">
-            {tr.finalCtaTitle1}
-            <br />
-            {tr.finalCtaTitle2}
-          </h2>
-          <p className="m-bottom-desc">
-            {tr.finalCtaDesc} <span className="text-blue">{tr.finalCtaBrand}</span>
-          </p>
-
-          <div className="m-bottom-action-wrapper">
-            <a
-              href={lp("/trial?flow=free-access&plan=free")}
-              className="m-bottom-primary-btn"
-              onClick={trackCta("final_get_started", tr.ctaButtonText)}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="m-bottom-zap"
-              >
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
-              <div className="trial-wrap">
-                <span>{tr.ctaButtonText}</span>
-              </div>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="m-bottom-arrow"
-              >
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
-            </a>
-            
-          </div>
-
-          <div className="m-bottom-preview-container">
-            <img
-              src={dashboardMockupImg}
-              alt="Cortexa Agentic CRM mobile dashboard with AI command center, top leads and revenue trend"
-              className="m-bottom-preview-img"
-              width="793"
-              height="1365"
-              loading="lazy"
-              decoding="async"
-            />
-          </div>
-        </div>
-      </section>
+      <Connected lang={lang} />
 
       {/* EXPLORE OUR MARKETS SECTION */}
       <section id="markets" className="m-markets">

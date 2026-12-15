@@ -1,3 +1,4 @@
+import {Workspaces, Setup, Reporting, Decisions, Deals, Connected} from "./ReplacementSections";
 import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
 import { useLocaleSwitch } from "../../i18n/useLocaleSwitch";
@@ -1840,163 +1841,9 @@ export default function Landing() {
       <BusinessGrowthSection lang={lang} />
 
       {/* CORTEXA SPECIALIZED WORKSPACES */}
-      <section id="features" className="cx-workspaces-showcase">
-        <div className="cx-ws-decor cx-ws-decor-left" aria-hidden="true" />
-        <div className="cx-ws-decor cx-ws-decor-right" aria-hidden="true" />
-
-        <div className="cx-ws-shell">
-          <div className="cx-ws-eyebrow">
-            <span />
-            <b>{tr.workspaceSection.eyebrow}</b>
-            <span />
-          </div>
-
-          <h2 className="cx-ws-title">
-            {tr.workspaceSection.titleLead}{" "}
-            <strong>{tr.workspaceSection.titleAccent}</strong>
-          </h2>
-          <p className="cx-ws-subtitle">{tr.workspaceSection.subtitle}</p>
-
-          <p className="cx-ws-custom-note">{lang === "es" ? <>¿No encuentras tu sector? <strong>Nuestro equipo de desarrollo</strong> puede adaptar un workspace a tu negocio.</> : lang === "pt" ? <>Não encontrou seu setor? <strong>Nossa equipe de desenvolvimento</strong> pode personalizar um workspace para seu negócio.</> : <>Don’t see your industry? <strong>Our development team</strong> can tailor a workspace to your business.</>}</p>
-          <div className="cx-ws-includes-title">{tr.workspaceSection.includesTitle}</div>
-          <div className="cx-ws-includes">
-            {[
-              MessageSquare,
-              UserPlus,
-              Users,
-              BarChart3,
-              CalendarDays,
-              Workflow,
-              PieChart,
-              Puzzle,
-            ].map((Icon, index) => (
-              <div className="cx-ws-include" key={tr.workspaceSection.includes[index]}>
-                <span className={`cx-ws-icon cx-ws-icon-${index + 1}`}>
-                  <Icon size={30} strokeWidth={2} />
-                </span>
-                <span>{tr.workspaceSection.includes[index]}</span>
-              </div>
-            ))}
-          </div>
-
-          <h3 className="cx-ws-find-title">
-            {tr.workspaceSection.findLead}{" "}
-            <strong>{tr.workspaceSection.findAccent}</strong>
-          </h3>
-
-          <div className="cx-ws-grid">
-            {[
-              Building2,
-              TrendingUp,
-              ShieldCheck,
-              Landmark,
-              ShoppingCart,
-              Headphones,
-              Home,
-              Users2,
-              Magnet,
-              HeartPulse,
-              Stethoscope,
-            ].map((Icon, index) => {
-              const isClinic = selectedWorkspace === index;
-              return (
-                <div
-                  className={`cx-ws-choice ${isClinic ? "is-active" : ""}`}
-                  id={`workspace-choice-${index}`}
-                  key={tr.workspaceSection.workspaces[index]}
-                  role="button" tabIndex={0} onClick={() => setSelectedWorkspace(index)}
-                  onKeyDown={(e) => {if(e.key === "Enter" || e.key === " ") {e.preventDefault();setSelectedWorkspace(index);}}}
-                >
-                  <span className={`cx-ws-choice-icon cx-ws-choice-icon-${index + 1}`}>
-                    <Icon size={35} strokeWidth={2} />
-                  </span>
-                  <span>{tr.workspaceSection.workspaces[index]}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="cx-ws-detail">
-            <div className="cx-ws-detail-brand">
-              <span className="cx-ws-detail-main-icon">{(() => {const Icon=[Building2,TrendingUp,ShieldCheck,Landmark,ShoppingCart,Headphones,Home,Users2,Magnet,HeartPulse,Stethoscope][selectedWorkspace];return <Icon size={46} strokeWidth={2}/>;})()}</span>
-              <b>{tr.workspaceSection.workspaces[selectedWorkspace]}</b>
-            </div>
-
-            <p className="cx-ws-detail-copy">{selectedWorkspace === 10 ? tr.workspaceSection.clinicDescription : tr.workspaceSection.subtitle}</p>
-
-            <div className="cx-ws-detail-features">
-              {[User, ClipboardList, FileText, BellRing].map((Icon, index) => (
-                <div className="cx-ws-detail-feature" key={tr.workspaceSection.clinicFeatures[index]}>
-                  <span><Icon size={23} strokeWidth={2} /></span>
-                  <small>{tr.workspaceSection.clinicFeatures[index]}</small>
-                </div>
-              ))}
-              <a className="cx-ws-preview" href="/dashboard/clinic-medical">
-                {tr.workspaceSection.preview} <ArrowRight size={17} />
-              </a>
-            </div>
-          </div>
-
-          <p className="cx-ws-custom-bottom">{lang === "es" ? <>¿Necesitas algo diferente? Cuéntale a <strong>nuestro equipo de desarrollo</strong> lo que necesitas: adaptaremos el workspace, los flujos y las integraciones a tu negocio.</> : lang === "pt" ? <>Precisa de algo diferente? Conte à <strong>nossa equipe de desenvolvimento</strong> o que você precisa — adaptaremos o workspace, os fluxos e as integrações ao seu negócio.</> : <>Need something different? Tell <strong>our development team</strong> what you need—we’ll configure the workspace, workflows, and integrations around your business.</>}</p>
-          <a className="cx-ws-request" href={lp("/web-solutions/free-review")}>{lang === "es" ? "Solicita tu workspace" : lang === "pt" ? "Solicite seu workspace" : "Request Your Workspace"} <ArrowRight size={18}/></a>
-        </div>
-      </section>
+      <Workspaces lp={lp} lang={lang} />
       {/* GUIDED CORTEXA SETUP */}
-      <section className="cx-guided-setup">
-        <div className="cx-setup-decor cx-setup-decor-left" aria-hidden="true" />
-        <div className="cx-setup-decor cx-setup-decor-right" aria-hidden="true" />
-        <div className="cx-setup-shell">
-          <div className="cx-setup-main">
-            <div className="cx-setup-copy">
-              <div className="cx-setup-eyebrow"><span /><b>{tr.guidedSetup.eyebrow}</b><span /></div>
-              <h2>{tr.guidedSetup.titleLead}<br/><strong>{tr.guidedSetup.titleAccent}</strong><br/>{tr.guidedSetup.titleEnd}</h2>
-              <p className="cx-setup-intro">{tr.guidedSetup.subtitle}</p>
-              <div className="cx-setup-left-steps">
-                {tr.guidedSetup.steps.map((step, index) => {
-                  const Icons = [Building2, Link2, Bot, Play];
-                  const Icon = Icons[index];
-                  return <div className="cx-setup-left-step" key={step.title}>
-                    <span className="cx-setup-number">{index + 1}</span>
-                    <span className={`cx-setup-step-icon s${index + 1}`}><Icon size={27} /></span>
-                    <div><b>{step.title}</b><p>{step.desc}</p></div>
-                  </div>;
-                })}
-              </div>
-            </div>
-
-            <div className="cx-setup-panel">
-              <div className="cx-setup-panel-head">
-                <span className="cx-setup-spark"><Sparkles size={28}/></span>
-                <div><h3>{tr.guidedSetup.panelTitle}</h3><p>{tr.guidedSetup.panelSubtitle}</p></div>
-                <div className="cx-setup-panel-lang"><Globe2 size={17}/> EN <ChevronDown size={14}/><span>A</span></div>
-              </div>
-              <div className="cx-setup-progress"><b>{tr.guidedSetup.progress}</b><span><i /></span><small>{tr.guidedSetup.complete}</small></div>
-              <div className="cx-setup-panel-steps">
-                {tr.guidedSetup.panelSteps.map((step,index)=>{
-                  const Icons=[Phone,BookOpen,CalendarDays,Play]; const Icon=Icons[index];
-                  return <div className="cx-setup-panel-step" key={step.title}>
-                    <span className="cx-setup-row-num">{index+1}</span><span className={`cx-setup-row-icon r${index+1}`}><Icon size={24}/></span>
-                    <div className="cx-setup-row-copy"><b>{step.title}</b><p>{step.desc}</p></div>
-                    <span className={`cx-setup-status status-${index+1}`}>{index===0||index===3?<CheckCircle2 size={14}/>:null}{step.status}</span>
-                    {step.action && <a href="/dashboard/ai-cortexa-setup" className={`cx-setup-row-action a${index+1}`}>{step.action}</a>}
-                    <ChevronDown className="cx-setup-chevron" size={17}/>
-                  </div>
-                })}
-              </div>
-              <div className="cx-setup-assistance">
-                <span><Headphones size={30}/></span><div><b>{tr.guidedSetup.assistanceTitle}</b><p>{tr.guidedSetup.assistanceDesc}</p></div>
-                <a href={lp("/web-solutions")} onClick={trackCta("setup_assistance_web_solutions", tr.guidedSetup.assistanceAction)}>{tr.guidedSetup.assistanceAction}<ArrowRight size={16}/></a>
-              </div>
-            </div>
-          </div>
-
-          <div className="cx-setup-help">
-            <span className="cx-setup-help-icon"><LifeBuoy size={43}/></span>
-            <div><h3>{tr.guidedSetup.helpTitle}</h3><p>{tr.guidedSetup.helpDesc}</p><small>{tr.guidedSetup.helpNote}</small></div>
-            <div className="cx-setup-help-actions"><a href={lp("/web-solutions")} onClick={trackCta("setup_request_web_solutions", tr.guidedSetup.requestSetup)}>{tr.guidedSetup.requestSetup}<ArrowRight size={18}/></a><a href="/dashboard/ai-cortexa-setup">{tr.guidedSetup.viewGuide}</a></div>
-          </div>
-        </div>
-      </section>
+      <Setup lp={lp} lang={lang} />
 
       {/* WEB SOLUTIONS BRIDGE */}
       <section className="cx-web-solutions-bridge">
@@ -2035,16 +1882,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section id="analytics" className="cx-hero pt-50">
-        <img
-          src={currentSec2}
-          alt="Cortexa reporting, analytics, pipeline and team activity dashboards"
-          width="1774"
-          height="887"
-          loading="lazy"
-          decoding="async"
-        />
-      </section>
+      <Reporting lang={lang} />
       <section id="workspace" className="cx-team-showcase">
         <div className="cx-team-shell">
           <div className="cx-team-main">
@@ -2105,16 +1943,7 @@ export default function Landing() {
           </div>
         </div>
       </section>
-      <section id="whatsapp" className="cx-hero pt-50">
-        <img
-          src={currentSec3}
-          alt="Cortexa AI assistant, analytics, follow-up workflows and appointment booking"
-          width={(SEC3_SIZE[lang] || SEC3_SIZE.en)[0]}
-          height={(SEC3_SIZE[lang] || SEC3_SIZE.en)[1]}
-          loading="lazy"
-          decoding="async"
-        />
-      </section>
+      <Decisions lang={lang} />
 
       <section className="aios-section aios-v2-section cx-web-showcase-v3">
         <div className="cx-web-v3-shell">
@@ -2224,16 +2053,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section id="pipeline" className="cx-hero pt-50">
-        <img
-          src={currentSec4}
-          alt="Cortexa deals pipeline with AI deal scores, stages and next best actions"
-          width={(SEC4_SIZE[lang] || SEC4_SIZE.en)[0]}
-          height={(SEC4_SIZE[lang] || SEC4_SIZE.en)[1]}
-          loading="lazy"
-          decoding="async"
-        />
-      </section>
+      <Deals lang={lang} />
 
       <section className="roi-section revenue-action-section pt-50">
         <div className="revenue-action-container">
@@ -2386,42 +2206,7 @@ export default function Landing() {
         </div>
       </section>
       {/* FINAL */}
-      <section className="cx-final pt-50" id="trial">
-        <div className="cx-final-box">
-          <h2 className="cx-title-lg" style={{ color: "#fff" }}>
-            {tr.finalTitle}
-          </h2>
-
-          <p className="cx-sub">
-            {tr.finalDesc} <span className="text-os">{tr.finalDesc1}</span>
-          </p>
-
-          <a
-            href={lp("/trial?flow=free-access&plan=free")}
-            className="cx-btn cx-btn-secondary"
-            onClick={trackCta("final_get_started", tr.heroCTA)}
-          >
-            <Zap size={22} />
-            {tr.heroCTA}
-          </a>
-
-          <i>
-            Product demo — the names, numbers, and activity shown are sample
-            data for illustration only, not real customer results.
-          </i>
-          <div className="cx-final-shot">
-            <img
-              src={trialmobileImg}
-              className="desktop-none"
-              alt="Cortexa Agentic CRM dashboard preview"
-              width="1914"
-              height="822"
-              loading="lazy"
-              decoding="async"
-            />
-          </div>
-        </div>
-      </section>
+      <Connected lang={lang} />
 
       <section>
         <footer className="footer-final">
