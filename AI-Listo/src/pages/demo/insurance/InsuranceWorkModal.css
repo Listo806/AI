@@ -1,0 +1,279 @@
+.demo-insurance-copy .iw-modal-overlay{
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+}
+.demo-insurance-copy .iw-modal{
+  background: #ffffff;
+  color: #0f172a;
+  width: 100%;
+  max-width: 720px;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(2, 6, 23, 0.35);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 80px);
+  overflow: hidden;
+}
+.demo-insurance-copy .iw-modal-head{
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.demo-insurance-copy .iw-modal-head h3{
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.demo-insurance-copy .iw-modal-head p{
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+.demo-insurance-copy .iw-modal-close{
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+}
+.demo-insurance-copy .iw-modal-close:hover{
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.demo-insurance-copy .iw-modal-body{
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+.demo-insurance-copy .iw-modal-foot{
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.demo-insurance-copy .iw-btn{
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.demo-insurance-copy .iw-btn:hover{
+  background: #f8fafc;
+}
+.demo-insurance-copy .iw-btn.primary{
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+.demo-insurance-copy .iw-btn.primary:hover{
+  background: #1d4ed8;
+}
+.demo-insurance-copy .iw-btn.danger{
+  color: #dc2626;
+  border-color: #fecaca;
+}
+.demo-insurance-copy .iw-btn.danger:hover{
+  background: #fef2f2;
+}
+.demo-insurance-copy .iw-btn:disabled{
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.demo-insurance-copy .iw-btn-spacer{
+  margin-right: auto;
+}
+.demo-insurance-copy .iw-form{
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.demo-insurance-copy .iw-field{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.demo-insurance-copy .iw-field.full{
+  grid-column: 1 / -1;
+}
+.demo-insurance-copy .iw-field label{
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.demo-insurance-copy .iw-field input,.demo-insurance-copy .iw-field select,.demo-insurance-copy .iw-field textarea{
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+  font-family: inherit;
+}
+.demo-insurance-copy .iw-field input:focus,.demo-insurance-copy .iw-field select:focus,.demo-insurance-copy .iw-field textarea:focus{
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.demo-insurance-copy .iw-field textarea{
+  resize: vertical;
+  min-height: 72px;
+}
+.demo-insurance-copy .iw-error{
+  color: #dc2626;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.demo-insurance-copy .iw-notice{
+  color: #14804a;
+  background: #e6f6ec;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  margin: 0 0 12px;
+}
+.demo-insurance-copy .iw-hint{
+  color: #64748b;
+  font-size: 12.5px;
+  margin: 14px 0 0;
+}
+.demo-insurance-copy .iw-detail{
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin: 0;
+}
+.demo-insurance-copy .iw-detail > div.full{
+  grid-column: 1 / -1;
+}
+.demo-insurance-copy .iw-detail dt{
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0 0 2px;
+}
+.demo-insurance-copy .iw-detail dd{
+  margin: 0;
+  font-size: 14px;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+.demo-insurance-copy .iw-loading{
+  padding: 24px 0;
+  color: #64748b;
+  text-align: center;
+}
+.demo-insurance-copy .iw-contact-picker{
+  position: relative;
+}
+.demo-insurance-copy .iw-contact-input{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  color: #64748b;
+}
+.demo-insurance-copy .iw-contact-input input{
+  border: none;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #0f172a;
+  background: transparent;
+  padding: 0;
+}
+.demo-insurance-copy .iw-contact-menu{
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.15);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.demo-insurance-copy .iw-contact-option{
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.demo-insurance-copy .iw-contact-option:hover{
+  background: #f1f5f9;
+}
+.demo-insurance-copy .iw-contact-option strong{
+  font-size: 14px;
+  color: #0f172a;
+  font-weight: 600;
+}
+.demo-insurance-copy .iw-contact-option small{
+  font-size: 12px;
+  color: #64748b;
+}
+.demo-insurance-copy .iw-contact-empty{
+  padding: 12px;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+.demo-insurance-copy .iw-contact-selected{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 14px;
+  color: #0f172a;
+}
+.demo-insurance-copy .iw-contact-selected button{
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+}
+.demo-insurance-copy .iw-contact-selected button:hover{
+  color: #dc2626;
+}
+@media (max-width: 640px) {.demo-insurance-copy .iw-modal-overlay{
+    padding: 0;
+  }
+.demo-insurance-copy .iw-modal{
+    max-width: 100%;
+    min-height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+.demo-insurance-copy .iw-form,.demo-insurance-copy .iw-detail{
+    grid-template-columns: 1fr;
+  }}

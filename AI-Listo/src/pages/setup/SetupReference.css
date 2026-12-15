@@ -11,7 +11,7 @@
 .setup-home-ref .objective-ref-item>em{left:56px;background:#e4e9f2;color:#34435b}
 .setup-home-ref .objective-ref-item.active{background:#eaf3ff!important;border-color:var(--ref-blue)!important;color:#10213d!important;box-shadow:none!important}
 .setup-home-ref .objective-ref-item .obj-check{color:var(--ref-blue);fill:var(--ref-blue)}
-.setup-home-ref .setup-reference-steps{margin-top:16px;padding:0 20px 8px}
+.setup-home-ref .setup-reference-steps{margin-top:16px;padding:0 20px 8px!important}
 .setup-home-ref .setup-ref-progress{border:0;border-bottom:1px solid var(--ref-line);border-radius:0;background:transparent;margin:0;padding:12px 0!important;height:auto;min-height:56px;grid-template-columns:auto auto minmax(60px,1fr)}
 .setup-home-ref .setup-ref-progress>span:last-child{display:none}
 .setup-home-ref .setup-ref-progress i{background:var(--ref-blue)}

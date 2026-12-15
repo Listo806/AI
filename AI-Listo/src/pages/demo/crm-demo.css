@@ -349,3 +349,237 @@
 .demo-insurance-theme .demo-main{flex:1 1 0;width:0;min-width:0;container-type:inline-size}
 .demo-insurance-theme .demo-content{width:100%;min-width:0;max-width:1700px}
 @media(max-width:760px){.demo-insurance-theme .demo-sidebar,.demo-insurance-theme .demo-sidebar.collapsed{position:fixed;top:30px;left:0;width:min(205px,50vw);height:calc(100dvh - 30px)}.demo-insurance-theme .demo-workspace-panel{position:fixed;top:30px;left:min(205px,50vw);width:min(210px,50vw);z-index:90}.demo-insurance-theme .demo-main{width:100%}}
+
+/* Demo parity pass, isolated from authenticated CRM. */
+.demo-root.demo-insurance-theme,.demo-root.demo-insurance-theme .demo-main,.demo-root.demo-insurance-theme .demo-userbar,.demo-root.demo-insurance-theme .demo-content{background:#F6F8FC;color:#0f172a}
+.demo-root.demo-insurance-theme .demo-sidebar,.demo-root.demo-insurance-theme .demo-workspace-panel{background:#000}
+.demo-root .demo-content{padding:8px 24px 28px;max-width:none}
+.demo-root .demo-heading{align-items:center;margin-bottom:22px}
+.demo-root .demo-heading h1{font-size:30px;line-height:1.2;margin:0;font-weight:700}
+.demo-root .demo-heading p{margin:5px 0 0}
+.demo-root .demo-btn,.demo-root .demo-primary{min-height:36px;border-radius:7px;padding:8px 12px;font-size:13px}
+.demo-root .demo-primary{background:#075cf5;border-color:#075cf5;color:white}
+.demo-root .demo-parity-clients .demo-filters{display:flex;flex-wrap:wrap;gap:9px;margin:0 0 20px}
+.demo-root .demo-parity-clients .demo-filters input{flex:1 1 180px;min-width:150px;width:auto}
+.demo-root .demo-parity-clients select,.demo-root .demo-lead-filters select{border:1px solid #d5deeb;border-radius:7px;background:#fff;color:#0f172a;min-height:36px;padding:7px 9px}
+.demo-root .demo-parity-clients .demo-clients-table-panel{padding:0;overflow:hidden;background:#fff}
+.demo-root .demo-parity-clients table{table-layout:auto;min-width:850px;font-size:13px}
+.demo-root .demo-parity-clients th,.demo-root .demo-parity-clients td{padding:12px 10px;height:auto;white-space:nowrap}
+.demo-root .demo-parity-clients td small{display:block;color:#64748b;margin-top:4px}
+.demo-root .demo-parity-clients th:first-child,.demo-root .demo-parity-clients td:first-child{width:34px}
+.demo-root .demo-parity-footer{display:flex;justify-content:space-between;padding:15px 18px;border-top:1px solid #dbe2ed;color:#475569}
+.demo-root .demo-parity-empty{padding:65px;text-align:center}
+.demo-root .demo-inbox-list h3,.demo-root .demo-contact>h3{margin:0 0 15px;font-size:18px}
+.demo-root .demo-inbox-list>input{width:100%;min-width:0;border:1px solid #d5deeb;border-radius:7px;padding:10px}
+.demo-root .demo-parity-tabs{padding:12px 4px;border-bottom:2px solid #075cf5;color:#075cf5;font-weight:600;margin-bottom:12px}
+.demo-root .demo-lead-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.demo-root .demo-lead-filters label{display:grid;gap:5px;color:#64748b;font-size:12px}
+.demo-root .demo-parity-activity{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #dbe2ed}
+.demo-root .demo-parity-activity button{border:0;background:none;color:#64748b;padding:8px 3px}
+.demo-root .demo-parity-activity button.active{color:#075cf5;border-bottom:2px solid #075cf5}
+.demo-root .demo-parity-modal{position:relative;border-radius:16px;background:white;max-width:520px;width:calc(100% - 32px);padding:24px}
+.demo-root .demo-parity-modal h3{font-size:23px;margin:0 0 18px}
+.demo-root .demo-modal-close{float:right;background:none;border:0;font-size:24px;color:#475569;line-height:1}
+.demo-root .demo-modal-disclaimer{font-size:11px;color:#64748b}
+@media(max-width:760px){.demo-root .demo-content{padding:10px 12px 24px}.demo-root .demo-heading{flex-wrap:wrap}.demo-root .demo-heading h1{font-size:25px}}
+/* v4: shared production views and full-height desktop shell */
+.demo-shared-page{min-width:0;width:100%;font:inherit;}
+.demo-root .demo-shared-page button,.demo-root .demo-shared-page input,.demo-root .demo-shared-page select,.demo-root .demo-shared-page textarea{font-family:inherit;}
+@media(min-width:761px){.demo-insurance-theme .demo-shell{background:linear-gradient(to right,#000 0,#000 220px,#f6f8fc 220px);align-items:stretch}.demo-insurance-theme .demo-sidebar{position:relative;top:auto;height:auto;min-height:calc(100dvh - 30px);overflow:visible}.demo-insurance-theme .demo-sidebar nav{overflow:visible}.demo-insurance-theme .demo-ai-units{position:sticky;bottom:0;margin-top:auto;background:#000}.demo-insurance-theme .demo-workspace-panel{height:auto;align-self:stretch;min-height:calc(100dvh - 30px)}.demo-insurance-theme .demo-shell:has(.demo-sidebar.collapsed){background:linear-gradient(to right,#000 0,#000 60px,#f6f8fc 60px)}}
+.demo-insurance-theme .demo-workspace-list button{border-bottom:1px solid #292929;padding:12px 8px}.demo-insurance-theme .demo-workspace-list button[aria-pressed=true]{background:#102b69;color:#fff}
+
+/* Demo-only parity with the approved CRM light canvas (src39).
+   Page shells are transparent; cards, controls and dialogs retain their surfaces. */
+.demo-root.demo-insurance-theme { --demo-canvas-bg: #F6F8FC; }
+.demo-root.demo-insurance-theme,
+.demo-root.demo-insurance-theme :is(.demo-main,.demo-userbar,.demo-content) {
+  background: var(--demo-canvas-bg) !important;
+  background-image: none !important;
+}
+.demo-root.demo-insurance-theme .demo-userbar {
+  box-shadow: none;
+  border-bottom-color: transparent;
+}
+.demo-root.demo-insurance-theme .demo-shared-page,
+.demo-root.demo-insurance-theme .demo-shared-page :is(.integrations-directory,.setup-shell,.cx-ai-setup-page,.st-page) {
+  background: transparent !important;
+  background-image: none !important;
+}
+.demo-root.demo-insurance-theme .demo-shared-page .st-page .st-box {
+  background: #fff !important;
+}
+
+/* v6.2: mirror src39 CRM workspace catalog styling; demo only. */
+.demo-root.demo-insurance-theme .demo-workspace-panel .demo-workspace-list { display:flex; flex-direction:column; gap:2px; }
+.demo-root.demo-insurance-theme .demo-workspace-panel .demo-workspace-list button,
+.demo-root.demo-insurance-theme .demo-workspace-panel .demo-workspace-list button[aria-pressed="true"] {
+  display:block; width:100%; min-height:34px; height:auto; padding:8px 10px;
+  border:0; border-radius:5px; background:transparent; color:#fff;
+  text-align:left; font:inherit; font-size:13px; line-height:18px; font-weight:400; box-shadow:none;
+}
+.demo-root.demo-insurance-theme .demo-workspace-panel .demo-workspace-list button:hover,
+.demo-root.demo-insurance-theme .demo-workspace-panel .demo-workspace-list button:focus-visible { background:#09266b; }
+.demo-root.demo-insurance-theme .demo-sidebar nav .demo-add-workspace[aria-expanded="true"]:not(:hover):not(:focus-visible) { background:transparent !important; }
+.demo-root.demo-insurance-theme .demo-sidebar nav .demo-add-workspace[aria-expanded="true"] { box-shadow:none; }
+@media(max-width:760px) {
+  .demo-root.demo-insurance-theme .demo-workspace-panel { height:calc(100dvh - 30px); min-height:0; overflow-y:auto; }
+}
+
+/* v6.3: Clients desktop parity, scoped to demo only. */
+@media(min-width:1025px){
+.demo-root .demo-main:has(.demo-content-clients),.demo-root .demo-main:has(.demo-content-clients) .demo-userbar,.demo-root .demo-main .demo-content.demo-content-clients{background:var(--demo-canvas-bg,#F6F8FC)!important}
+.demo-root .demo-parity-clients .demo-heading{align-items:center;flex-wrap:wrap;gap:16px;margin:12px 0 24px}
+.demo-root .demo-parity-clients .demo-heading h1{font-size:32px;font-weight:750;line-height:1.2;margin:0;letter-spacing:normal}
+.demo-root .demo-parity-clients .demo-actions{gap:10px}
+.demo-root .demo-parity-clients .demo-actions button{height:42px;padding:0 15px;border:1px solid #a7b9df;border-radius:8px;font-size:13px;font-weight:600;background:transparent;color:#0755f5}
+.demo-root .demo-parity-clients .demo-actions .demo-primary{background:#0755f5;color:white;border-color:#0755f5}
+.demo-root .demo-parity-clients .demo-filters{gap:10px;margin:0;padding:0;background:transparent}
+.demo-root .demo-parity-clients .demo-filters :is(input,select,button){height:42px;font-size:13px}
+.demo-root .demo-parity-clients .demo-filters input{min-width:170px;flex:1 1 180px}
+.demo-root .demo-parity-clients .demo-clients-table-panel{margin-top:24px;border-color:#d5dce7;border-radius:12px}
+.demo-root .demo-parity-clients table{min-width:850px;font-size:12px}
+.demo-root .demo-parity-clients thead th{height:54px;background:#f8fafc;color:#182238;font-size:12px}
+.demo-root .demo-parity-clients td{font-size:12px;vertical-align:middle}
+.demo-root .demo-parity-clients .demo-parity-footer{min-height:58px;align-items:center;font-size:13px}
+}
+.demo-root .demo-client-person,.demo-root .demo-client-owner{display:flex;align-items:center;gap:9px}
+.demo-root .demo-client-avatar,.demo-root .demo-client-owner>span{display:grid;place-items:center;background:#eaf1ff;color:#0755f5;border-radius:50%;width:36px;height:36px;flex:none;font-weight:600}
+.demo-root .demo-client-owner>span{width:25px;height:25px}
+.demo-root .demo-client-score{font-weight:600;color:#087c52;background:#e5f8f0;padding:5px 9px;border-radius:5px}
+
+/* v6.7: desktop reference layout, demo-only; no production selectors. */
+.demo-root .demo-content-clients .demo-clients-page {background:transparent!important}
+.demo-root .demo-inbox {background:#fff!important;border-color:#d5dce7;}
+.demo-root .demo-inbox-list,.demo-root .demo-chat,.demo-root .demo-contact {background:#fff!important;min-width:0;}
+.demo-root .demo-messages .out {background:#0755f5!important;color:#fff!important}
+.demo-root .demo-messages .in {background:#eef1f5!important;color:#101a30!important}
+@media(min-width:1025px){
+.demo-root .demo-content:is(.demo-content-conversations,.demo-content-leads,.demo-content-pipeline,.demo-content-calendar) .demo-heading h1 {font-size:32px;font-weight:750;letter-spacing:-.6px}
+.demo-root .demo-content:is(.demo-content-conversations,.demo-content-leads,.demo-content-pipeline,.demo-content-calendar) .demo-heading {margin:12px 0 24px;gap:12px;flex-wrap:wrap}
+.demo-root .demo-inbox {display:grid;grid-template-columns:minmax(205px,1fr) minmax(0,1.95fr) minmax(210px,1.05fr);gap:0;padding:0;height:calc(100dvh - 175px);min-height:580px;overflow:hidden;border-radius:10px}
+.demo-root .demo-inbox-list,.demo-root .demo-chat,.demo-root .demo-contact {padding:16px;overflow:auto;border-radius:0;min-height:0}
+.demo-root .demo-inbox-list,.demo-root .demo-chat {border-right:1px solid #d5dce7}
+.demo-root .demo-inbox-list>button {border:0;border-bottom:1px solid #d5dce7;border-radius:0;margin:0;padding:16px 4px;background:#fff;display:grid;grid-template-columns:42px minmax(0,1fr);gap:4px 10px;text-align:left;width:100%}
+.demo-root .demo-inbox-list>button.active {background:#e5efff}
+.demo-root .demo-inbox-list>button .demo-client-avatar {grid-row:1/4;width:42px;height:42px;background:#cce2ff;color:#10213e}
+.demo-root .demo-inbox-list>button :is(b,span,small):not(.demo-client-avatar) {grid-column:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.demo-root .demo-inbox-list h3,.demo-root .demo-contact>h3:first-child {font-size:21px}
+.demo-root .demo-chat {display:flex;flex-direction:column;align-items:stretch}
+.demo-root .demo-chat .demo-messages {flex:1;min-height:0;overflow:auto;padding:16px 0;gap:24px}
+.demo-root .demo-chat textarea {min-height:60px;flex-shrink:0}
+.demo-root .demo-leads-page .demo-leadgrid {grid-template-columns:minmax(0,27.4%) minmax(0,1fr) minmax(0,27.5%);gap:12px;min-height:600px}
+.demo-root .demo-leads-page .demo-leadgrid>div:last-child {grid-column:auto;display:block}
+.demo-root .demo-leads-page .demo-leadgrid .demo-panel {padding:14px!important;border-color:#d5dce7;border-radius:12px;background:#fff}
+.demo-root .demo-leads-page .demo-leadgrid .demo-panel h3 {font-size:19px;line-height:1.3}
+.demo-root .demo-leads-page .demo-leads-stats {margin:18px 0;min-height:94px;padding:15px 10px!important;border-radius:12px;background:#fff}
+.demo-root .demo-leads-page .demo-leads-stat-copy small {display:none}
+.demo-root .demo-leads-page .demo-leads-stat-icon {background:#eaf2ff;color:#0755f5}
+.demo-root .demo-pipeline-page .demo-pipeline-stats .demo-stats {grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border:1px solid #d5dce7;border-radius:12px;background:#fff;padding:14px 0}
+.demo-root .demo-pipeline-page .demo-pipeline-stats .demo-stat {border:0;border-radius:0;background:transparent;min-height:76px;padding:4px 12px;box-shadow:none}
+.demo-root .demo-pipeline-page .demo-pipeline-stats .demo-stat:not(:last-child) {border-right:1px solid #d5dce7}
+.demo-root .demo-pipeline-page .demo-pipeline-stats .demo-stat small {display:none}
+.demo-root .demo-pipeline-page .demo-kanban {grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(145px,1fr);overflow-x:auto;padding-bottom:6px}
+.demo-root .demo-pipeline-page .demo-pipeline-main {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:stretch}
+.demo-root .demo-pipeline-page .demo-pipeline-main .demo-pipeline-detail {display:flex;flex-direction:column;align-items:stretch;gap:16px;min-width:0;background:#fff}
+.demo-root .demo-calendar-page .demo-calendar-stats .demo-cal-metrics {gap:0!important;border:1px solid #d5dce7!important;border-radius:12px;padding:10px 0!important;background:#fff!important;grid-template-columns:repeat(5,minmax(0,1fr))!important}
+.demo-root .demo-calendar-page .demo-calendar-stats .demo-cal-metric {min-height:56px!important;border:0!important;border-radius:0!important;padding:5px 10px!important;background:transparent!important}
+.demo-root .demo-calendar-page .demo-calendar-stats .demo-cal-metric+.demo-cal-metric {border-left:1px solid #d5dce7!important}
+.demo-root .demo-calendar-page .demo-cal-metric-foot {display:none!important}
+.demo-root .demo-calendar-page .demo-calendar-toolbar {border:1px solid #d5dce7;border-radius:10px;padding:8px;background:#fff;flex-wrap:wrap}
+.demo-root .demo-calendar-page .demo-calgrid {grid-template-columns:minmax(0,1fr) minmax(220px,28%);gap:12px}
+.demo-root .demo-calendar-page .demo-week {max-height:clamp(330px,calc(100dvh - 305px),490px);overflow:auto;min-width:520px}
+.demo-root .demo-calendar-page .demo-weekhead {position:sticky;top:0;z-index:2;background:#fff}
+.demo-root .demo-calendar-page .demo-weekhead,.demo-root .demo-calendar-page .demo-weekrow {grid-template-columns:72px repeat(7,minmax(0,1fr))}
+}
+@media(min-width:1025px) and (max-width:1200px){.demo-root .demo-pipeline-page .demo-pipeline-main{grid-template-columns:1fr}.demo-root .demo-leads-page .demo-leadgrid{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}.demo-root .demo-leads-page .demo-leadgrid>div:last-child{grid-column:1/-1}.demo-root .demo-calendar-page .demo-calgrid{grid-template-columns:1fr}}
+
+/* v6.8: reference structure from ConversationsLayout, PipelineReference and CalendarReference. */
+@media(min-width:1025px){
+.demo-root .demo-main:has(.demo-content:is(.demo-content-conversations,.demo-content-calendar)),
+.demo-root .demo-main:has(.demo-content:is(.demo-content-conversations,.demo-content-calendar)) .demo-userbar,
+.demo-root .demo-main .demo-content:is(.demo-content-conversations,.demo-content-calendar){background:#fff!important}
+.demo-root .demo-inbox{height:calc(100dvh - 180px);min-height:420px}
+.demo-root .demo-inbox-list,.demo-root .demo-chat{padding:0;display:flex;flex-direction:column;overflow:hidden}
+.demo-root .demo-inbox-list h3{margin:18px 16px}
+.demo-root .demo-inbox-list>input{margin:0 14px 10px;width:calc(100% - 28px);min-height:40px}
+.demo-root .demo-inbox-list>.demo-parity-tabs{margin:0 14px 10px;padding:10px;border:1px solid #d5dce7;border-radius:7px}
+.demo-root .demo-inbox-list>button{display:flex;flex-wrap:nowrap;align-items:center;padding:16px 12px;gap:10px;flex-shrink:0}
+.demo-root .demo-inbox-list{overflow-y:auto}
+.demo-root .demo-inbox-person{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.demo-root .demo-inbox-list>button b{width:auto;max-width:100%;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.demo-root .demo-chat-header{display:flex;align-items:center;gap:10px;padding:14px 16px;min-height:76px;border-bottom:1px solid #d5dce7;flex-shrink:0}
+.demo-root .demo-chat-header h3{font-size:19px;margin:0 0 5px}.demo-root .demo-chat-header p{margin:0;color:#526078}
+.demo-root .demo-chat .demo-messages{height:auto;max-height:none;flex:1 1 0;padding:22px 16px;gap:20px}
+.demo-root .demo-messages>div{font-size:15px;line-height:1.5;padding:12px 15px;border-radius:12px;max-width:90%}
+.demo-root .demo-chat-composer{margin:12px;border:1px solid #d5dce7;border-radius:9px;padding:10px;flex-shrink:0}
+.demo-root .demo-chat-composer textarea{border:0;margin:0;min-height:56px;resize:vertical}
+.demo-root .demo-chat-controls{display:flex;justify-content:space-between;gap:8px}
+.demo-root .demo-chat-controls button{width:auto;min-height:36px}
+.demo-root .demo-contact-profile{display:flex;align-items:center;gap:12px;margin:24px 0;border:0!important;padding:0!important;justify-content:flex-start!important}
+.demo-root .demo-contact-profile .demo-bigavatar{width:54px;height:54px;flex:none;background:#cce2ff;color:#10213e}
+.demo-root .demo-contact-profile h3,.demo-root .demo-contact-profile p{margin:0 0 5px}
+.demo-root .demo-contact>button{width:100%}
+.demo-root .demo-contact>h4{font-size:18px;border-top:1px solid #d5dce7;padding-top:18px}
+.demo-root .demo-contact>h4+p{background:#eef1f5;padding:12px;border-radius:8px;color:#101a30;font-size:14px}
+.demo-root :is(.demo-inbox-list,.demo-messages,.demo-contact,.demo-week,.demo-kanban){scrollbar-width:thin;scrollbar-color:#b8c3d2 transparent}
+.demo-root .demo-pipeline-page .demo-pipeline-main{grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin-bottom:14px}
+.demo-root .demo-pipeline-page .demo-pipeline-main>.demo-panel{min-height:285px;margin:0;min-width:0}
+.demo-root .demo-pipeline-page .demo-pipeline-main .demo-pipeline-detail{gap:16px}
+.demo-root .demo-pipeline-page .demo-pipeline-detail h3,.demo-root .demo-pipeline-board h3{font-size:18px;margin:0}
+.demo-root .demo-pipeline-selected{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.demo-root .demo-pipeline-selected>div:first-child{grid-column:1/-1}
+.demo-root .demo-pipeline-selected>div{overflow-wrap:anywhere}
+.demo-root .demo-pipeline-page .demo-pipeline-command{background:transparent;color:inherit;border:0;display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-top:auto;padding:0}
+.demo-root .demo-pipeline-command .demo-command-icon{display:none}
+.demo-root .demo-pipeline-command .demo-command-actions{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid #d5dce7;padding-top:12px;margin:0;width:100%}
+.demo-root .demo-pipeline-command .demo-command-actions button{flex:1 1 auto;background:#f0f3f8;color:#334155;border:1px solid #d5dce7;white-space:normal}
+.demo-root .demo-pipeline-three .demo-panel{min-height:150px}
+.demo-root .demo-pipeline-three .demo-keyvalue{padding:7px 0}
+.demo-root .demo-pipeline-page section.demo-pipeline-insights{background:#fff;border-color:#d5dce7;padding:10px 14px!important}
+.demo-root .demo-pipeline-insights p{display:none}
+.demo-root .demo-pipeline-stats .demo-stat i{background:#f0f3f8;color:#334155;border-radius:10px;width:38px;height:38px}
+.demo-root .demo-pipeline-board .demo-kanban{grid-template-columns:none;grid-auto-columns:minmax(145px,1fr)}
+.demo-root .demo-calendar-page .demo-heading p{display:none}
+.demo-root .demo-calendar-page .demo-calgrid{grid-template-columns:minmax(0,1fr) minmax(235px,25%);gap:20px}
+.demo-root .demo-calendar-page .demo-week{max-height:none;overflow:auto;min-width:520px}
+.demo-root .demo-calendar-page .demo-calendar-period b{border-left:1px solid #d5dce7;padding-left:10px;font-size:15px}
+.demo-root .demo-calendar-page .demo-weekrow>div{border-color:#dce3ed}
+}
+@media(min-width:1025px) and (max-width:1200px){.demo-root .demo-pipeline-page .demo-pipeline-main{grid-template-columns:1fr}.demo-root .demo-calendar-page .demo-calgrid{grid-template-columns:1fr}}
+@media(max-width:1024px){.demo-root .demo-pipeline-main{display:block}.demo-root .demo-pipeline-selected{display:grid;gap:10px}.demo-root .demo-chat-controls{display:flex;justify-content:space-between;gap:8px}}
+/* v6.9: isolated reference corrections */
+.demo-root .demo-content:is(.demo-content-conversations,.demo-content-pipeline,.demo-content-calendar){background:#f5f7fb!important}
+.demo-root .ref69-inbox{height:auto!important;min-height:590px;grid-template-rows:minmax(0,1fr);align-items:stretch;overflow:hidden!important}
+.demo-root .ref69-inbox>div{height:auto!important;max-height:none!important;min-height:0;box-sizing:border-box}
+.demo-root .ref69-inbox .demo-inbox-list>select{margin:0 14px 10px;width:calc(100% - 28px)}
+.demo-root .ref69-tabs{display:flex;justify-content:space-around;margin:0 12px 10px;border-bottom:1px solid #d5dce7}
+.demo-root .ref69-tabs button{border:0;border-radius:0;background:transparent;padding:10px 4px}.demo-root .ref69-tabs button.active{border-bottom:3px solid #0755f5;color:#0755f5}
+.demo-root .ref69-time{font-size:10px;white-space:nowrap}.demo-root .ref69-chat-actions{display:flex;gap:6px;margin-left:auto}.demo-root .ref69-chat-actions select{max-width:100px}
+.demo-root .ref69-inbox .demo-chat-header{flex-wrap:wrap}.demo-root .ref69-inbox .demo-messages{flex:1 0 auto;min-height:310px;max-height:420px!important;overflow:auto!important}
+.demo-root .ref69-inbox article{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px}.demo-root .ref69-inbox article>div{max-width:85%;min-width:0}.demo-root .ref69-inbox article.ref69-out{flex-direction:row-reverse}.demo-root .ref69-inbox article small{display:block;margin-top:6px;color:#64748b}.demo-root .ref69-inbox article .in,.demo-root .ref69-inbox article .out{padding:12px 15px;border-radius:12px;max-width:none;width:auto}.demo-root .ref69-inbox article.ref69-out small{text-align:right}
+.demo-root .ref69-inbox .demo-chat-composer{display:flex;align-items:center;gap:8px}.demo-root .ref69-inbox .demo-chat-composer textarea{flex:1;min-width:0;min-height:42px;height:42px;resize:none}.demo-root .ref69-inbox .demo-chat-controls{flex-shrink:0}.demo-root .ref69-inbox .demo-contact>button{margin:16px 0}
+.demo-root .ref69-filter{display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap}.demo-root .ref69-filter input{flex:1;min-width:130px}.demo-root .ref69-filter select{min-width:120px}.demo-root .ref69-filter :is(input,select,button){min-height:38px}
+.demo-root .demo-pipeline-page .demo-pipeline-insights{display:flex;align-items:center;gap:12px;margin:0 0 16px}.demo-root .demo-pipeline-insights span{flex:1}.demo-root .demo-pipeline-command-copy{display:none}.demo-root .demo-pipeline-page .demo-pipeline-three .demo-panel{min-height:140px}.demo-root .demo-pipeline-page .demo-pipeline-three .demo-keyvalue{padding:4px 0}.demo-root .demo-pipeline-page .demo-pipeline-stats .demo-stat i{background:#f0f3f8!important;color:#334155!important}
+.demo-root .ref69-month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:2px}.demo-root .ref69-month b{padding:6px 0;font-size:12px}.demo-root .ref69-month button{padding:5px 0!important;min-width:0;border:0;background:transparent}.demo-root .ref69-month button.primary,.demo-root .demo-calendar-views button.primary,.demo-root .demo-pipeline-board button.primary{background:#0755f5!important;color:white!important}.demo-root .ref69-mini .demo-subheading{margin-bottom:10px}.demo-root .demo-calendar-page .demo-calendar-main{min-width:0}.demo-root .demo-calendar-page .demo-calendar-side{min-width:0}
+@media(max-width:1024px){.demo-root .ref69-inbox .demo-chat-composer{flex-wrap:wrap}.demo-root .ref69-inbox .demo-chat-composer textarea{flex-basis:100%}}
+/* v6.10: reference controls, scoped exclusively to interactive demo */
+.demo-root :is(.ref69-inbox,.demo-pipeline-page,.demo-calendar-page) :is(input:not([type=checkbox]),select,button){font-family:inherit;font-size:13px;box-sizing:border-box}
+.demo-root :is(.ref69-inbox,.ref69-filter,.demo-pipeline-command) :is(select,input:not([type=checkbox])){border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#142038;padding:8px 10px;min-height:38px;outline-offset:2px}
+.demo-root .ref69-chat-actions select{max-width:none;min-width:90px}.demo-root .demo-contact select{max-width:130px}.demo-root .ref69-inbox .demo-contact>div:not(.demo-contact-profile){min-height:42px}.demo-root .ref69-inbox .demo-contact>h4{margin:12px 0}.demo-root .ref69-inbox .demo-contact>h4+p{margin-top:12px}.demo-root .ref69-inbox .demo-chat-composer{padding:8px 10px}.demo-root .ref69-inbox article .in,.demo-root .ref69-inbox article .out{font-size:14px;line-height:1.5}.demo-root .ref69-inbox article small{font-size:12px}.demo-root .ref69-tabs button{color:#475569;font-size:14px}.demo-root .ref69-tabs button.active{font-weight:600}
+.demo-root .demo-pipeline-page .ref69-filter{display:grid;grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) minmax(160px,2fr) auto}.demo-root .demo-pipeline-board .demo-subheading button,.demo-root .demo-calendar-views button{border:1px solid #cbd5e1;background:#fff;color:#142038;padding:9px 14px;min-height:36px;border-radius:6px;font-weight:600}.demo-root .demo-pipeline-board .demo-subheading button+button,.demo-root .demo-calendar-views button+button{margin-left:0}.demo-root .demo-pipeline-command-copy{display:none!important}.demo-root .demo-pipeline-insights>b{padding-right:16px;border-right:1px solid #cbd5e1}.demo-root .ref610-stage-head,.demo-root .demo-pipeline-three .demo-panel:nth-child(2) .demo-keyvalue{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:8px}.demo-root .ref610-stage-head{background:#eef2f7;padding:8px;border-radius:5px;color:#475569;font-size:12px}.demo-root .demo-pipeline-three .demo-panel:nth-child(2) .demo-keyvalue b{text-align:left}
+.demo-root .ref610-my{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px}.demo-root .ref610-my input{min-height:0!important;accent-color:#0755f5}.demo-root .ref610-monthview{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.demo-root .ref610-monthview button{min-height:55px}.demo-root .demo-calendar-page .ref610-day :is(.demo-weekhead,.demo-weekrow){grid-template-columns:72px minmax(0,1fr)}.demo-root .ref69-month button{border-radius:6px}.demo-root .ref610-quick button{margin:3px}.demo-root .demo-calendar-side{display:flex;flex-direction:column;gap:12px}.demo-root .demo-calendar-side>section:nth-child(3){order:1}.demo-root .demo-calendar-side>section:nth-child(2){order:2}.demo-root .demo-calendar-side>section:nth-child(4){order:3}
+@media(min-width:1201px){.demo-root .demo-calendar-page{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,25%);gap:12px 20px}.demo-root .demo-calendar-page>.demo-heading{grid-column:1/-1}.demo-root .demo-calendar-page>.demo-calendar-toolbar,.demo-root .demo-calendar-page>.demo-calendar-stats{grid-column:1; margin:0}.demo-root .demo-calendar-page>.demo-calgrid{display:contents}.demo-root .demo-calendar-main{grid-column:1;grid-row:4;margin:0!important}.demo-root .demo-calendar-side{grid-column:2;grid-row:2/5}.demo-root .demo-calendar-page .demo-calendar-toolbar{padding:4px;border:0;background:transparent}.demo-root .demo-calendar-page .demo-week{min-width:0}.demo-root .demo-calendar-page .demo-weekrow>div{min-height:55px}}
+@media(max-width:800px){.demo-root .demo-pipeline-page .ref69-filter{grid-template-columns:1fr 1fr}.demo-root .demo-calendar-views{flex-wrap:wrap}}
+/* v6.11 – independent calendar columns and reference controls */
+.demo-root .ref611-icon{display:inline-block;vertical-align:middle;flex:none;width:18px;height:18px}
+.demo-root .ref611-search{display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;padding:0 10px;min-width:0;color:#52637b;flex:1}
+.demo-root .ref611-search input{border:0!important;background:transparent!important;padding:8px 0!important;width:100%!important;min-width:0!important;outline-offset:0}
+.demo-root .demo-inbox-list>.ref611-search{margin:0 14px 10px;flex:none}
+.demo-root .ref69-tabs button{flex:1;text-align:center;min-width:0}
+.demo-root .ref69-inbox .demo-contact>div>span{display:flex;align-items:center;gap:8px}
+.demo-root .ref611-attach{position:relative;display:flex;align-items:center;cursor:pointer;padding:6px}.demo-root .ref611-attach input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.demo-root .ref611-activity{border-top:1px solid #d5dce7;margin-top:18px;padding-top:10px}.demo-root .ref611-activity p{font-size:12px;color:#64748b}
+.demo-root .ref611-filterselect{display:flex;align-items:center;gap:5px;border:1px solid #cbd5e1;border-radius:7px;background:white;padding-left:9px}.demo-root .ref611-filterselect select{border:0!important;min-width:85px!important}
+.demo-root .demo-pipeline-board .demo-subheading{display:flex;justify-content:flex-start;align-items:center;gap:12px;flex-wrap:wrap}.demo-root .demo-pipeline-board .demo-subheading>div{display:flex;gap:0}.demo-root .ref611-manage{margin-left:auto}.demo-root .demo-pipeline-three h3{display:flex;align-items:center;gap:8px}.demo-root .demo-pipeline-command .demo-command-copy{display:none!important}
+.demo-root .demo-calendar-page{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,25%);align-items:start;align-content:start;gap:12px 16px}.demo-root .demo-calendar-page>.demo-heading{grid-column:1/-1;margin-bottom:0!important}.demo-root .ref611-calendar-left{display:flex;flex-direction:column;gap:12px;min-width:0;grid-column:1;grid-row:2}.demo-root .demo-calendar-page .demo-calendar-side{grid-column:2;grid-row:2;display:flex;flex-direction:column;gap:12px;align-self:start}.demo-root .ref611-calendar-left>.demo-calendar-toolbar,.demo-root .ref611-calendar-left>.demo-calendar-stats,.demo-root .ref611-calendar-left>.demo-calendar-main,.demo-root .demo-calendar-side>section.demo-panel{margin:0!important;min-height:0!important}.demo-root .ref611-calendar-left>.demo-calendar-toolbar{padding:0!important;background:transparent;border:0;min-height:38px}.demo-root .demo-calendar-views{display:flex;gap:0!important}.demo-root .demo-calendar-views button{border-radius:0!important;margin:0!important}.demo-root .demo-calendar-views button:first-child{border-radius:7px 0 0 7px!important}.demo-root .demo-calendar-views button:last-child{border-radius:0 7px 7px 0!important}.demo-root .demo-calendar-views button+button{border-left:0}.demo-root .ref610-my{flex:none!important;gap:6px!important}.demo-root .ref610-my input{width:16px!important;flex:none!important;margin:0!important}.demo-root .ref611-calendar-left .ref69-filter{gap:8px;margin-bottom:10px}.demo-root .ref611-quickgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.demo-root .ref611-quickgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;background:transparent;border:0;padding:0;font-size:10px!important;white-space:normal;min-width:0}.demo-root .ref611-quickgrid button span{display:grid;place-items:center;background:#e7f1ff;color:#0755f5;border-radius:9px;width:34px;height:34px}.demo-root .ref611-quickgrid button:first-child span{background:#e5f8ed;color:#16a34a}.demo-root .ref611-quickgrid button:nth-child(3) span{background:#fff3df;color:#d97706}
+@media(max-width:1024px){.demo-root .demo-calendar-page{grid-template-columns:minmax(0,1fr)}.demo-root .demo-calendar-page .demo-calendar-side{grid-column:1;grid-row:3}}

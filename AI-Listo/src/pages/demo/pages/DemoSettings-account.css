@@ -1,0 +1,541 @@
+.demo-root .demo-shared-page .billing-page .account-header{
+  margin-bottom: 13px;
+}
+
+.demo-root .demo-shared-page .billing-page .account-title{
+  font-size: 20px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.demo-root .demo-shared-page .billing-page .account-description{
+  font-size: 14px;
+  color: #64748b;
+  margin: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .billing-loading-text{
+  font-size: 14px;
+  color: #64748b;
+}
+
+.demo-root .demo-shared-page .billing-page .billing-dashboard-grid{
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.demo-root .demo-shared-page .billing-dashboard-grid-2{
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 14px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+.demo-root .demo-shared-page .billing-page .billing-card{
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+  padding: 12px 20px 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.01);
+  box-sizing: border-box;
+  height: 100%;
+}
+
+.demo-root .demo-shared-page .billing-page .card-section-title{
+  font-size: 16px;
+  font-weight: 600;
+  color: #2563eb;
+  margin: 0 0 8px 0;
+}
+
+.demo-root .demo-shared-page .billing-page .current-plan-card{
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.demo-root .demo-shared-page .billing-page .section-subtitle-label{
+  font-size: 16px;
+  font-weight: 600;
+  color: #2563eb;
+  display: inline-block;
+  margin-bottom: 10px;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-main-details{
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  position: relative;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-badge-icon{
+  background-color: #eff6ff;
+  color: #3b82f6;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid #dae6f5;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-meta-info{
+  flex: 1;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-title-row{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-name-headline{
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .status-badge-active{
+  background-color: #ecfdf5;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 12px;
+  border: 1px solid #def9ec;
+  color: #03933a;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-price-large{
+  font-size: 20px;
+  font-weight: 500;
+  color: #0f172a;
+  margin-bottom: 10px;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-price-large span{
+  font-size: 14px;
+  color: #64748b;
+  font-weight: 400;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-caption-text{
+  font-size: 13px;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-action-outline{
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.15s;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-action-outline:hover{
+  background-color: #f8fafc;
+}
+
+.demo-root .demo-shared-page .billing-page .plan-specs-row{
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-item{
+  display: flex;
+  gap: 12px;
+  position: relative;
+  padding: 7px 12px;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-icon{
+  flex-shrink: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-data{
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-value{
+  font-size: 14px;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-wrap{
+  display: flex;
+  gap: 10px;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-item:not(:last-child)::after{
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: #e2e8f0;
+}
+
+.demo-root .demo-shared-page .billing-page .spec-label{
+  font-size: 12px;
+  color: #64748b;
+}
+
+.demo-root .demo-shared-page .billing-page .inline-edit-link{
+  background: none;
+  border: none;
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+  text-decoration: none;
+}
+
+.demo-root .demo-shared-page .billing-page .inline-edit-link:hover{
+  text-decoration: underline;
+}
+
+.demo-root .demo-shared-page .billing-page .features-list-card{
+  height: 100%;
+}
+
+.demo-root .demo-shared-page .billing-page .features-checklist{
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-root .demo-shared-page .billing-page .feature-check-item{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #334155;
+}
+
+.demo-root .demo-shared-page .billing-page .checklist-icon-green{
+  color: #10b981;
+  flex-shrink: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .invoices-header-row{
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.demo-root .demo-shared-page .invoices-data-table thead{
+  background: #fbfcfd;
+}
+
+.demo-root .demo-shared-page .billing-page .invoices-header-row .card-section-title{
+  margin: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-text-link{
+  background: none;
+  border: none;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-text-link:hover{
+  color: #0f172a;
+}
+
+.demo-root .demo-shared-page .billing-page .table-responsive-wrapper{
+  width: 100%;
+  overflow-x: auto;
+}
+
+.demo-root .demo-shared-page .billing-page .invoices-data-table{
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13.5px;
+}
+
+.demo-root .demo-shared-page .billing-page .invoices-data-table th{
+  color: #64748b;
+  font-weight: 500;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.demo-root .demo-shared-page .billing-page .invoices-data-table td{
+  padding: 8px 16px;
+  color: #475569;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.demo-root .demo-shared-page .billing-page .font-medium-dark{
+  font-weight: 500;
+  color: #0f172a !important;
+}
+
+.demo-root .demo-shared-page .billing-page .text-right-align{
+  text-align: right;
+}
+
+.demo-root .demo-shared-page .billing-page .invoice-status-paid{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 1px solid #def9ec;
+  background: #f0fdf4;
+  border-radius: 12px;
+}
+
+.demo-root .demo-shared-page .billing-page .invoice-status-paid .dot-indicator{
+  width: 6px;
+  height: 6px;
+  background-color: #10b981;
+  border-radius: 50%;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-table-icon{
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-table-icon:hover{
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+.demo-root .demo-shared-page .billing-page .view-all-footer-link{
+  margin-top: 12px;
+  text-align: center;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-link-navigation{
+  background: none;
+  border: none;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-link-navigation:hover{
+  text-decoration: underline;
+}
+
+.demo-root .demo-shared-page .billing-page .access-metrics-list{
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.demo-root .demo-shared-page .billing-page .metric-row-item{
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.demo-root .demo-shared-page .billing-page .metric-label-group{
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+}
+
+.demo-root .demo-shared-page .billing-page .metric-label-group svg{
+  color: #64748b;
+  opacity: 0.7;
+}
+
+.demo-root .demo-shared-page .billing-page .metric-value-output{
+  font-weight: 500;
+  color: #475569;
+}
+
+.demo-root .demo-shared-page .billing-page .status-green-text{
+  color: #16a34a !important;
+  font-weight: 600;
+}
+
+.demo-root .demo-shared-page .billing-page .badge-workspace-enabled{
+  background-color: #f0fdf4;
+    color: #15803d;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 12px;
+    border: 1px solid #def9ec;
+}
+
+.demo-root .demo-shared-page .billing-page .add-user-embedded-box{
+  margin-bottom: 8px;
+  display: flex;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  align-items: center;
+}
+
+.demo-root .demo-shared-page .billing-page .add-user-content-text h4{
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0 0 4px 0;
+}
+
+.demo-root .demo-shared-page .billing-page .add-user-content-text p{
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.demo-root .demo-shared-page .billing-page .btn-action-outline-bold{
+  width: 140px;
+  height: 35px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.demo-root .demo-shared-page .billing-page .btn-action-outline-bold:hover{
+  background-color: #f1f5f9;
+}
+
+.demo-root .demo-shared-page .billing-page .manage-users-footer-menu{
+  width: 100%;
+  background: none;
+  border: none;
+  border-top: 1px solid #f1f5f9;
+  padding: 10px 0 10px 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+
+.demo-root .demo-shared-page .billing-page .manage-menu-label{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.demo-root .demo-shared-page .billing-page .chevron-grey{
+  color: #94a3b8;
+}
+
+.demo-root .demo-shared-page .billing-page .billing-global-footer-hint{
+  grid-column: span 2;
+  background-color: #f8fafc;
+  border: 1px solid #f1f5f9;
+  border-radius: 8px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.demo-root .demo-shared-page .billing-page .hint-icon{
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.demo-root .demo-shared-page .billing-page .billing-global-footer-hint p{
+  font-size: 13px;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.4;
+}
+
+@media (max-width: 1100px) {
+  .demo-root .demo-shared-page .billing-page .billing-dashboard-grid{
+    grid-template-columns: 1fr;
+  }
+
+  .demo-root .demo-shared-page .billing-page .billing-global-footer-hint{
+    grid-column: span 1;
+  }
+
+  .demo-root .demo-shared-page .billing-page .plan-main-details{
+    padding-right: 0;
+    flex-direction: column;
+  }
+
+  .demo-root .demo-shared-page .billing-page .btn-action-outline{
+    position: relative;
+    top: auto;
+    right: auto;
+    margin-top: 12px;
+    width: max-content;
+  }
+
+  .demo-root .demo-shared-page .billing-page .plan-specs-row{
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .demo-root .demo-shared-page .billing-page .plan-specs-row{
+    grid-template-columns: 1fr;
+  }
+}

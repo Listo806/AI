@@ -1,0 +1,32 @@
+.demo-root .demo-shared-page .integrations-directory.integrations-reference{--blue:#0755f5;--ink:#101a30;--muted:#42516a;--line:#d5dce7;background:#fff;color:var(--ink);padding:0;max-width:none;width:100%;min-width:0;text-align:left;container-type:inline-size}
+.demo-root .demo-shared-page .integrations-reference .ir-title{font-size:clamp(28px,3vw,40px);letter-spacing:-.035em;margin:0 0 18px;text-align:left;line-height:1.15}
+.demo-root .demo-shared-page .integrations-reference .ir-toolbar{display:flex;align-items:center;gap:14px;margin-bottom:22px;flex-wrap:wrap}
+.demo-root .demo-shared-page .integrations-reference .directory-search{flex:1 1 260px;width:auto;min-width:0;height:44px;border:1px solid #aab8cd;border-radius:9px;margin:0;padding:0 14px;box-shadow:none;background:#fff}
+.demo-root .demo-shared-page .integrations-reference .directory-search input{font-size:14px;min-width:0}
+.demo-root .demo-shared-page .integrations-reference .ir-toolbar button{min-height:44px;border:1px solid var(--blue);border-radius:9px;padding:0 20px;font-weight:650;font-size:14px;cursor:pointer;white-space:nowrap}
+.demo-root .demo-shared-page .integrations-reference .ir-outline{background:#fff;color:var(--blue)}
+.demo-root .demo-shared-page .integrations-reference .ir-primary, .demo-root .demo-shared-page .integrations-reference .ir-outline[aria-pressed=true]{background:var(--blue);color:white}
+.demo-root .demo-shared-page .integrations-reference .ir-layout{display:grid;grid-template-columns:minmax(170px,18%) minmax(0,1fr);gap:18px;align-items:stretch}
+.demo-root .demo-shared-page .integrations-reference .ir-categories{display:flex;flex-direction:column;border-right:1px solid #edf0f5;padding:6px 10px 12px 0;min-width:0}
+.demo-root .demo-shared-page .integrations-reference .ir-categories button{display:flex;align-items:center;gap:14px;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);padding:13px 10px;min-height:52px;font-size:14px;line-height:1.35;cursor:pointer;width:100%}
+.demo-root .demo-shared-page .integrations-reference .ir-categories button svg{flex:none}
+.demo-root .demo-shared-page .integrations-reference .ir-categories button.active{background:#e5efff;color:#0755f5;font-weight:650;border-radius:7px;border-bottom-color:transparent}
+.demo-root .demo-shared-page .integrations-reference .ir-categories button:hover{background:#f0f5ff}
+.demo-root .demo-shared-page .integrations-reference .ir-results{min-width:0;padding:6px 0 12px}
+.demo-root .demo-shared-page .integrations-reference .ir-results h2{font-size:clamp(22px,2.2vw,29px);letter-spacing:-.025em;margin:0 0 20px;text-align:left;line-height:1.2}
+.demo-root .demo-shared-page .integrations-reference .directory-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.demo-root .demo-shared-page .integrations-reference .directory-card{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;min-height:114px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;transform:none;cursor:default;box-shadow:none}
+.demo-root .demo-shared-page .integrations-reference .directory-card.is-clickable:hover{transform:none;background:#f8fbff;border-color:#b6c9e9}
+.demo-root .demo-shared-page .integrations-reference .directory-logo{width:46px;height:46px;align-self:start}
+.demo-root .demo-shared-page .integrations-reference .directory-logo img{max-width:44px;max-height:44px}
+.demo-root .demo-shared-page .integrations-reference .directory-card-copy{display:flex;flex-direction:column;min-width:0;text-align:left}
+.demo-root .demo-shared-page .integrations-reference .directory-card-heading h4{font-size:15px;font-weight:750;overflow-wrap:anywhere;line-height:1.25}
+.demo-root .demo-shared-page .integrations-reference .directory-card-copy p{font-size:12.5px;line-height:1.4;color:var(--ink);margin:4px 0 10px;overflow-wrap:anywhere}
+.demo-root .demo-shared-page .integrations-reference .ir-card-actions{margin-top:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.demo-root .demo-shared-page .integrations-reference .ir-card-actions button, .demo-root .demo-shared-page .integrations-reference .ir-footer button{display:inline-flex;align-items:center;gap:5px;color:var(--blue);font-size:13px;font-weight:650;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.demo-root .demo-shared-page .integrations-reference .ir-footer{display:flex;align-items:center;gap:24px;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;padding:14px 20px;margin-top:24px;background:#fff}
+.demo-root .demo-shared-page .integrations-reference .ir-footer strong{font-size:15px}
+.demo-root .demo-shared-page .integrations-reference button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@container (max-width: 880px){.demo-root .demo-shared-page .integrations-reference .directory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width: 580px){.demo-root .demo-shared-page .integrations-reference .ir-layout{grid-template-columns:1fr}.demo-root .demo-shared-page .integrations-reference .ir-categories{flex-direction:row;overflow-x:auto;border-right:0;padding:0 0 8px}.demo-root .demo-shared-page .integrations-reference .ir-categories button{width:auto;flex:none;max-width:220px;border-bottom:0}.demo-root .demo-shared-page .integrations-reference .directory-grid{grid-template-columns:1fr}.demo-root .demo-shared-page .integrations-reference .ir-toolbar button{flex:1;padding:0 10px}.demo-root .demo-shared-page .integrations-reference .directory-search{flex-basis:100%}}
+@media(max-width:700px){.demo-root .demo-shared-page .integrations-directory.integrations-reference{padding:12px 14px 20px}}

@@ -1,0 +1,185 @@
+
+/* Settings — reference layout */
+.demo-root .demo-shared-page .st-page{max-width:none;color:#071a40;background:transparent}
+.demo-root .demo-shared-page .st-page header h1{font-size:30px;line-height:1.08;margin:0 0 5px;font-weight: 700;letter-spacing:-.45px}
+.demo-root .demo-shared-page .st-page header p, .demo-root .demo-shared-page .st-sub{color:#46679b;margin:0;font-size:15px}
+.demo-root .demo-shared-page .st-tabs{display:flex;gap:0;border-bottom:1px solid #cfdbec;margin:18px 0 22px}
+.demo-root .demo-shared-page .st-tabs button{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:0 0 12px;margin-right:36px;font-size:15px;color:#294b7e;cursor:pointer}
+.demo-root .demo-shared-page .st-tabs button.active{color:#066bff;border-color:#066bff}
+.demo-root .demo-shared-page .st-page h2{font-size:25px;line-height:1.15;margin:0 0 3px;font-weight: 700;letter-spacing:-.25px}
+.demo-root .demo-shared-page .st-sub{margin-bottom:17px}
+.demo-root .demo-shared-page .st-box{text-align: left;border:1px solid #d7e2f0;border-radius:8px;overflow:hidden;background:#fff}
+.demo-root .demo-shared-page .st-delivery, .demo-root .demo-shared-page .st-section{margin-top:13px}
+.demo-root .demo-shared-page .st-row{min-height:48px;display:flex;align-items:center;border-bottom:1px solid #d7e2f0;padding:0 17px;gap:14px}
+.demo-root .demo-shared-page .st-row:last-child{border-bottom:0}
+.demo-root .demo-shared-page .st-icon{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#edf5ff;color:#0872ff;flex:0 0 42px}
+.demo-root .demo-shared-page .st-icon svg{width:21px;height:21px;stroke-width:2}
+.demo-root .demo-shared-page .st-copy{text-align: left;display:flex;flex-direction:column;justify-content:center;flex:1;min-width:0}
+.demo-root .demo-shared-page .st-copy b{font-size:14px;line-height:1.25;color:#071a40;font-weight:700}
+.demo-root .demo-shared-page .st-copy span{font-size:12.5px;line-height:1.25;color:#47689f;margin-top:2px}
+.demo-root .demo-shared-page .st-copy.st-inline{flex-direction:row;gap:26px;align-items:center}
+.demo-root .demo-shared-page .st-toggle{width:48px;height:24px;border:0;border-radius:20px;background:#cbd5e1;padding:3px;cursor:pointer;flex:0 0 auto}
+.demo-root .demo-shared-page .st-toggle span{display:block;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.demo-root .demo-shared-page .st-toggle.on{background:#0872ff}.demo-root .demo-shared-page .st-toggle.on span{transform:translateX(24px)}
+.demo-root .demo-shared-page .st-toggle:disabled{cursor:not-allowed;opacity:.82}
+.demo-root .demo-shared-page .st-row select{width:350px;max-width:42%;height:42px;border:1px solid #cedced;border-radius:8px;background:#fff;color:#071a40;padding:0 14px;font-size:14px}
+.demo-root .demo-shared-page .st-segment{width:350px;max-width:42%;height:42px;display:flex;background:#eef4fb;border-radius:8px;overflow:hidden}
+.demo-root .demo-shared-page .st-segment button{flex:1;border:0;background:transparent;color:#526b91;font-size:14px;cursor:pointer}
+.demo-root .demo-shared-page .st-segment button.active{background:#0872ff;color:#fff;border-radius:8px;font-weight:700}
+.demo-root .demo-shared-page .st-save{display:flex;justify-content:flex-end;margin-top:12px}
+.demo-root .demo-shared-page .st-save button, .demo-root .demo-shared-page .st-primary{border:0;border-radius:7px;background:#0872ff;color:#fff;min-width:170px;padding:10px 28px;font-weight:700;cursor:pointer}
+.demo-root .demo-shared-page .st-save button:disabled{opacity:.6;cursor:wait}
+.demo-root .demo-shared-page .st-msg{padding:8px 12px;background:#edf5ff;margin-bottom:12px;border-radius:6px;color:#24538f}
+
+/* Security is intentionally denser in the supplied design */
+.demo-root .demo-shared-page .st-section h3{font-size:13px;line-height:1;margin:0;padding:8px 16px;border-bottom:1px solid #d7e2f0;font-weight: 700}
+.demo-root .demo-shared-page .st-outline{min-width:130px;border:1px solid #0872ff;color:#0872ff;background:transparent;border-radius:6px;padding:7px 17px;font-weight:700;cursor:pointer}
+.demo-root .demo-shared-page .st-outline:disabled{opacity:.45;cursor:not-allowed}
+.demo-root .demo-shared-page .st-badge{font-size:12px;background:#edf4ff;color:#47689f;padding:5px 10px;border-radius:6px;margin-left:auto}
+.demo-root .demo-shared-page .st-active{color:#009d4e;font-weight:700;font-size:13px;white-space:nowrap}
+.demo-root .demo-shared-page .st-link{border:0;background:none;color:#0671ff;font-weight:700;cursor:pointer}
+.demo-root .demo-shared-page .st-danger{margin:7px 16px;border:1px solid #ef3340;background:#fff;color:#c51d2b;border-radius:5px;padding:7px 20px;font-weight:600;cursor:pointer}
+.demo-root .demo-shared-page .st-view{margin:8px 16px}
+.demo-root .demo-shared-page .st-empty{padding:12px 17px;color:#60769b;font-size:13px;border-bottom:1px solid #e2e8f0}
+
+/* Preferences: six complete rows from the design */
+.demo-root .demo-shared-page .st-page select:focus, .demo-root .demo-shared-page .st-page button:focus-visible, .demo-root .demo-shared-page .st-modal input:focus{outline:2px solid rgba(8,114,255,.22);outline-offset:1px}
+
+/* Modals */
+.demo-root .demo-shared-page .st-modal-bg{position:fixed;inset:0;background:rgba(4,15,37,.55);display:grid;place-items:center;z-index:9999;padding:20px}
+.demo-root .demo-shared-page .st-modal{width:min(470px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:14px;padding:26px;position:relative;display:flex;flex-direction:column;gap:13px;color:#071a40}
+.demo-root .demo-shared-page .st-modal h3{font-size:21px;margin:0}.demo-root .demo-shared-page .st-modal p{color:#60769b;margin:0}
+.demo-root .demo-shared-page .st-modal input{height:42px;border:1px solid #cad8eb;border-radius:7px;padding:0 12px}
+.demo-root .demo-shared-page .st-x{position:absolute;right:12px;top:12px;border:0;background:none;cursor:pointer}
+.demo-root .demo-shared-page .st-qr{width:220px;align-self:center}
+.demo-root .demo-shared-page .st-modal>code{padding:10px;background:#f4f7fb;text-align:center;border-radius:6px;word-break:break-all}
+.demo-root .demo-shared-page .st-codes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.demo-root .demo-shared-page .st-codes code{padding:8px;background:#f4f7fb;border-radius:5px;text-align:center}
+.demo-root .demo-shared-page .st-danger-fill{border:0;background:#d92937;color:#fff;border-radius:7px;padding:11px;font-weight:700;cursor:pointer}
+.demo-root .demo-shared-page .st-activity-modal div{display:flex;flex-direction:column;padding:10px 0;border-bottom:1px solid #e2e8f0}
+.demo-root .demo-shared-page .st-activity-modal span{color:#60769b;font-size:12px}.demo-root .demo-shared-page .st-error{color:#b91c1c}
+
+/* Dark */
+.demo-root .demo-shared-page .crm-dark .st-page{color:#f5f8ff}
+.demo-root .demo-shared-page .crm-dark .st-page header p, .demo-root .demo-shared-page .crm-dark .st-sub, .demo-root .demo-shared-page .crm-dark .st-copy span, .demo-root .demo-shared-page .crm-dark .st-empty{color:#9db0cf}
+.demo-root .demo-shared-page .crm-dark .st-tabs{border-color:#29354b}.demo-root .demo-shared-page .crm-dark .st-tabs button{color:#9db0cf}.demo-root .demo-shared-page .crm-dark .st-tabs button.active{color:#4c9aff}
+.demo-root .demo-shared-page .crm-dark .st-box, .demo-root .demo-shared-page .crm-dark .st-modal{background:#111827;border-color:#29354b}
+.demo-root .demo-shared-page .crm-dark .st-row, .demo-root .demo-shared-page .crm-dark .st-section h3, .demo-root .demo-shared-page .crm-dark .st-empty{border-color:#29354b}
+.demo-root .demo-shared-page .crm-dark .st-copy b{color:#f7f9fd}.demo-root .demo-shared-page .crm-dark .st-icon{background:#172640}
+.demo-root .demo-shared-page .crm-dark .st-row select, .demo-root .demo-shared-page .crm-dark .st-modal input{background:#0b1220;border-color:#334155;color:#fff}
+.demo-root .demo-shared-page .crm-dark .st-segment{background:#172033}.demo-root .demo-shared-page .crm-dark .st-danger{background:transparent}
+.demo-root .demo-shared-page .crm-dark .st-modal>code, .demo-root .demo-shared-page .crm-dark .st-codes code{background:#0b1220}.demo-root .demo-shared-page .crm-dark .st-modal{color:#f5f8ff}
+
+/* Tablet */
+@media(max-width:1024px){
+ .demo-root .demo-shared-page .st-page{padding:22px 24px 34px}
+ .demo-root .demo-shared-page .st-row select, .demo-root .demo-shared-page .st-segment{width:310px;max-width:45%}
+}
+/* Mobile */
+@media(max-width:760px){
+ .demo-root .demo-shared-page .st-page{padding:18px 14px 28px}.demo-root .demo-shared-page .st-page header h1{font-size:26px}
+ .demo-root .demo-shared-page .st-tabs{overflow:auto;margin-top:17px}.demo-root .demo-shared-page .st-tabs button{white-space:nowrap;margin-right:26px}
+ .demo-root .demo-shared-page .st-row{padding:9px 12px;gap:10px;min-height:58px;flex-wrap:nowrap}
+ .demo-root .demo-shared-page .st-icon{width:38px;height:38px;flex-basis:38px}.demo-root .demo-shared-page .st-icon svg{width:19px;height:19px}
+ .demo-root .demo-shared-page .st-row select, .demo-root .demo-shared-page .st-segment{width:42%;max-width:42%;font-size:12px}
+ .demo-root .demo-shared-page .st-copy b{font-size:13px}.demo-root .demo-shared-page .st-copy span{font-size:11px}
+ .demo-root .demo-shared-page .st-outline{min-width:auto;padding:7px 10px}.demo-root .demo-shared-page .st-badge{padding:4px 7px}
+ .demo-root .demo-shared-page .st-copy.st-inline{flex-direction:column;gap:2px;align-items:flex-start}
+ .demo-root .demo-shared-page .st-codes{grid-template-columns:1fr}.demo-root .demo-shared-page .st-save button{width:100%}
+}
+@media(max-width:520px){
+ .demo-root .demo-shared-page .st-row select, .demo-root .demo-shared-page .st-segment{width:44%;max-width:44%}
+ .demo-root .demo-shared-page .st-row{gap:8px;padding-left:10px;padding-right:10px}
+ .demo-root .demo-shared-page .st-icon{width:34px;height:34px;flex-basis:34px}
+ .demo-root .demo-shared-page .st-outline{font-size:11px}.demo-root .demo-shared-page .st-badge{font-size:10px}
+}
+
+/* Account settings reference — scoped to this page */
+.demo-root .demo-shared-page .st-page{--st-blue:#075bf5;--st-border:#cfd8e7;--st-ink:#101a32;text-align:left;padding:0;color:var(--st-ink)}
+.demo-root .demo-shared-page .st-page header h1{font-size:32px;font-weight:750;margin:0;letter-spacing:-.7px;text-align:left}
+.demo-root .demo-shared-page .st-page header p, .demo-root .demo-shared-page .st-page .st-sub{display:none}
+.demo-root .demo-shared-page .st-page .st-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--st-border);border-radius:9px;overflow:hidden;margin:20px 0 18px;background:#fff;gap:0}
+.demo-root .demo-shared-page .st-page .st-tabs button{margin:0;padding:10px 5px;min-height:44px;border:0;border-right:1px solid var(--st-border);border-bottom:3px solid transparent;color:var(--st-ink);font-size:16px;font-weight:500;border-radius:0}
+.demo-root .demo-shared-page .st-page .st-tabs button:last-child{border-right:0}
+.demo-root .demo-shared-page .st-page .st-tabs button.active{background:#deebfc;color:var(--st-blue);border-bottom-color:var(--st-blue);font-weight:700}
+.demo-root .demo-shared-page .st-page h2{font-size:28px;margin:0 0 16px;font-weight:750;text-align:left}
+.demo-root .demo-shared-page .st-page .st-box{border-color:var(--st-border);border-radius:10px}
+.demo-root .demo-shared-page .st-page .st-box h3{font-size:20px;line-height:1.2;margin:0;padding:9px 16px;border-bottom:1px solid var(--st-border);font-weight:700;text-align:left}
+.demo-root .demo-shared-page .st-page .st-row{padding:5px 20px;gap:16px;min-height:46px;box-sizing:border-box}
+.demo-root .demo-shared-page .st-page .st-icon{width:36px;height:36px;flex-basis:36px;background:#e8f2ff;color:var(--st-blue)}
+.demo-root .demo-shared-page .st-page .st-copy b{font-size:15px;color:var(--st-ink)}
+.demo-root .demo-shared-page .st-page .st-copy span{font-size:13px;color:#42516b;margin-top:1px}
+.demo-root .demo-shared-page .st-page .st-toggle{width:56px;height:25px;padding:3px;box-sizing:border-box}
+.demo-root .demo-shared-page .st-page .st-toggle span{width:19px;height:19px}.demo-root .demo-shared-page .st-page .st-toggle.on{background:var(--st-blue)}.demo-root .demo-shared-page .st-page .st-toggle.on span{transform:translateX(31px)}
+.demo-root .demo-shared-page .st-page .st-delivery, .demo-root .demo-shared-page .st-page .st-section{margin-top:16px}
+.demo-root .demo-shared-page .st-page .st-save{margin-top:20px}.demo-root .demo-shared-page .st-page .st-save button{background:var(--st-blue);min-width:190px;min-height:40px;font-size:16px;border-radius:8px}
+.demo-root .demo-shared-page .st-preferences .st-row{min-height:66px}.demo-root .demo-shared-page .st-preferences .st-icon{width:46px;height:46px;flex-basis:46px}.demo-root .demo-shared-page .st-preferences .st-copy b{font-size:18px}.demo-root .demo-shared-page .st-preferences .st-copy span{font-size:15px}
+.demo-root .demo-shared-page .st-preferences .st-row select, .demo-root .demo-shared-page .st-preferences .st-segment{width:40%;max-width:40%;height:40px;font-size:16px;border-color:#bac7db}.demo-root .demo-shared-page .st-preferences .st-segment button{font-size:16px}.demo-root .demo-shared-page .st-preferences .st-segment button.active{background:var(--st-blue)}
+.demo-root .demo-shared-page .st-account-security .st-row{min-height:62px}.demo-root .demo-shared-page .st-account-security .st-icon, .demo-root .demo-shared-page .st-device .st-icon{background:transparent;color:inherit}.demo-root .demo-shared-page .st-account-security .st-outline{background:var(--st-blue);color:white;border-color:var(--st-blue)}
+.demo-root .demo-shared-page .st-table-wrap{overflow-x:auto;padding:0 14px}.demo-root .demo-shared-page .st-session-table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:14px;min-width:460px}.demo-root .demo-shared-page .st-session-table th, .demo-root .demo-shared-page .st-session-table td{padding:9px 12px;border-bottom:1px solid var(--st-border)}.demo-root .demo-shared-page .st-session-table th{color:#42516b}.demo-root .demo-shared-page .st-session-table th:first-child{width:48%}.demo-root .demo-shared-page .st-session-table th:nth-child(2){width:35%}.demo-root .demo-shared-page .st-session-table .current td{background:#dceafa}.demo-root .demo-shared-page .st-device{display:flex;align-items:center;gap:8px}.demo-root .demo-shared-page .st-device small{display:block;color:#60769b}.demo-root .demo-shared-page .st-session-table .st-outline{min-width:90px;padding:5px 12px}.demo-root .demo-shared-page .st-pagination{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:14px}.demo-root .demo-shared-page .st-pagination button, .demo-root .demo-shared-page .st-pagination span{border:1px solid var(--st-border);border-radius:6px;background:white;color:var(--st-ink);padding:7px 12px}.demo-root .demo-shared-page .st-pagination span{background:var(--st-blue);color:white}.demo-root .demo-shared-page .st-pagination button:disabled{opacity:.45;cursor:not-allowed}
+.demo-root .demo-shared-page .crm-dark .st-page{--st-ink:#f5f8ff;--st-border:#334155}.demo-root .demo-shared-page .crm-dark .st-page .st-tabs, .demo-root .demo-shared-page .crm-dark .st-pagination button{background:#111827}.demo-root .demo-shared-page .crm-dark .st-page .st-tabs button.active, .demo-root .demo-shared-page .crm-dark .st-session-table .current td{background:#203657}.demo-root .demo-shared-page .crm-dark .st-page .st-copy span, .demo-root .demo-shared-page .crm-dark .st-session-table th{color:#aabbd4}.demo-root .demo-shared-page .crm-dark .st-page .st-icon{background:#172640}
+@media(max-width:760px){.demo-root .demo-shared-page .st-page header h1{font-size:26px}.demo-root .demo-shared-page .st-page h2{font-size:23px}.demo-root .demo-shared-page .st-page .st-tabs button{font-size:13px}.demo-root .demo-shared-page .st-page .st-row{padding:8px 10px;gap:9px}.demo-root .demo-shared-page .st-page .st-copy b{font-size:14px}.demo-root .demo-shared-page .st-page .st-copy span{font-size:12px}.demo-root .demo-shared-page .st-preferences .st-row{flex-wrap:wrap}.demo-root .demo-shared-page .st-preferences .st-row select, .demo-root .demo-shared-page .st-preferences .st-segment{width:100%;max-width:100%;margin-left:0}.demo-root .demo-shared-page .st-account-security .st-row{flex-wrap:wrap}.demo-root .demo-shared-page .st-page .st-save button{width:100%}}
+
+/* Security reference: content only; shared CRM shell owns navigation and canvas. */
+.demo-root .demo-shared-page .st-page.st-security{--st-blue:#075cf5;--st-border:#d0d9e7;--st-ink:#101a30;padding:0 0 24px}
+.demo-root .demo-shared-page .st-security header h1{font-size:30px;line-height:1.2}
+.demo-root .demo-shared-page .st-security .st-tabs{margin:20px 0 24px;background:#f9faff}
+.demo-root .demo-shared-page .st-security .st-tabs button{min-height:45px;font-size:16px}
+.demo-root .demo-shared-page .st-security h2{font-size:28px;margin-bottom:20px}
+.demo-root .demo-shared-page .st-security .st-box{padding:0 12px 10px;background:#f9fbfe;border-radius:9px}
+.demo-root .demo-shared-page .st-security .st-box h3{padding:12px 8px 8px;border:0;font-size:20px;line-height:1.3}
+.demo-root .demo-shared-page .st-security .st-section{margin-top:20px}
+.demo-root .demo-shared-page .st-security .st-row{min-height:58px;padding:8px;gap:12px;border-color:var(--st-border)}
+.demo-root .demo-shared-page .st-security .st-icon{background:transparent;color:var(--st-ink);width:34px;height:34px;flex-basis:34px}
+.demo-root .demo-shared-page .st-security .st-copy b{font-size:15px;font-weight:700}
+.demo-root .demo-shared-page .st-security .st-copy span{font-size:13px;line-height:1.4}
+.demo-root .demo-shared-page .st-security .st-outline{border:1px solid #a9b9d0;border-radius:6px;min-height:32px;padding:6px 16px;font-size:14px;color:var(--st-blue);background:transparent;white-space:nowrap}
+.demo-root .demo-shared-page .st-security .st-account-security .st-outline{background:var(--st-blue);border-color:var(--st-blue);color:white;min-width:98px}
+.demo-root .demo-shared-page .st-security .st-outline:not(:disabled):hover{box-shadow:0 0 0 2px #075cf526}
+.demo-root .demo-shared-page .st-security .st-badge{background:#e5edf9;color:#344968;white-space:nowrap}
+.demo-root .demo-shared-page .st-security .st-table-wrap{padding:0}
+.demo-root .demo-shared-page .st-security .st-session-table th, .demo-root .demo-shared-page .st-security .st-session-table td{padding:7px 14px;vertical-align:middle}
+.demo-root .demo-shared-page .st-security .st-session-table th{font-weight:600;border-bottom:0}
+.demo-root .demo-shared-page .st-security .st-session-table th:first-child{width:47%}
+.demo-root .demo-shared-page .st-security .st-session-table th:nth-child(2){width:35%}
+.demo-root .demo-shared-page .st-security .st-session-table .current td{background:#d8e8fa}
+.demo-root .demo-shared-page .st-security .st-session-table .current td:first-child{border-radius:6px 0 0 6px}
+.demo-root .demo-shared-page .st-security .st-session-table .current td:last-child{border-radius:0 6px 6px 0}
+.demo-root .demo-shared-page .st-security .st-device{min-width:0;overflow-wrap:anywhere}
+.demo-root .demo-shared-page .st-security .st-device b{font-weight:500}
+.demo-root .demo-shared-page .st-security .current .st-device b{font-weight:700}
+.demo-root .demo-shared-page .st-security .st-device small{font-size:12px;color:#42516b;line-height:1.4}
+.demo-root .demo-shared-page .st-security .st-pagination{padding:14px 0 8px}
+.demo-root .demo-shared-page .st-security .st-pagination button, .demo-root .demo-shared-page .st-security .st-pagination span{font-size:14px;padding:6px 11px}
+.demo-root .demo-shared-page .st-security .st-danger{margin:6px 0 4px;padding:9px 14px;border-radius:6px}
+.demo-root .demo-shared-page .st-security .st-view{margin:12px 8px 4px;padding:5px 0;font-size:14px}
+.demo-root .demo-shared-page .st-security .st-copy.st-inline{justify-content:space-between;align-items:center}
+.demo-root .demo-shared-page .crm-dark .st-page.st-security{--st-ink:#f5f8ff;--st-border:#334155}
+.demo-root .demo-shared-page .crm-dark .st-security .st-box, .demo-root .demo-shared-page .crm-dark .st-security .st-tabs{background:#111827}
+.demo-root .demo-shared-page .crm-dark .st-security .st-session-table .current td{background:#203657}
+.demo-root .demo-shared-page .crm-dark .st-security .st-device small{color:#aabbd4}
+.demo-root .demo-shared-page .crm-dark .st-security .st-outline{color:#7bb4ff;border-color:#526783}
+.demo-root .demo-shared-page .crm-dark .st-security .st-account-security .st-outline{color:white}
+@media(max-width:760px){.demo-root .demo-shared-page .st-security .st-tabs button{font-size:13px}.demo-root .demo-shared-page .st-security .st-box{padding:0 8px 8px}.demo-root .demo-shared-page .st-security .st-row{gap:8px;flex-wrap:wrap}.demo-root .demo-shared-page .st-security .st-copy.st-inline{align-items:flex-start}.demo-root .demo-shared-page .st-security .st-account-security .st-badge{margin-left:0}.demo-root .demo-shared-page .st-security .st-session-table{min-width:460px}.demo-root .demo-shared-page .st-security .st-outline{font-size:12px}.demo-root .demo-shared-page .st-security .st-danger{max-width:100%;white-space:normal}}
+
+/* Settings: approved light canvas, including the header and all three tabs. */
+.demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main, .demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main > .crm-header, .demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main > .crm-content{
+  background: #F6F8FC !important;
+  background-image: none !important;
+}
+.demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main > .crm-header{
+  box-shadow: none;
+  border-bottom-color: transparent;
+}
+.demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main::before, .demo-root:not(.crm-dark) .crm-root:has(.st-page) .crm-main::after{ display: none !important; }
+.demo-root:not(.crm-dark) .crm-root .st-page{ background: transparent !important; }
+.demo-root:not(.crm-dark) .crm-root .st-page .st-box{ background: #fff !important; }
+/* Keep the desktop navigation rail black even in full-page captures. */
+@media (min-width: 1025px) {
+  .demo-root .demo-shared-page .crm-root:has(.st-page){ position: relative; }
+  .demo-root .demo-shared-page .crm-root:has(.st-page)::before{
+    content: ""; position: absolute; inset: 0 auto 0 0;
+    width: var(--crm-nav-width, 220px); background: #000;
+    pointer-events: none;
+  }
+}
