@@ -824,7 +824,7 @@ export default function Sidebar({
   ];
   // Display order requested for Add workspace; catalog IDs and routes stay intact.
   const addWorkspaceOrder = [
-    ["business", "Business SuiteSales"], ["ecommerce", "E-Commerce"],
+    ["business", "Business Suite"], ["sales", "Sales"], ["ecommerce", "E-Commerce"],
     ["real-estate", "Real Estate"], ["insurance", "Insurance"],
     ["financial", "Financial Services"], ["clinic-medical", "Clinic & Medical"],
     ["aesthetic-wellness", "Aesthetic & Wellness"], ["customer-service", "Customer Service"],

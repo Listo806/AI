@@ -26,7 +26,7 @@
 @media(max-width:640px){.lr.lr{padding:32px 18px!important}.lr.lr .lr-dark{padding:22px!important}.lr.lr .lr-choices button,.lr.lr .lr-choices>div{padding:10px!important;min-height:56px;gap:6px}.lr.lr .lr-choices button svg{width:30px;height:30px;padding:5px!important}.lr.lr .lr-tabs button{padding:12px!important}.lr.lr .lr-board{grid-template-columns:repeat(2,minmax(0,1fr))}.lr.lr .lr-ai{padding:10px!important}.lr.lr .lr-dashboard main{padding:10px!important}.lr.lr .lr-strip{padding:14px!important}.lr.lr .lr-metrics>div{min-width:85px}.lr.lr .lr-modules{padding:12px!important}}
 .lr.lr .lr-preview-tabs{display:flex;flex-wrap:wrap;gap:4px}.lr.lr .lr-preview-tabs a{padding:7px 12px!important;border:1px solid #d7e0ef;border-radius:8px;color:#101938;text-decoration:none}.lr.lr .lr-preview-tabs a:first-child{background:#0755f5;color:#fff}
 /* v3: consistent desktop content gutters and reference-specific styling. */
-#whatsapp, #pipeline, #analytics, .lr.lr {padding:clamp(36px,4vw,64px) max(5vw,calc((100% - 1440px)/2))!important;}
+.lr.lr {padding:clamp(36px,4vw,64px) max(5vw,calc((100% - 1440px)/2))!important;}
 .lr.lr h2,.lr.lr h3{font-weight:700!important;letter-spacing:-.025em;}
 .lr.lr h2{font-size:clamp(27px,2.75vw,46px)!important;line-height:1.16!important;margin:0 0 10px!important;}
 .lr.lr h3{line-height:1.25!important;}
@@ -78,3 +78,26 @@
 .lr.lr-deals .lr-deal-benefits svg{width:48px;height:48px;flex:0 0 48px;padding:10px!important;}
 @media(max-width:1050px){.lr.lr-deals .lr-deals-intro{grid-template-columns:1fr;}.lr.lr-deals .lr-deal-benefits{border-left:0;padding:0!important;}}
 @media(max-width:600px){.lr.lr-deals .lr-deal-benefits{grid-template-columns:1fr;gap:10px;}.lr.lr-deals .lr-deal-benefits svg{width:36px;height:36px;flex-basis:36px;padding:7px!important;}}
+
+/* v5: extra breathing room only at the four requested landing breaks.
+   Adjacent siblings keep existing section padding and horizontal gutters intact. */
+.cx-business-growth + .lr.lr-workspaces,
+.lr.lr-reporting + #workspace.cx-team-showcase,
+#workspace.cx-team-showcase + .lr.lr-decisions,
+section.powerful + .lr.lr-deals {
+  margin-block-start: 28px !important;
+}
+.mobile-landing .cx-business-growth + .lr.lr-workspaces,
+.mobile-landing .lr.lr-reporting + .m-team-workspace-showcase,
+.mobile-landing .m-web-solutions-showcase + .lr.lr-decisions,
+.mobile-landing .m-powerful + .lr.lr-deals {
+  margin-block-start: 16px !important;
+}
+@media (max-width: 767px) {
+  .cx-business-growth + .lr.lr-workspaces,
+  .lr.lr-reporting + #workspace.cx-team-showcase,
+  #workspace.cx-team-showcase + .lr.lr-decisions,
+  section.powerful + .lr.lr-deals {
+    margin-block-start: 16px !important;
+  }
+}
