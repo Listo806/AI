@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 export type MessageChannel = 'whatsapp' | 'email' | 'instagram_dm';
@@ -49,6 +49,10 @@ export class LeadMessagesService {
   constructor(private readonly db: DatabaseService) {}
 
   async create(dto: CreateMessageDto): Promise<LeadMessage> {
+    if (dto.conversation_id) {
+      const check = await this.db.query('SELECT 1 FROM conversations WHERE id=$1 AND lead_id=$2', [dto.conversation_id, dto.lead_id]);
+      if (!check.rows.length) throw new BadRequestException('Conversation not found for lead');
+    }
     const { rows } = await this.db.query(
       `INSERT INTO lead_messages (lead_id, channel, direction, external_id, body, subject, status, metadata, sender_type, agent_id, conversation_id, message_type, media_url, meta, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
@@ -75,7 +79,7 @@ export class LeadMessagesService {
 
   async updateStatusByExternalId(externalId: string, status: MessageStatus): Promise<number> {
     const result = await this.db.query(
-      `UPDATE lead_messages SET status = $1, updated_at = NOW() WHERE external_id = $2`,
+      `UPDATE lead_messages SET status = $1, updated_at = NOW() WHERE external_id = $2 AND channel = 'whatsapp' AND direction = 'outbound' AND (SELECT count(*) FROM lead_messages WHERE external_id=$2 AND channel='whatsapp' AND direction='outbound')=1`,
       [status, externalId],
     );
     return result.rowCount ?? 0;

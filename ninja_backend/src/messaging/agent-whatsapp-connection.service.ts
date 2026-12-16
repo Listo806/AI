@@ -135,6 +135,18 @@ export class AgentWhatsAppConnectionService {
     return null;
   }
 
+  async webhookToken(accountSid: string, to?: string): Promise<string | null> {
+    if (!accountSid) return null;
+    if (accountSid === this.config.get('TWILIO_ACCOUNT_SID')) {
+      if (to && this.normalizeToE164(to) !== this.getPlatformFrom()) return null;
+      return this.config.get('TWILIO_AUTH_TOKEN') || null;
+    }
+    const { rows } = await this.db.query(`SELECT encrypted_auth_token, whatsapp_number FROM agent_whatsapp_connections WHERE external_account_id=$1 AND status='connected'`, [accountSid]);
+    const matches = to ? rows.filter(r => r.whatsapp_number === this.normalizeToE164(to)) : rows;
+    if (matches.length !== 1) return null;
+    try { return decrypt(matches[0].encrypted_auth_token); } catch { return null; }
+  }
+
   getPlatformFrom(): string | null {
     const v = this.config.get('TWILIO_WHATSAPP_FROM');
     if (!v || typeof v !== 'string') return null;

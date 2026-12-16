@@ -1,3 +1,8 @@
+import { resolveWorkspaceContext } from "../workspaces/workspace-context";
+import { DatabaseService } from "../database/database.service";
+import { ForbiddenException } from "@nestjs/common";
+import { VaRestrictionGuard } from "../auth/guards/va-restriction.guard";
+import { CrmAccessGuard } from "../subscriptions/guards/crm-access.guard";
 import {
   Body,
   Controller,
@@ -17,12 +22,21 @@ import { AestheticWellnessService } from "./aesthetic-wellness.service";
 @ApiTags("aesthetic-wellness")
 @ApiBearerAuth("JWT-auth")
 @Controller("aesthetic-wellness")
-@UseGuards(JwtAuthGuard, PaymentGuard)
+@UseGuards(JwtAuthGuard, VaRestrictionGuard, CrmAccessGuard, PaymentGuard)
 export class AestheticWellnessController {
-  constructor(private readonly service: AestheticWellnessService) {}
+  constructor(private readonly service: AestheticWellnessService, private readonly db: DatabaseService) {}
 
   private teamId(user: any) {
     return user?.teamId || user?.team_id || null;
+  }
+
+  private async instance(user: any, write = false) {
+    const team = this.teamId(user);
+    const instance = await resolveWorkspaceContext(this.db, team, user?.id, false);
+    const { rows } = await this.db.query(`SELECT id FROM workspace_entitlements WHERE team_id=$1 AND id=$2 AND workspace_id='aesthetic-wellness'`, [team, instance]);
+    if (!rows.length) throw new ForbiddenException("Select an Aesthetic & Wellness workspace.");
+    if (write && !["owner", "admin", "super_admin", "developer"].includes(String(user?.role || "").toLowerCase())) throw new ForbiddenException("Workspace configuration permission required.");
+    return instance;
   }
 
   @Get("dashboard")
@@ -33,7 +47,7 @@ export class AestheticWellnessController {
     @Query("provider_id") providerId?: string,
   ) {
     try {
-      return await this.service.getDashboard(this.teamId(user), {
+      return await this.service.getDashboard(this.teamId(user), await this.instance(user), {
         range,
         locationId,
         providerId,
@@ -54,80 +68,81 @@ export class AestheticWellnessController {
   }
 
   @Get("setup-status")
-  setupStatus(@CurrentUser() user: any) {
-    return this.service.getSetupStatus(this.teamId(user));
+  async setupStatus(@CurrentUser() user: any) {
+    return this.service.getSetupStatus(this.teamId(user), await this.instance(user));
   }
 
   @Get("conversion-flow")
-  conversionFlow(@CurrentUser() user: any) {
-    return this.service.getConversionFlow(this.teamId(user));
+  async conversionFlow(@CurrentUser() user: any) {
+    return this.service.getConversionFlow(this.teamId(user), await this.instance(user));
   }
 
   @Patch("pipeline-config")
-  savePipeline(@CurrentUser() user: any, @Body() body: any) {
+  async savePipeline(@CurrentUser() user: any, @Body() body: any) {
     return this.service.savePipelineConfig(
       this.teamId(user),
+      await this.instance(user, true),
       body?.pipelineConfig || body || {},
     );
   }
 
   @Get("locations")
-  locations(@CurrentUser() user: any) {
-    return this.service.listLocations(this.teamId(user));
+  async locations(@CurrentUser() user: any) {
+    return this.service.listLocations(this.teamId(user), await this.instance(user));
   }
 
   @Post("locations")
-  createLocation(@CurrentUser() user: any, @Body() body: any) {
-    return this.service.saveLocation(this.teamId(user), body);
+  async createLocation(@CurrentUser() user: any, @Body() body: any) {
+    return this.service.saveLocation(this.teamId(user), await this.instance(user, true), body);
   }
 
   @Patch("locations/:id")
-  updateLocation(
+  async updateLocation(
     @CurrentUser() user: any,
     @Param("id") id: string,
     @Body() body: any,
   ) {
-    return this.service.saveLocation(this.teamId(user), body, id);
+    return this.service.saveLocation(this.teamId(user), await this.instance(user, true), body, id);
   }
 
   @Get("providers")
-  providers(
+  async providers(
     @CurrentUser() user: any,
     @Query("location_id") locationId?: string,
   ) {
-    return this.service.listProviders(this.teamId(user), locationId);
+    return this.service.listProviders(this.teamId(user), await this.instance(user), locationId);
   }
 
   @Post("providers")
-  createProvider(@CurrentUser() user: any, @Body() body: any) {
-    return this.service.saveProvider(this.teamId(user), body);
+  async createProvider(@CurrentUser() user: any, @Body() body: any) {
+    return this.service.saveProvider(this.teamId(user), await this.instance(user, true), body);
   }
 
   @Patch("providers/:id")
-  updateProvider(
+  async updateProvider(
     @CurrentUser() user: any,
     @Param("id") id: string,
     @Body() body: any,
   ) {
-    return this.service.saveProvider(this.teamId(user), body, id);
+    return this.service.saveProvider(this.teamId(user), await this.instance(user, true), body, id);
   }
 
   @Get("treatments")
-  treatments(@CurrentUser() user: any) {
-    return this.service.listTreatments(this.teamId(user));
+  async treatments(@CurrentUser() user: any) {
+    return this.service.listTreatments(this.teamId(user), await this.instance(user));
   }
 
   @Post("treatments")
-  createTreatment(@CurrentUser() user: any, @Body() body: any) {
-    return this.service.saveTreatment(this.teamId(user), body);
+  async createTreatment(@CurrentUser() user: any, @Body() body: any) {
+    return this.service.saveTreatment(this.teamId(user), await this.instance(user, true), body);
   }
 
   @Patch("treatments/:id")
-  updateTreatment(
+  async updateTreatment(
     @CurrentUser() user: any,
     @Param("id") id: string,
     @Body() body: any,
   ) {
-    return this.service.saveTreatment(this.teamId(user), body, id);
+    return this.service.saveTreatment(this.teamId(user), await this.instance(user, true), body, id);
   }
 }

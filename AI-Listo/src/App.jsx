@@ -169,6 +169,7 @@ import FeaturesPage from "./pages/common/FeaturesPage";
 import AdminBillingCalendar from "./pages/admin/AdminBillingCalendar";
 import UnifiedBankTransferApprovals from "./pages/admin/UnifiedBankTransferApprovals";
 import AestheticWellnessWorkspace from "./pages/aesthetic-wellness/AestheticWellnessWorkspace";
+import AestheticConsultations from "./pages/aesthetic-wellness/AestheticConsultations";
 import AestheticClients from "./pages/aesthetic-wellness/AestheticClients";
 import AestheticClientProfile from "./pages/aesthetic-wellness/AestheticClientProfile";
 import WebSolutions from "./pages/web-solutions/WebSolutions";
@@ -576,6 +577,7 @@ function AppRoutes() {
           }
         />
         {/* Aesthetic & Wellness Workspace */}
+        <Route path="aesthetic-wellness/consultations" element={<WorkspaceGate workspaceId="aesthetic-wellness"><AestheticConsultations /></WorkspaceGate>} />
         <Route
           path="aesthetic-wellness"
           element={

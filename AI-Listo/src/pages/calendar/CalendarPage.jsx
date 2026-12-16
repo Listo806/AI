@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
   Bell,
@@ -107,6 +107,7 @@ const crmLabelOf = (a, t) => {
 
 export default function CalendarPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const { t } = useTranslation();
   const typeLabel = (key) => t(`calendar.type.${typeInfo(key).key}`);
@@ -257,6 +258,15 @@ export default function CalendarPage() {
     setMode("form");
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    const client = location.state?.aestheticConsultation;
+    if (!client?.id || !user?.id) return;
+    openNew({type: "consultation"});
+    setForm(f => ({...f, contactId: client.id, attendeeName: client.name || "", attendeeEmail: client.email || "", title: `Consultation - ${client.name || "Client"}`}));
+    setCrmQuery(`${client.name || "Client"} (${t("calendar.contact")})`);
+    navigate(location.pathname + location.search, {replace:true, state:null});
+  }, [location.key, user?.id]);
 
   // Clicking an appointment opens the read-only detail view first.
   const openView = async (a) => {

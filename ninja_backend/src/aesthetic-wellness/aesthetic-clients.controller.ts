@@ -1,3 +1,5 @@
+import { VaRestrictionGuard } from "../auth/guards/va-restriction.guard";
+import { CrmAccessGuard } from "../subscriptions/guards/crm-access.guard";
 import {Body,Controller,Get,Param,Patch,Post,Query,UseGuards} from "@nestjs/common";
 import {ApiBearerAuth,ApiTags} from "@nestjs/swagger";
 import {JwtAuthGuard} from "../auth/guards/jwt-auth.guard";
@@ -8,7 +10,7 @@ import {AestheticClientsService} from "./aesthetic-clients.service";
 @ApiTags("aesthetic-wellness-clients")
 @ApiBearerAuth("JWT-auth")
 @Controller("aesthetic-wellness/clients")
-@UseGuards(JwtAuthGuard,PaymentGuard)
+@UseGuards(JwtAuthGuard,VaRestrictionGuard,CrmAccessGuard,PaymentGuard)
 export class AestheticClientsController{
  constructor(private readonly service:AestheticClientsService){}
  @Get() list(@CurrentUser() user:any,@Query() query:any){return this.service.list(user,query)}

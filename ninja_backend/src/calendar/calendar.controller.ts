@@ -86,7 +86,7 @@ export class CalendarController {
     @CurrentUser() user: any,
     @Body() body: { desiredStartIso: string },
   ) {
-    await this.calendar.authorize(this.requireTeam(user), this.userId(user) || "");
+    await this.calendar.authorizeLegacyBooking(this.requireTeam(user), this.userId(user) || "");
     return this.bookingEngine.computeSlot(
       this.requireTeam(user),
       body?.desiredStartIso,
@@ -109,7 +109,7 @@ export class CalendarController {
       attendeeEmail?: string;
     },
   ) {
-    await this.calendar.authorize(this.requireTeam(user), this.userId(user) || "");
+    await this.calendar.authorizeLegacyBooking(this.requireTeam(user), this.userId(user) || "");
     return this.bookingEngine.confirmBooking(
       this.requireTeam(user),
       this.userId(user),

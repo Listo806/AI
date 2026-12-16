@@ -1100,9 +1100,7 @@ export default function Sidebar({
   // then Setup/Calendar/AI Agent (AI_CENTER_ITEMS), then Team/Integrations/Generator.
   // Keep the core CRM Contacts/Clients entry intact in every workspace.
   // Clinic & Medical keeps the core CRM Contacts/Clients navigation unchanged.
-  const clientsRoute = location.pathname.startsWith("/dashboard/aesthetic-wellness")
-    ? "/dashboard/aesthetic-wellness/clients"
-    : "/dashboard/contacts";
+  const clientsRoute = "/dashboard/contacts";
 
 
   const operationalNav = [

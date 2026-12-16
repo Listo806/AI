@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { resolveWorkspaceContext } from '../workspaces/workspace-context';
 import { DatabaseService } from '../database/database.service';
 
 const AESTHETIC = 'aesthetic-wellness';
@@ -18,17 +19,27 @@ export class WorkspaceAiSetupService {
     return ws;
   }
 
-  private async ensure(teamId: string, workspaceId: string) {
+  private async instance(teamId: string, userId: string) {
+    const instance = await resolveWorkspaceContext(this.db, teamId, userId, false);
+    const { rows } = await this.db.query(`SELECT id FROM workspace_entitlements WHERE team_id=$1 AND id=$2 AND workspace_id='aesthetic-wellness'`, [teamId, instance]);
+    if (!rows.length) throw new ForbiddenException('Select an Aesthetic & Wellness workspace.');
+    return instance;
+  }
+
+  private async ensure(teamId: string, instance: string) {
     await this.db.query(
-      `INSERT INTO workspace_ai_setup_configs(team_id,workspace_id)
-       VALUES($1,$2)
-       ON CONFLICT(team_id,workspace_id) DO NOTHING`,
-      [teamId, workspaceId],
+      `INSERT INTO aesthetic_instance_setup_configs(team_id,workspace_instance_id,workspace_id)
+       VALUES($1,$2,'aesthetic-wellness')
+       ON CONFLICT(team_id,workspace_instance_id) DO NOTHING`,
+      [teamId, instance],
     );
   }
 
-  private async activeChannels(teamId: string) {
+  private async activeChannels(teamId: string, instance: string) {
     const channels: string[] = [];
+    // Legacy WhatsApp connection is account-level, not instance-level.
+    const scope = await this.db.query(`SELECT 1 FROM workspace_entitlements e WHERE e.team_id=$1 AND e.id=$2 AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=e.team_id AND x.id<>e.id)`, [teamId, instance]);
+    if (!scope.rows.length) return channels;
     const { rows } = await this.db.query(
       `SELECT whatsapp_phone FROM teams WHERE id=$1 LIMIT 1`,
       [teamId],
@@ -43,25 +54,26 @@ export class WorkspaceAiSetupService {
     return channels;
   }
 
-  async getSetup(teamId: string, workspaceId: string) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async getSetup(teamId: string, workspaceId: string, userId: string) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
 
     const [cfg, channels, treatmentCount, providerCount] = await Promise.all([
       this.db.query(
-        `SELECT * FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2 LIMIT 1`,
-        [teamId, ws],
+        `SELECT * FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2 LIMIT 1`,
+        [teamId, instance],
       ),
-      this.activeChannels(teamId),
+      this.activeChannels(teamId, instance),
       this.db.query(
         `SELECT COUNT(*)::int total FROM aesthetic_treatments
-          WHERE team_id=$1 AND workspace_id=$2 AND is_active=true`,
-        [teamId, ws],
+          WHERE team_id=$1 AND workspace_instance_id=$2 AND is_active=true`,
+        [teamId, instance],
       ),
       this.db.query(
         `SELECT COUNT(*)::int total FROM aesthetic_providers
-          WHERE team_id=$1 AND workspace_id=$2 AND is_active=true`,
-        [teamId, ws],
+          WHERE team_id=$1 AND workspace_instance_id=$2 AND is_active=true`,
+        [teamId, instance],
       ),
     ]);
 
@@ -84,7 +96,7 @@ export class WorkspaceAiSetupService {
     const totalSteps = required.length + 1;
 
     return {
-      workspaceId: ws,
+      workspaceId: AESTHETIC,
       workspaceType: 'aesthetic-wellness',
       isSetupComplete: launched,
       agentStatus: r.paused ? 'paused' : launched ? 'active' : 'setup',
@@ -167,10 +179,11 @@ export class WorkspaceAiSetupService {
     return 8;
   }
 
-  async updateSetup(teamId: string, workspaceId: string, body: any) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
-    const current = await this.getSetup(teamId, ws);
+  async updateSetup(teamId: string, workspaceId: string, userId: string, body: any) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
+    const current = await this.getSetup(teamId, AESTHETIC, userId);
     if (body?.launched === true && !current.launch.unlocked) {
       throw new ForbiddenException('Complete all required clinic setup steps before launching the AI receptionist.');
     }
@@ -185,7 +198,7 @@ export class WorkspaceAiSetupService {
       paused: 'paused',
     };
     const sets: string[] = [];
-    const values: any[] = [teamId, ws];
+    const values: any[] = [teamId, instance];
     Object.entries(mappings).forEach(([key, col]) => {
       if (body?.[key] !== undefined) {
         values.push(!!body[key]);
@@ -194,117 +207,125 @@ export class WorkspaceAiSetupService {
     });
     if (sets.length) {
       await this.db.query(
-        `UPDATE workspace_ai_setup_configs SET ${sets.join(',')},updated_at=now()
-          WHERE team_id=$1 AND workspace_id=$2`,
+        `UPDATE aesthetic_instance_setup_configs SET ${sets.join(',')},updated_at=now()
+          WHERE team_id=$1 AND workspace_instance_id=$2`,
         values,
       );
     }
 
     if (body?.tested === true) {
       await this.db.query(
-        `INSERT INTO ai_activity(team_id,workspace_id,action,channel,outcome,metadata,created_at)
-         VALUES($1,$2,'ai_test','web','success','{}'::jsonb,now())`,
-        [teamId, ws],
+        `INSERT INTO ai_activity(team_id,workspace_instance_id,workspace_id,action,channel,outcome,metadata,created_at)
+         VALUES($1,$2,'aesthetic-wellness','ai_test','web','success','{}'::jsonb,now())`,
+        [teamId, instance],
       );
     }
     if (body?.launched === true && !current.launch.launched) {
       await this.db.query(
-        `INSERT INTO ai_activity(team_id,workspace_id,action,channel,outcome,metadata,created_at)
-         VALUES($1,$2,'agent_launched','web','success',$3::jsonb,now())`,
-        [teamId, ws, JSON.stringify({ launchedAt: new Date().toISOString() })],
+        `INSERT INTO ai_activity(team_id,workspace_instance_id,workspace_id,action,channel,outcome,metadata,created_at)
+         VALUES($1,$2,'aesthetic-wellness','agent_launched','web','success',$3::jsonb,now())`,
+        [teamId, instance, JSON.stringify({ launchedAt: new Date().toISOString() })],
       );
     }
-    return this.getSetup(teamId, ws);
+    return this.getSetup(teamId, AESTHETIC, userId);
   }
 
-  async getBusinessProfile(teamId: string, workspaceId: string) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async getBusinessProfile(teamId: string, workspaceId: string, userId: string) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `SELECT business_profile FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2`,
-      [teamId, ws],
+      `SELECT business_profile FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2`,
+      [teamId, instance],
     );
     return rows[0]?.business_profile || {};
   }
 
-  async saveBusinessProfile(teamId: string, workspaceId: string, body: any) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async saveBusinessProfile(teamId: string, workspaceId: string, userId: string, body: any) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const completed = !!String(body?.businessName || body?.business_name || '').trim();
     const { rows } = await this.db.query(
-      `UPDATE workspace_ai_setup_configs
+      `UPDATE aesthetic_instance_setup_configs
           SET business_profile=$3::jsonb,business_profile_completed=$4,updated_at=now()
-        WHERE team_id=$1 AND workspace_id=$2 RETURNING business_profile`,
-      [teamId, ws, JSON.stringify(body || {}), completed],
+        WHERE team_id=$1 AND workspace_instance_id=$2 RETURNING business_profile`,
+      [teamId, instance, JSON.stringify(body || {}), completed],
     );
     return rows[0]?.business_profile || body;
   }
 
-  async getAppointmentRules(teamId: string, workspaceId: string) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async getAppointmentRules(teamId: string, workspaceId: string, userId: string) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `SELECT appointment_rules FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2`,
-      [teamId, ws],
+      `SELECT appointment_rules FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2`,
+      [teamId, instance],
     );
     return rows[0]?.appointment_rules || {};
   }
 
-  async saveAppointmentRules(teamId: string, workspaceId: string, body: any) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async saveAppointmentRules(teamId: string, workspaceId: string, userId: string, body: any) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `UPDATE workspace_ai_setup_configs
+      `UPDATE aesthetic_instance_setup_configs
           SET appointment_rules=$3::jsonb,appointment_rules_configured=true,updated_at=now()
-        WHERE team_id=$1 AND workspace_id=$2 RETURNING appointment_rules`,
-      [teamId, ws, JSON.stringify(body || {})],
+        WHERE team_id=$1 AND workspace_instance_id=$2 RETURNING appointment_rules`,
+      [teamId, instance, JSON.stringify(body || {})],
     );
     return rows[0]?.appointment_rules || body;
   }
 
-  async getBehavior(teamId: string, workspaceId: string) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async getBehavior(teamId: string, workspaceId: string, userId: string) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `SELECT behavior FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2`,
-      [teamId, ws],
+      `SELECT behavior FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2`,
+      [teamId, instance],
     );
     return rows[0]?.behavior || {};
   }
 
-  async saveBehavior(teamId: string, workspaceId: string, body: any) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async saveBehavior(teamId: string, workspaceId: string, userId: string, body: any) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const safetyRules = Array.isArray(body?.forbiddenTopics) ? body.forbiddenTopics : [];
     const questions = Array.isArray(body?.qualificationQuestions) ? body.qualificationQuestions : [];
     const { rows } = await this.db.query(
-      `UPDATE workspace_ai_setup_configs
+      `UPDATE aesthetic_instance_setup_configs
           SET behavior=$3::jsonb,qualification_questions=$4::jsonb,safety_rules=$5::jsonb,
               behavior_configured=true,updated_at=now()
-        WHERE team_id=$1 AND workspace_id=$2 RETURNING behavior`,
-      [teamId, ws, JSON.stringify(body || {}), JSON.stringify(questions), JSON.stringify(safetyRules)],
+        WHERE team_id=$1 AND workspace_instance_id=$2 RETURNING behavior`,
+      [teamId, instance, JSON.stringify(body || {}), JSON.stringify(questions), JSON.stringify(safetyRules)],
     );
     return rows[0]?.behavior || body;
   }
 
-  async getAutomations(teamId: string, workspaceId: string) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async getAutomations(teamId: string, workspaceId: string, userId: string) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `SELECT automations FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2`,
-      [teamId, ws],
+      `SELECT automations FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2`,
+      [teamId, instance],
     );
     return rows[0]?.automations || {};
   }
 
-  async saveAutomations(teamId: string, workspaceId: string, body: any) {
-    const ws = this.require(teamId, workspaceId);
-    await this.ensure(teamId, ws);
+  async saveAutomations(teamId: string, workspaceId: string, userId: string, body: any) {
+    this.require(teamId, workspaceId);
+    const instance = await this.instance(teamId, userId);
+    await this.ensure(teamId, instance);
     const { rows } = await this.db.query(
-      `UPDATE workspace_ai_setup_configs
+      `UPDATE aesthetic_instance_setup_configs
           SET automations=$3::jsonb,automations_configured=true,updated_at=now()
-        WHERE team_id=$1 AND workspace_id=$2 RETURNING automations`,
-      [teamId, ws, JSON.stringify(body || {})],
+        WHERE team_id=$1 AND workspace_instance_id=$2 RETURNING automations`,
+      [teamId, instance, JSON.stringify(body || {})],
     );
     return rows[0]?.automations || body;
   }

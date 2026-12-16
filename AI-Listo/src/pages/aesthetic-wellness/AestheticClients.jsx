@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  User, ChevronDown, Archive, ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter,
+  Flower2, User, ChevronDown, Archive, ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter,
   Mail, MoreVertical, Plus, RefreshCw, Search, Sparkles, UsersRound
 } from "lucide-react";
 import aestheticClientsApi from "../../api/aestheticClientsApi";
 import "./AestheticClients.css";
+import AestheticWorkspaceTabs from "./AestheticWorkspaceTabs";
 
 const unwrap = (r) => r?.data ?? r;
 const money = (n) => new Intl.NumberFormat("en-US", {
@@ -234,13 +235,14 @@ export default function AestheticClients() {
   return <div className="awc-page">
     <div className="awc-desktop">
     <div className="awc-head">
-      <div><h1><UsersRound /> Clients</h1><p>Manage client relationships, treatments, appointments, and rebooking.</p></div>
+      <div><h1><Flower2 /> Aesthetic &amp; Wellness</h1><p>Manage client relationships, treatments, appointments, and rebooking.</p></div>
       <div className="awc-head-actions">
         <button className="awc-btn" onClick={exportCsv}><Download /> Export Clients</button>
         <button className="awc-btn primary" onClick={() => setModal({})}><Plus /> Add Client</button>
       </div>
     </div>
 
+    <AestheticWorkspaceTabs active="Clients"/>
     <div className="awc-tools awc-reference-tools"><label className="awc-search"><Search/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search clients by name, phone, or email..."/></label><button className="awc-btn" onClick={()=>setFiltersOpen(v=>!v)}><Filter/> Filters <ChevronDown/></button><select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="name:asc">Name A–Z</option><option value="name:desc">Name Z–A</option><option value="updated:desc">Recently updated</option><option value="next:asc">Next appointment</option></select></div>
     {filtersOpen&&<div className="awc-reference-filter"><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>{[["all","All Clients"],["active","Active"],["inactive","Inactive"],["ready_to_rebook","Ready to Rebook"],["follow_up","Follow-Up"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button className="awc-btn" onClick={()=>{setStatus("all");setSearch("");setPage(1);}}>Reset Filters</button></div>}
     {error&&<div className="awc-error">{error}<button onClick={load}>Retry</button></div>}

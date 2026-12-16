@@ -134,10 +134,17 @@ export class TwilioWhatsAppService {
     );
     if (!rows.length) throw new BadRequestException('Lead not found');
     const lead = rows[0];
-    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : null;
+    const workspace = teamId ? await resolveWorkspaceContext(this.db, teamId, userId, true) : null;
     const allowed = lead.team_id === (teamId || null) && lead.workspace_instance_id === workspace && (teamId != null || lead.created_by === userId);
     if (!allowed) throw new BadRequestException('Lead not found');
 
+    if (dto.conversationId) await this.assertConversationLead(dto.conversationId, dto.leadId);
+    if (senderType === 'platform') {
+      const receiving = await this.inboundScope();
+      if (receiving.teamId !== lead.team_id || receiving.workspaceId !== lead.workspace_instance_id || (!receiving.teamId && receiving.userId !== lead.created_by)) {
+        throw new BadRequestException('Platform WhatsApp is not assigned to this workspace');
+      }
+    }
     const phone = lead.phone;
     if (!phone || !/^\+[1-9]\d{1,14}$/.test(phone)) {
       throw new BadRequestException('Lead has no valid phone number for WhatsApp');
@@ -216,12 +223,19 @@ export class TwilioWhatsAppService {
    * Used by WhatsApp AI reply service after AiAssistantService.chat().
    * Note: For proactive/follow-up sends outside 24h, use sendTemplate with contentSid instead.
    */
+  private async assertConversationLead(conversationId: string, leadId: string): Promise<void> {
+    const { rows } = await this.db.query('SELECT 1 FROM conversations WHERE id=$1 AND lead_id=$2', [conversationId, leadId]);
+    if (!rows.length) throw new BadRequestException('Conversation not found for lead');
+  }
+
   async sendAiReply(leadId: string, conversationId: string, message: string): Promise<{ messageId: string; status: string }> {
     const { rows } = await this.db.query(
-      `SELECT id, phone, source FROM leads WHERE id = $1`,
+      `SELECT id, phone, source, team_id, workspace_instance_id, created_by FROM leads WHERE id = $1`,
       [leadId],
     );
     if (!rows.length) throw new BadRequestException('Lead not found');
+
+    await this.assertConversationLead(conversationId, leadId);
 
     // Simulator lead (in-browser "Test AI"): never touch Twilio. Just record the
     // outbound turn so the conversation history builds across turns, and return a
@@ -246,7 +260,10 @@ export class TwilioWhatsAppService {
     if (!this.isConfigured || !this.client) {
       throw new BadRequestException('WhatsApp (Twilio) is not configured');
     }
-    const phone = rows[0].phone;
+    const scope = await this.inboundScope();
+    const lead = rows[0];
+    if (lead.team_id !== scope.teamId || lead.workspace_instance_id !== scope.workspaceId || (!scope.teamId && lead.created_by !== scope.userId)) throw new BadRequestException('Platform WhatsApp is not assigned to this workspace');
+    const phone = lead.phone;
     if (!phone || !/^\+[1-9]\d{1,14}$/.test(phone)) {
       throw new BadRequestException('Lead has no valid phone number for WhatsApp');
     }
@@ -351,11 +368,14 @@ export class TwilioWhatsAppService {
       throw new BadRequestException('WhatsApp (Twilio) is not configured');
     }
     const { rows } = await this.db.query(
-      `SELECT id, phone FROM leads WHERE id = $1`,
+      `SELECT id, phone, team_id, workspace_instance_id, created_by FROM leads WHERE id = $1`,
       [leadId],
     );
     if (!rows.length) throw new BadRequestException('Lead not found');
-    const phone = rows[0].phone;
+    const scope = await this.inboundScope();
+    const lead = rows[0];
+    if (lead.team_id !== scope.teamId || lead.workspace_instance_id !== scope.workspaceId || (!scope.teamId && lead.created_by !== scope.userId)) throw new BadRequestException('Platform WhatsApp is not assigned to this workspace');
+    const phone = lead.phone;
     if (!phone || !/^\+[1-9]\d{1,14}$/.test(phone)) {
       throw new BadRequestException('Lead has no valid phone number for WhatsApp');
     }
@@ -389,6 +409,7 @@ export class TwilioWhatsAppService {
   async handleStatusCallback(messageSid: string, messageStatus: string): Promise<void> {
     const s = (messageStatus || '').toLowerCase();
     const status = ['queued', 'sent', 'delivered', 'read', 'failed'].includes(s) ? (s as 'queued' | 'sent' | 'delivered' | 'read' | 'failed') : 'sent';
+    if (!['queued', 'sent', 'delivered', 'read', 'failed'].includes(s)) return;
     const n = await this.leadMessages.updateStatusByExternalId(messageSid, status);
     if (n > 0) this.logger.log(`WhatsApp status updated: ${messageSid} -> ${status}`);
   }

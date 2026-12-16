@@ -65,7 +65,8 @@ export class WhatsAppQrController {
       team_id?: string | null;
     },
   ) {
-    const teamId = user.teamId || user.team_id || conversation.team_id || null;
+    const teamId = user.teamId || user.team_id || null;
+    if ((conversation.team_id || null) !== teamId) throw new ForbiddenException("WhatsApp conversation account mismatch");
     if (teamId) {
       const workspace = await resolveWorkspaceContext(this.db,teamId,user.id,true);
       await resolveWorkspaceContext(this.db,teamId,conversation.user_id,true).then(id => {if(id!==workspace) throw new ForbiddenException('WhatsApp session scope mismatch');});
@@ -145,102 +146,24 @@ export class WhatsAppQrController {
       };
     }
 
-    const connectedSession = await this.sessions.findBestConnectedSession({
-      conversationSessionId: conversation.session_id,
-
-      conversationUserId: conversation.user_id,
-
-      requestUserId: user.id,
-
-      teamId,
-    });
-
-    console.log(
-      "[WA SEND] best connected DB session",
-      connectedSession
-        ? {
-            id: connectedSession.id,
-            userId: connectedSession.user_id,
-            status: connectedSession.status,
-            phone: connectedSession.phone,
-          }
-        : null,
-    );
-
-    if (!connectedSession) {
-      return {
-        handle: null,
-        conversation,
-        session: null,
-        reason: originalHasAuth
-          ? "socket_reconnect_failed"
-          : "whatsapp_qr_required",
-      };
-    }
-
-    if (teamId) await resolveWorkspaceContext(this.db,teamId,connectedSession.user_id,true);
-    else if (connectedSession.user_id !== user.id) throw new ForbiddenException('WhatsApp session ownership mismatch');
-    let connectedHandle = null;
-
-    try {
-      connectedHandle = await this.sockets.ensureSocket(
-        connectedSession.user_id,
-        connectedSession.id,
-      );
-    } catch (error) {
-      console.error("[WA SEND] restore fallback socket failed", error);
-    }
-
-    if (!connectedHandle?.connected || connectedHandle.sessionId !== connectedSession.id) {
-      for (let attempt = 0; attempt < 15; attempt += 1) {
-        await new Promise<void>((resolve) => setTimeout(resolve, 400));
-
-        connectedHandle = this.sockets.getHandle(connectedSession.user_id);
-
-        if (connectedHandle?.connected) {
-          break;
-        }
-      }
-    }
-
-    console.log("[WA SEND] fallback restored handle", {
-      sessionId: connectedSession.id,
-      userId: connectedSession.user_id,
-      exists: Boolean(connectedHandle),
-      connected: connectedHandle?.connected === true,
-    });
-
-    if (!connectedHandle?.connected || connectedHandle.sessionId !== connectedSession.id) {
-      await this.sessions.setStatus(connectedSession.id, "disconnected");
-
-      return {
-        handle: connectedHandle,
-        conversation,
-        session: connectedSession,
-        reason: "database_connected_but_socket_disconnected",
-      };
-    }
-
-    const updatedConversation = await this.conversations.attachConnectedSession(
-      conversation.id,
-      {
-        sessionId: connectedSession.id,
-        userId: connectedSession.user_id,
-      },
-    );
-
-    return {
-      handle: connectedHandle,
-      conversation: updatedConversation || conversation,
-      session: connectedSession,
-      reason: "fallback_session_restored",
-    };
+    // Never rebind a conversation to another WhatsApp identity on reconnect.
+    return { handle: null, conversation, session: null, reason: "whatsapp_qr_required" };
   }
+
+  private async assertLegacySessionAccess(user: any): Promise<{teamId: string | null; workspaceId: string | null}> {
+    const teamId = user.teamId || user.team_id || null;
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db, teamId, user.id, true) : null;
+    const { rows } = await this.db.query(`SELECT 1 FROM whatsapp_qr_sessions WHERE user_id=$1 AND (team_id IS DISTINCT FROM $2::uuid OR workspace_instance_id IS DISTINCT FROM $3::uuid)`, [user.id, teamId, workspaceId]);
+    if (rows.length) throw new ForbiddenException('WhatsApp session scope mismatch; legacy session requires reviewed migration');
+    return { teamId, workspaceId };
+  }
+
   @Get("pending-qr")
   @ApiOperation({
     summary: "Get pending QR if any (fallback when socket event missed)",
   })
   async pendingQr(@CurrentUser() user: any) {
+    await this.assertLegacySessionAccess(user);
     const qr = this.realtime.getLastQr(user.id);
     return { data: { qr: qr ?? null } };
   }
@@ -253,7 +176,8 @@ export class WhatsAppQrController {
     @CurrentUser()
     user: any,
   ) {
-    const row = await this.sessions.findByUserId(user.id);
+    const scope = await this.assertLegacySessionAccess(user);
+    const row = await this.sessions.findByUserId(user.id, scope.teamId, scope.workspaceId);
 
     if (!row) {
       return {
@@ -318,10 +242,11 @@ export class WhatsAppQrController {
   @Post("connect")
   @ApiOperation({ summary: "Start or resume QR connection" })
   async connect(@CurrentUser() user: any) {
+    const scope = await this.assertLegacySessionAccess(user);
     // Free plans may connect a limited number of WhatsApp numbers. Re-connecting
     // this user's own session is always allowed; adding one beyond the cap is not.
     await this.usage.assertCanConnectWhatsapp(user.teamId ?? null, user.id);
-    const row = await this.sessions.getOrCreateByUserId(user.id);
+    const row = await this.sessions.getOrCreateByUserId(user.id, scope.teamId, scope.workspaceId);
     await this.sessions.touchLastQrAt(row.id);
     await this.sockets.ensureSocket(user.id, row.id);
     return {
@@ -340,6 +265,7 @@ export class WhatsAppQrController {
     summary: "Start a mobile phone-number pairing-code connection",
   })
   async pairingCode(@CurrentUser() user: any, @Body() body: any) {
+    const scope = await this.assertLegacySessionAccess(user);
     // Mobile alternative to the QR: the customer enters their WhatsApp number and
     // gets an 8-character code to type into WhatsApp on the same phone. The code
     // is delivered over the /whatsapp-qr socket as a "pairing-code" event.
@@ -350,7 +276,7 @@ export class WhatsAppQrController {
       );
     }
     await this.usage.assertCanConnectWhatsapp(user.teamId ?? null, user.id);
-    const row = await this.sessions.getOrCreateByUserId(user.id);
+    const row = await this.sessions.getOrCreateByUserId(user.id, scope.teamId, scope.workspaceId);
     await this.sessions.touchLastQrAt(row.id);
     await this.sockets.ensureSocket(user.id, row.id, { pairingPhone: e164 });
     return {
@@ -367,7 +293,8 @@ export class WhatsAppQrController {
   @Post("disconnect")
   @ApiOperation({ summary: "Disconnect and clear Redis auth" })
   async disconnect(@CurrentUser() user: any) {
-    const row = await this.sessions.findByUserId(user.id);
+    const scope = await this.assertLegacySessionAccess(user);
+    const row = await this.sessions.findByUserId(user.id, scope.teamId, scope.workspaceId);
     if (row) await this.sessions.setStatus(row.id, "disconnected");
     await this.redisAuth.clearAuth(user.id);
     await this.sockets.disconnectUser(user.id);

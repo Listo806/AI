@@ -1,4 +1,7 @@
-import { Controller, Get, Post, Body, Param, Query, Req, Res, HttpCode, HttpStatus, UseGuards, NotFoundException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Req, Res, HttpCode, HttpStatus, UseGuards, NotFoundException, ForbiddenException } from '@nestjs/common';
+import twilio from 'twilio';
+import { ConfigService } from '../config/config.service';
+import { AgentWhatsAppConnectionService } from './agent-whatsapp-connection.service';
 import { Request, Response } from 'express';
 import { ApiTags, ApiOperation, ApiResponse, ApiExcludeEndpoint, ApiBearerAuth, ApiBody, ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -31,13 +34,25 @@ export class WhatsAppController {
     private readonly intents: IntentEventsService,
     private readonly twilioMedia: TwilioMediaService,
     private readonly broadcast: WhatsAppBroadcastService,
+    private readonly config: ConfigService,
+    private readonly agentConnections: AgentWhatsAppConnectionService,
   ) {}
+
+  private async verifyWebhook(req: Request, payload: Record<string, string>, inbound: boolean): Promise<void> {
+    const base = this.config.get('BACKEND_URL') || this.config.get('RENDER_EXTERNAL_URL');
+    const signature = req.get('X-Twilio-Signature');
+    const token = await this.agentConnections.webhookToken(payload.AccountSid, inbound ? payload.To : payload.From);
+    if (!base || !signature || !token || !(twilio as any).validateRequest(token, signature, base.replace(/\/$/, '') + req.originalUrl, payload)) {
+      throw new ForbiddenException('Invalid WhatsApp webhook signature');
+    }
+  }
 
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   @ApiExcludeEndpoint()
   async webhook(@Req() req: Request, @Res() res: Response) {
     const payload = (req.body || {}) as Record<string, string>;
+    await this.verifyWebhook(req, payload, true);
     const twiml = await this.inboundHandler.handleInbound(payload);
     res.set('Content-Type', 'text/xml');
     return res.send(twiml);
@@ -48,6 +63,7 @@ export class WhatsAppController {
   @ApiExcludeEndpoint()
   async inbound(@Req() req: Request, @Res() res: Response) {
     const payload = (req.body || {}) as Record<string, string>;
+    await this.verifyWebhook(req, payload, true);
     const twiml = await this.inboundHandler.handleInbound(payload);
     res.set('Content-Type', 'text/xml');
     return res.send(twiml);
@@ -58,6 +74,7 @@ export class WhatsAppController {
   @ApiExcludeEndpoint()
   async statusCallback(@Req() req: Request, @Res() res: Response) {
     const payload = (req.body || {}) as Record<string, string>;
+    await this.verifyWebhook(req, payload, false);
     const messageSid = payload.MessageSid;
     const messageStatus = payload.MessageStatus;
     if (messageSid) await this.whatsapp.handleStatusCallback(messageSid, messageStatus || '');

@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {useNavigate,useSearchParams} from "react-router-dom";
-import {Users,CalendarDays,Mail,ClipboardList,Search,Filter,Download,Plus,MoreVertical,X,Stethoscope,UserRound,ChevronDown,Phone,FileText,RefreshCw,ArrowUpDown,ArrowUp,ArrowDown} from "lucide-react";
+import {Users,CalendarDays,Mail,ClipboardList,Search,Filter,Download,Plus,MoreVertical,X,Stethoscope,UserRound,ChevronDown,Phone,FileText,RefreshCw,ArrowUpDown,ArrowUp,ArrowDown,Home} from "lucide-react";
 import {clinicMedicalApi} from "../../api/clinicMedicalApi";
 import "./ClinicMedical.css";
 
@@ -75,6 +75,7 @@ export default function ClinicPatients(){
  const pageButtons=useMemo(()=>{const n=Math.max(1,Number(meta.pages||1)),p=Math.max(1,Number(meta.page||1));return [...new Set([1,p-1,p,p+1,n])].filter(v=>v>=1&&v<=n)},[meta]);
  return <div className="cm patients cm-layout-v1 cm-patients-v1">
   <div className="cm-top"><div className="cm-heading patient-title">{selectingConsultation?<Stethoscope/>:<Plus/>}<h1>{selectingConsultation?"Clinical Consultation":profilesView?"Patient Profiles":"Patients"}</h1></div><div className="cm-actions">{selectingConsultation?<button onClick={()=>nav("/dashboard/clinic-medical")}>Cancel</button>:<><button onClick={exportRows} disabled={!rows.length}><Download/>Export Patients</button><button className="primary" onClick={()=>setShow(true)}><Plus/>Add Patient</button></>}</div></div>
+  <nav className="cm-layout-tabs" aria-label="Clinical workspace">{[["Overview",Home,"/dashboard/clinic-medical"],["Patients",Users,"/dashboard/clinic-medical/patients"],["Consultations",ClipboardList,"/dashboard/clinic-medical/patients?action=start-consultation"],["Calendar",CalendarDays,"/dashboard/calendar?workspace_id=clinic-medical"]].map(([label,I,url])=><button key={label} type="button" className={label===(selectingConsultation?"Consultations":"Patients")?"active":""} onClick={()=>nav(url)}><I/>{label}</button>)}</nav>
   {error&&<div className="cm-error">{error}</div>}
   {selectingConsultation&&<p className="cm-select-intro">Select a patient to start.</p>}
   <div className="cm-patient-tools"><label className="cm-search"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search patients by name, phone, email, or medical record number..."/></label>{!selectingConsultation&&<><button aria-expanded={filters} onClick={()=>setFilters(v=>!v)}><Filter/>Filters</button><select value={sort} onChange={e=>{setColumnSort(null);setSort(e.target.value)}}><option value="updated_desc">Sort: Recent</option><option value="name_asc">Name A-Z</option><option value="next_asc">Next Appointment</option></select></>}</div>

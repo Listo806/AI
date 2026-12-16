@@ -32,6 +32,7 @@ export class CalendarService {
   private serialize = (row: any) => ({
     id: row.id,
     teamId: row.team_id,
+    workspaceInstanceId: row.workspace_instance_id,
     createdBy: row.created_by,
     assignedTo: row.assigned_to,
     leadId: row.lead_id,
@@ -73,7 +74,7 @@ export class CalendarService {
     opts: { from?: string; to?: string; leadId?: string; contactId?: string },
     userId: string,
   ) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const clauses = ["a.team_id = $1", "a.workspace_instance_id = $2"];
     const params: any[] = [teamId, workspace];
     if (opts.from) {
@@ -119,7 +120,7 @@ export class CalendarService {
   }
 
   async stats(teamId: string, userId: string, from?: string, to?: string) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const clauses = ["team_id = $1", "workspace_instance_id = $2"];
     const params: any[] = [teamId, workspace];
     if (from) {
@@ -150,7 +151,7 @@ export class CalendarService {
 
   // Active team members, for the "Assigned Agent" dropdown.
   async teamMembers(teamId: string, userId: string) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const { rows } = await this.db.query(
       `
       SELECT u.id, u.name, u.email, tm.role
@@ -174,7 +175,7 @@ export class CalendarService {
 
   // Search across leads + contacts for the appointment "Contact / Lead" picker.
   async crmSearch(teamId: string, q: string, userId: string) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const term = `%${(q || "").trim()}%`;
     const { rows } = await this.db.query(
       `
@@ -208,6 +209,10 @@ export class CalendarService {
   }
 
   async authorize(teamId: string, userId: string) {
+    return resolveWorkspaceContext(this.db, teamId, userId, false);
+  }
+
+  async authorizeLegacyBooking(teamId: string, userId: string) {
     return resolveWorkspaceContext(this.db, teamId, userId, true);
   }
 
@@ -221,7 +226,7 @@ export class CalendarService {
   }
 
   async create(teamId: string, userId: string | null, body: any) {
-    const workspace = userId ? await resolveWorkspaceContext(this.db, teamId, userId, true) : await this.resolveBackgroundBooking(teamId, body.leadId);
+    const workspace = userId ? await resolveWorkspaceContext(this.db, teamId, userId, false) : await this.resolveBackgroundBooking(teamId, body.leadId);
     const type = TYPES.includes(body.type) ? body.type : "other";
     const status = STATUSES.includes(body.status) ? body.status : "pending";
 
@@ -232,10 +237,12 @@ export class CalendarService {
     const propertyId = await this.resolveTeamRef("properties", body.propertyId, teamId, workspace);
     const assignedTo = await this.resolveTeamMember(body.assignedTo, teamId, workspace);
 
+    await this.assertMutation(teamId, workspace, userId, body);
     // Mirror to the team's connected Google Calendar (best-effort; a missing
     // connection or API error must not block creating the appointment).
     let googleEventId: string | null = null;
     try {
+      if (!(await this.canSyncTeamCalendar(teamId))) throw new Error("Shared calendar disabled for multi-workspace teams");
       const ev = await this.googleCalendar.createEvent(teamId, {
         summary: body.title,
         description: body.notes,
@@ -290,7 +297,7 @@ export class CalendarService {
     // Feed Revenue Intelligence: record the appointment in the analytics event
     // stream (activity / journey feed) alongside leads and properties. Safe:
     // logAppointmentCreated swallows its own errors and never blocks creation.
-    await this.eventLogger.logAppointmentCreated(created.id, userId, teamId, {
+    if (await this.canSyncTeamCalendar(teamId)) await this.eventLogger.logAppointmentCreated(created.id, userId, teamId, {
       type,
       status,
       leadId,
@@ -306,8 +313,9 @@ export class CalendarService {
     body: any,
     actorId: string | null = null,
   ) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, actorId || "", true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, actorId || "", false);
     const existing = await this.getOwned(teamId, id, workspace);
+    await this.assertMutation(teamId, workspace, actorId, body);
 
     // Re-validate any CRM link that is being changed against this team; existing
     // values were already validated when they were set.
@@ -408,9 +416,10 @@ export class CalendarService {
       ],
     );
 
+    if (!rows.length) throw new NotFoundException("Appointment not found");
     await this.logUpdateActivity(existing, next, teamId, id, actorId);
 
-    if (existing.google_event_id) {
+    if (existing.google_event_id && await this.canSyncTeamCalendar(teamId)) {
       try {
         await this.googleCalendar.updateEvent(teamId, existing.google_event_id, {
           summary: next.title,
@@ -429,10 +438,11 @@ export class CalendarService {
   }
 
   async remove(teamId: string, id: string, userId: string) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     const existing = await this.getOwned(teamId, id, workspace);
+    await this.assertMutation(teamId, workspace, userId, {});
 
-    if (existing.google_event_id) {
+    if (existing.google_event_id && await this.canSyncTeamCalendar(teamId)) {
       try {
         await this.googleCalendar.deleteEvent(teamId, existing.google_event_id);
       } catch {
@@ -450,6 +460,18 @@ export class CalendarService {
 
   // Return the id only if that record exists AND belongs to this team; else null.
   // Prevents linking (and later enriching) another team's lead/contact/property.
+  private async canSyncTeamCalendar(teamId: string): Promise<boolean> {
+    const { rows } = await this.db.query(`SELECT count(*)::int AS n FROM workspace_entitlements WHERE team_id=$1`, [teamId]);
+    return rows[0]?.n === 1;
+  }
+
+  private async assertMutation(teamId: string, workspace: string, actor: string | null, body: any) {
+    if (body.workspaceInstanceId != null && body.workspaceInstanceId !== workspace) throw new ForbiddenException('Workspace selection changed');
+    if (!actor) return; // Existing restricted background booking path.
+    const { rows } = await this.db.query(`SELECT 1 FROM teams t WHERE t.id=$1 AND (t.owner_id=$2 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active' AND lower(m.role::text) NOT IN ('restricted','viewer','read_only','readonly')))`, [teamId, actor]);
+    if (!rows.length) throw new ForbiddenException('Calendar write permission required');
+  }
+
   private async resolveTeamRef(table: "leads" | "contacts" | "properties", id: any, teamId: string, workspace: string): Promise<string | null> {
     if (!id) return null;
     const { rows } = await this.db.query(`SELECT 1 FROM ${table} WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3`, [id, teamId, workspace]);
@@ -558,7 +580,7 @@ export class CalendarService {
   }
 
   async getActivity(teamId: string, appointmentId: string, userId: string) {
-    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, true);
+    const workspace = await resolveWorkspaceContext(this.db, teamId, userId, false);
     await this.getOwned(teamId, appointmentId, workspace);
     const { rows } = await this.db.query(
       `
@@ -601,6 +623,7 @@ export class CalendarService {
         LEFT JOIN users cu ON cu.id = a.created_by
         WHERE a.reminder_sent_at IS NULL
           AND a.workspace_instance_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM workspace_entitlements x WHERE x.team_id=a.team_id AND x.id<>a.workspace_instance_id)
           AND EXISTS (SELECT 1 FROM workspace_entitlements e WHERE e.team_id=a.team_id AND e.id=a.workspace_instance_id AND e.status='active')
           AND COALESCE(a.reminder_minutes_before, 0) > 0
           AND a.status IN ('pending', 'confirmed')

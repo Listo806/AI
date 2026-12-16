@@ -1,3 +1,4 @@
+import { assertWorkspaceAssignee } from "../workspaces/workspace-context";
 import {
   BadRequestException,
   ForbiddenException,
@@ -367,28 +368,28 @@ export class AestheticWellnessService {
     return teamId;
   }
 
-  private async assertProvider(teamId: string, providerId?: string) {
+  private async assertProvider(teamId: string, instance: string, providerId?: string) {
     if (!providerId) return null;
     const { rows } = await this.db.query(
       `SELECT id, user_id, location_id, name
          FROM aesthetic_providers
-        WHERE id = $1 AND team_id = $2 AND workspace_id = $3 AND is_active = true
+        WHERE id = $1 AND team_id = $2 AND workspace_instance_id = $3 AND is_active = true
         LIMIT 1`,
-      [providerId, teamId, WORKSPACE_ID],
+      [providerId, teamId, instance],
     );
     if (!rows[0])
       throw new BadRequestException("Invalid provider for this workspace.");
     return rows[0];
   }
 
-  private async assertLocation(teamId: string, locationId?: string) {
+  private async assertLocation(teamId: string, instance: string, locationId?: string) {
     if (!locationId) return null;
     const { rows } = await this.db.query(
       `SELECT id, name, timezone
          FROM aesthetic_locations
-        WHERE id = $1 AND team_id = $2 AND workspace_id = $3 AND is_active = true
+        WHERE id = $1 AND team_id = $2 AND workspace_instance_id = $3 AND is_active = true
         LIMIT 1`,
-      [locationId, teamId, WORKSPACE_ID],
+      [locationId, teamId, instance],
     );
     if (!rows[0])
       throw new BadRequestException("Invalid location for this workspace.");
@@ -412,7 +413,7 @@ export class AestheticWellnessService {
     }
   }
 
-  async getSetupStatus(teamId: string) {
+  async getSetupStatus(teamId: string, instance: string) {
     this.requireTeam(teamId);
 
     await this.ensureSchema();
@@ -420,16 +421,16 @@ export class AestheticWellnessService {
       `SELECT business_profile_completed, appointment_rules_configured,
               behavior_configured, automations_configured, tested,
               launched, paused, updated_at
-         FROM workspace_ai_setup_configs
-        WHERE team_id = $1 AND workspace_id = $2
+         FROM aesthetic_instance_setup_configs
+        WHERE team_id = $1 AND workspace_instance_id = $2
         LIMIT 1`,
-      [teamId, WORKSPACE_ID],
+      [teamId, instance],
     );
 
     const r = rows[0] || {};
     const checks = [
       !!r.business_profile_completed,
-      await this.hasClinicConfiguration(teamId),
+      await this.hasClinicConfiguration(teamId, instance),
       !!r.appointment_rules_configured,
       !!r.behavior_configured,
       !!r.automations_configured,
@@ -453,23 +454,23 @@ export class AestheticWellnessService {
     };
   }
 
-  async hasClinicConfiguration(teamId: string) {
+  async hasClinicConfiguration(teamId: string, instance: string) {
     const [t, p] = await Promise.all([
       this.db.query(
         `SELECT 1 FROM aesthetic_treatments
-          WHERE team_id = $1 AND workspace_id = $2 AND is_active = true LIMIT 1`,
-        [teamId, WORKSPACE_ID],
+          WHERE team_id = $1 AND workspace_instance_id = $2 AND is_active = true LIMIT 1`,
+        [teamId, instance],
       ),
       this.db.query(
         `SELECT 1 FROM aesthetic_providers
-          WHERE team_id = $1 AND workspace_id = $2 AND is_active = true LIMIT 1`,
-        [teamId, WORKSPACE_ID],
+          WHERE team_id = $1 AND workspace_instance_id = $2 AND is_active = true LIMIT 1`,
+        [teamId, instance],
       ),
     ]);
     return t.rows.length > 0 && p.rows.length > 0;
   }
 
-  async getDashboard(teamId: string, filters: DashboardFilters = {}) {
+  async getDashboard(teamId: string, instance: string, filters: DashboardFilters = {}) {
     this.requireTeam(teamId);
 
     await this.ensureSchema();
@@ -480,11 +481,11 @@ export class AestheticWellnessService {
       locationId: filters.locationId || null,
       providerId: filters.providerId || null,
     });
-    const provider = await this.assertProvider(teamId, filters.providerId);
-    const location = await this.assertLocation(teamId, filters.locationId);
+    const provider = await this.assertProvider(teamId, instance, filters.providerId);
+    const location = await this.assertLocation(teamId, instance, filters.locationId);
 
-    const apptParams: any[] = [teamId, WORKSPACE_ID];
-    const apptWhere = ["a.team_id = $1", "a.workspace_id = $2"];
+    const apptParams: any[] = [teamId, instance];
+    const apptWhere = ["a.team_id = $1", "a.workspace_instance_id = $2"];
     if (location) {
       apptParams.push(location.id);
       apptWhere.push(`a.aesthetic_location_id = $${apptParams.length}`);
@@ -494,8 +495,8 @@ export class AestheticWellnessService {
       apptWhere.push(`a.aesthetic_provider_id = $${apptParams.length}`);
     }
 
-    const leadParams: any[] = [teamId, WORKSPACE_ID];
-    const leadWhere = ["l.team_id = $1", "l.workspace_id = $2"];
+    const leadParams: any[] = [teamId, instance];
+    const leadWhere = ["l.team_id = $1", "l.workspace_instance_id = $2"];
     if (provider?.user_id) {
       leadParams.push(provider.user_id);
       leadWhere.push(`l.assigned_to = $${leadParams.length}`);
@@ -538,7 +539,7 @@ export class AestheticWellnessService {
       activity,
       conversationStats,
     ] = await Promise.all([
-      this.getSetupStatus(teamId),
+      this.getSetupStatus(teamId, instance),
       this.db.query(
         `SELECT COUNT(*)::int total FROM leads l WHERE ${todayLeadWhere}`,
         leadParams,
@@ -593,49 +594,49 @@ export class AestheticWellnessService {
       this.db.query(
         `SELECT COALESCE(SUM(r.revenue),0)::numeric revenue
            FROM aesthetic_treatment_records r
-          WHERE r.team_id = $1 AND r.workspace_id = $2
+          WHERE r.team_id = $1 AND r.workspace_instance_id = $2
             AND r.status = 'completed'
             AND r.completed_at >= CURRENT_DATE
             AND r.completed_at < CURRENT_DATE + INTERVAL '1 day'
             ${filters.providerId ? "AND r.provider_id = $3" : ""}`,
         filters.providerId
-          ? [teamId, WORKSPACE_ID, filters.providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, filters.providerId]
+          : [teamId, instance],
       ),
       this.db.query(
         `SELECT COALESCE(SUM(r.revenue),0)::numeric revenue
            FROM aesthetic_treatment_records r
-          WHERE r.team_id = $1 AND r.workspace_id = $2
+          WHERE r.team_id = $1 AND r.workspace_instance_id = $2
             AND r.status = 'completed'
             AND r.completed_at >= CURRENT_DATE - INTERVAL '1 day'
             AND r.completed_at < CURRENT_DATE
             ${filters.providerId ? "AND r.provider_id = $3" : ""}`,
         filters.providerId
-          ? [teamId, WORKSPACE_ID, filters.providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, filters.providerId]
+          : [teamId, instance],
       ),
       this.db.query(
         `SELECT COUNT(*)::int total
            FROM aesthetic_treatment_records r
-          WHERE r.team_id = $1 AND r.workspace_id = $2
+          WHERE r.team_id = $1 AND r.workspace_instance_id = $2
             AND r.next_rebook_at IS NOT NULL
             AND r.next_rebook_at <= CURRENT_DATE + INTERVAL '7 days'
             AND r.next_rebook_at >= CURRENT_DATE - INTERVAL '30 days'
             ${filters.providerId ? "AND r.provider_id = $3" : ""}`,
         filters.providerId
-          ? [teamId, WORKSPACE_ID, filters.providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, filters.providerId]
+          : [teamId, instance],
       ),
       this.db.query(
         `SELECT COUNT(*)::int total
            FROM aesthetic_treatment_records r
-          WHERE r.team_id = $1 AND r.workspace_id = $2
+          WHERE r.team_id = $1 AND r.workspace_instance_id = $2
             AND r.next_rebook_at >= CURRENT_DATE - INTERVAL '1 day'
             AND r.next_rebook_at < CURRENT_DATE
             ${filters.providerId ? "AND r.provider_id = $3" : ""}`,
         filters.providerId
-          ? [teamId, WORKSPACE_ID, filters.providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, filters.providerId]
+          : [teamId, instance],
       ),
       this.db.query(
         `SELECT a.id, a.start_at, a.status, a.title,
@@ -643,27 +644,27 @@ export class AestheticWellnessService {
                 COALESCE(t.name, a.title) service_name,
                 COALESCE(p.name, u.name, 'Unassigned') provider_name
            FROM appointments a
-           LEFT JOIN contacts c ON c.id = a.contact_id AND c.team_id = a.team_id
-           LEFT JOIN leads l ON l.id = a.lead_id AND l.team_id = a.team_id
-           LEFT JOIN aesthetic_treatments t ON t.id = a.aesthetic_treatment_id
-           LEFT JOIN aesthetic_providers p ON p.id = a.aesthetic_provider_id
+           LEFT JOIN contacts c ON c.id = a.contact_id AND c.team_id = a.team_id AND c.workspace_instance_id = a.workspace_instance_id
+           LEFT JOIN leads l ON l.id = a.lead_id AND l.team_id = a.team_id AND l.workspace_instance_id = a.workspace_instance_id
+           LEFT JOIN aesthetic_treatments t ON t.id = a.aesthetic_treatment_id AND t.team_id = a.team_id AND t.workspace_instance_id = a.workspace_instance_id
+           LEFT JOIN aesthetic_providers p ON p.id = a.aesthetic_provider_id AND p.team_id = a.team_id AND p.workspace_instance_id = a.workspace_instance_id
            LEFT JOIN users u ON u.id = a.assigned_to
           WHERE ${todayApptWhere}
           ORDER BY a.start_at ASC
           LIMIT 8`,
         apptParams,
       ),
-      this.getPipeline(teamId, filters.providerId),
+      this.getPipeline(teamId, instance, filters.providerId),
       this.db.query(
         `SELECT COALESCE(NULLIF(l.lead_metadata->>'treatment_interest',''), 'Other') name,
                 COUNT(*)::int total
            FROM leads l
-          WHERE l.team_id = $1 AND l.workspace_id = $2
+          WHERE l.team_id = $1 AND l.workspace_instance_id = $2
             AND l.created_at >= CURRENT_DATE - INTERVAL '29 days'
           GROUP BY 1
           ORDER BY total DESC
           LIMIT 6`,
-        [teamId, WORKSPACE_ID],
+        [teamId, instance],
       ),
       this.db.query(
         `SELECT r.id,
@@ -671,31 +672,31 @@ export class AestheticWellnessService {
                 COALESCE(t.name, 'Treatment') treatment_name,
                 r.next_rebook_at
            FROM aesthetic_treatment_records r
-           LEFT JOIN contacts c ON c.id = r.contact_id AND c.team_id = r.team_id
-           LEFT JOIN leads l ON l.id = r.lead_id AND l.team_id = r.team_id
-           LEFT JOIN aesthetic_treatments t ON t.id = r.treatment_id
-          WHERE r.team_id = $1 AND r.workspace_id = $2
+           LEFT JOIN contacts c ON c.id = r.contact_id AND c.team_id = r.team_id AND c.workspace_instance_id = r.workspace_instance_id
+           LEFT JOIN leads l ON l.id = r.lead_id AND l.team_id = r.team_id AND l.workspace_instance_id = r.workspace_instance_id
+           LEFT JOIN aesthetic_treatments t ON t.id = r.treatment_id AND t.team_id = r.team_id AND t.workspace_instance_id = r.workspace_instance_id
+          WHERE r.team_id = $1 AND r.workspace_instance_id = $2
             AND r.next_rebook_at IS NOT NULL
             AND r.next_rebook_at <= CURRENT_DATE + INTERVAL '14 days'
             ${filters.providerId ? "AND r.provider_id = $3" : ""}
           ORDER BY r.next_rebook_at ASC
           LIMIT 5`,
         filters.providerId
-          ? [teamId, WORKSPACE_ID, filters.providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, filters.providerId]
+          : [teamId, instance],
       ),
-      this.getFollowUpQueue(teamId, filters.providerId),
-      this.getProviderPerformance(teamId, filters.locationId),
-      this.getRevenueOverview(teamId, filters.providerId),
+      this.getFollowUpQueue(teamId, instance, filters.providerId),
+      this.getProviderPerformance(teamId, instance, filters.locationId),
+      this.getRevenueOverview(teamId, instance, filters.providerId),
       this.db.query(
         `SELECT id, action, created_at, outcome, metadata
            FROM ai_activity
-          WHERE team_id = $1 AND workspace_id = $2
+          WHERE team_id = $1 AND workspace_instance_id = $2
           ORDER BY created_at DESC
           LIMIT 8`,
-        [teamId, WORKSPACE_ID],
+        [teamId, instance],
       ),
-      this.getConversationStats(teamId),
+      this.getConversationStats(teamId, instance),
     ]);
 
     const trend = (current: number, previous: number) => {
@@ -806,7 +807,7 @@ export class AestheticWellnessService {
     };
   }
 
-  private async getConversationStats(teamId: string) {
+  private async getConversationStats(teamId: string, instance: string) {
     await this.ensureSchema();
 
     try {
@@ -820,7 +821,8 @@ export class AestheticWellnessService {
           m.created_at
         FROM whatsapp_qr_messages m
         WHERE m.team_id = $1
-          AND m.workspace_id = $2
+          AND m.workspace_id = 'aesthetic-wellness'
+          AND EXISTS (SELECT 1 FROM workspace_entitlements e WHERE e.team_id=m.team_id AND e.id=$2 AND NOT EXISTS (SELECT 1 FROM workspace_entitlements other WHERE other.team_id=e.team_id AND other.id<>e.id))
           AND m.created_at >= CURRENT_DATE
           AND m.created_at < CURRENT_DATE + INTERVAL '1 day'
       ),
@@ -863,7 +865,7 @@ export class AestheticWellnessService {
       FROM inbound_messages
       WHERE response_at IS NOT NULL
       `,
-        [teamId, WORKSPACE_ID],
+        [teamId, instance],
       );
 
       return {
@@ -888,48 +890,48 @@ export class AestheticWellnessService {
     }
   }
 
-  private async getPipeline(teamId: string, providerId?: string) {
+  private async getPipeline(teamId: string, instance: string, providerId?: string) {
     const provider = providerId
-      ? await this.assertProvider(teamId, providerId)
+      ? await this.assertProvider(teamId, instance, providerId)
       : null;
     const leadFilter = provider?.user_id ? "AND l.assigned_to = $3" : "";
     const leadParams = provider?.user_id
-      ? [teamId, WORKSPACE_ID, provider.user_id]
-      : [teamId, WORKSPACE_ID];
+      ? [teamId, instance, provider.user_id]
+      : [teamId, instance];
     const apptFilter = providerId ? "AND a.aesthetic_provider_id = $3" : "";
     const apptParams = providerId
-      ? [teamId, WORKSPACE_ID, providerId]
-      : [teamId, WORKSPACE_ID];
+      ? [teamId, instance, providerId]
+      : [teamId, instance];
 
     const [newInquiry, qualified, booked, confirmed, completed, followup] =
       await Promise.all([
         this.db.query(
-          `SELECT COUNT(*)::int total FROM leads l WHERE l.team_id=$1 AND l.workspace_id=$2 AND l.status='new' ${leadFilter}`,
+          `SELECT COUNT(*)::int total FROM leads l WHERE l.team_id=$1 AND l.workspace_instance_id=$2 AND l.status='new' ${leadFilter}`,
           leadParams,
         ),
         this.db.query(
-          `SELECT COUNT(*)::int total FROM leads l WHERE l.team_id=$1 AND l.workspace_id=$2 AND l.status='qualified' ${leadFilter}`,
+          `SELECT COUNT(*)::int total FROM leads l WHERE l.team_id=$1 AND l.workspace_instance_id=$2 AND l.status='qualified' ${leadFilter}`,
           leadParams,
         ),
         this.db.query(
-          `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_id=$2 AND a.type='consultation' AND a.status IN ('pending','confirmed','completed') ${apptFilter}`,
+          `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_instance_id=$2 AND a.type='consultation' AND a.status IN ('pending','confirmed','completed') ${apptFilter}`,
           apptParams,
         ),
         this.db.query(
-          `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_id=$2 AND a.status='confirmed' ${apptFilter}`,
+          `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_instance_id=$2 AND a.status='confirmed' ${apptFilter}`,
           apptParams,
         ),
         this.db.query(
-          `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_id=$2 AND r.status='completed' ${providerId ? "AND r.provider_id=$3" : ""}`,
+          `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_instance_id=$2 AND r.status='completed' ${providerId ? "AND r.provider_id=$3" : ""}`,
           providerId
-            ? [teamId, WORKSPACE_ID, providerId]
-            : [teamId, WORKSPACE_ID],
+            ? [teamId, instance, providerId]
+            : [teamId, instance],
         ),
         this.db.query(
-          `SELECT COUNT(*)::int total FROM lead_tasks t WHERE t.team_id=$1 AND t.workspace_id=$2 AND t.status IN ('pending','in_progress') ${provider?.user_id ? "AND t.assigned_to=$3" : ""}`,
+          `SELECT COUNT(*)::int total FROM lead_tasks t WHERE t.team_id=$1 AND t.workspace_instance_id=$2 AND t.status IN ('pending','in_progress') ${provider?.user_id ? "AND t.assigned_to=$3" : ""}`,
           provider?.user_id
-            ? [teamId, WORKSPACE_ID, provider.user_id]
-            : [teamId, WORKSPACE_ID],
+            ? [teamId, instance, provider.user_id]
+            : [teamId, instance],
         ),
       ]);
 
@@ -967,37 +969,37 @@ export class AestheticWellnessService {
     ];
   }
 
-  private async getFollowUpQueue(teamId: string, providerId?: string) {
+  private async getFollowUpQueue(teamId: string, instance: string, providerId?: string) {
     const provider = providerId
-      ? await this.assertProvider(teamId, providerId)
+      ? await this.assertProvider(teamId, instance, providerId)
       : null;
     // lead_tasks in the current CRM schema does not reliably expose assigned_to.
     // Keep the workspace/team scope here; provider-specific queues are derived
     // from appointments/treatment records instead.
-    const params: any[] = [teamId, WORKSPACE_ID];
+    const params: any[] = [teamId, instance];
     const assigned = "";
     const [postTreatment, missed, unanswered, rebooking] = await Promise.all([
       this.db.query(
-        `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_id=$2 AND r.status='completed' AND r.completed_at >= CURRENT_DATE - INTERVAL '7 days' ${providerId ? "AND r.provider_id=$3" : ""}`,
+        `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_instance_id=$2 AND r.status='completed' AND r.completed_at >= CURRENT_DATE - INTERVAL '7 days' ${providerId ? "AND r.provider_id=$3" : ""}`,
         providerId
-          ? [teamId, WORKSPACE_ID, providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, providerId]
+          : [teamId, instance],
       ),
       this.db.query(
-        `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_id=$2 AND a.status='canceled' AND a.start_at >= CURRENT_DATE - INTERVAL '30 days' ${providerId ? "AND a.aesthetic_provider_id=$3" : ""}`,
+        `SELECT COUNT(*)::int total FROM appointments a WHERE a.team_id=$1 AND a.workspace_instance_id=$2 AND a.status='canceled' AND a.start_at >= CURRENT_DATE - INTERVAL '30 days' ${providerId ? "AND a.aesthetic_provider_id=$3" : ""}`,
         providerId
-          ? [teamId, WORKSPACE_ID, providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, providerId]
+          : [teamId, instance],
       ),
       this.db.query(
-        `SELECT COUNT(*)::int total FROM lead_tasks t WHERE t.team_id=$1 AND t.workspace_id=$2 AND t.status IN ('pending','in_progress') AND LOWER(COALESCE(t.title,'')) LIKE '%unanswered%' ${assigned}`,
+        `SELECT COUNT(*)::int total FROM lead_tasks t WHERE t.team_id=$1 AND t.workspace_instance_id=$2 AND t.status IN ('pending','in_progress') AND LOWER(COALESCE(t.title,'')) LIKE '%unanswered%' ${assigned}`,
         params,
       ),
       this.db.query(
-        `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_id=$2 AND r.next_rebook_at <= CURRENT_DATE + INTERVAL '7 days' AND r.next_rebook_at IS NOT NULL ${providerId ? "AND r.provider_id=$3" : ""}`,
+        `SELECT COUNT(*)::int total FROM aesthetic_treatment_records r WHERE r.team_id=$1 AND r.workspace_instance_id=$2 AND r.next_rebook_at <= CURRENT_DATE + INTERVAL '7 days' AND r.next_rebook_at IS NOT NULL ${providerId ? "AND r.provider_id=$3" : ""}`,
         providerId
-          ? [teamId, WORKSPACE_ID, providerId]
-          : [teamId, WORKSPACE_ID],
+          ? [teamId, instance, providerId]
+          : [teamId, instance],
       ),
     ]);
 
@@ -1025,8 +1027,8 @@ export class AestheticWellnessService {
     ];
   }
 
-  private async getProviderPerformance(teamId: string, locationId?: string) {
-    const params: any[] = [teamId, WORKSPACE_ID];
+  private async getProviderPerformance(teamId: string, instance: string, locationId?: string) {
+    const params: any[] = [teamId, instance];
     let location = "";
     if (locationId) {
       params.push(locationId);
@@ -1035,19 +1037,15 @@ export class AestheticWellnessService {
     const { rows } = await this.db.query(
       `SELECT p.id, p.name,
               COUNT(DISTINCT a.id)::int appointments,
-              COALESCE(SUM(r.revenue) FILTER (WHERE r.status='completed'),0)::numeric revenue,
+              COALESCE((SELECT SUM(rr.revenue) FROM aesthetic_treatment_records rr WHERE rr.team_id=p.team_id AND rr.workspace_instance_id=p.workspace_instance_id AND rr.provider_id=p.id AND rr.status='completed' AND rr.completed_at >= date_trunc('week', CURRENT_DATE)),0)::numeric revenue,
               COUNT(DISTINCT a.id) FILTER (WHERE a.status IN ('confirmed','completed'))::int attended,
               COUNT(DISTINCT a.id) FILTER (WHERE a.status <> 'canceled')::int eligible
          FROM aesthetic_providers p
          LEFT JOIN appointments a
-           ON a.team_id=p.team_id AND a.workspace_id=p.workspace_id
+           ON a.team_id=p.team_id AND a.workspace_instance_id=p.workspace_instance_id
           AND a.aesthetic_provider_id=p.id
           AND a.start_at >= date_trunc('week', CURRENT_DATE)
-         LEFT JOIN aesthetic_treatment_records r
-           ON r.team_id=p.team_id AND r.workspace_id=p.workspace_id
-          AND r.provider_id=p.id
-          AND r.completed_at >= date_trunc('week', CURRENT_DATE)
-        WHERE p.team_id=$1 AND p.workspace_id=$2 AND p.is_active=true ${location}
+        WHERE p.team_id=$1 AND p.workspace_instance_id=$2 AND p.is_active=true ${location}
         GROUP BY p.id, p.name
         ORDER BY revenue DESC, appointments DESC
         LIMIT 8`,
@@ -1065,8 +1063,8 @@ export class AestheticWellnessService {
     }));
   }
 
-  private async getRevenueOverview(teamId: string, providerId?: string) {
-    const params: any[] = [teamId, WORKSPACE_ID];
+  private async getRevenueOverview(teamId: string, instance: string, providerId?: string) {
+    const params: any[] = [teamId, instance];
 
     let providerFilter = "";
 
@@ -1112,7 +1110,7 @@ export class AestheticWellnessService {
       FROM aesthetic_treatment_records r
 
       WHERE r.team_id = $1
-        AND r.workspace_id = $2
+        AND r.workspace_instance_id = $2
         AND r.status = 'completed'
         AND r.completed_at IS NOT NULL
         AND r.completed_at >=
@@ -1173,7 +1171,7 @@ export class AestheticWellnessService {
       FROM aesthetic_treatment_records r
 
       WHERE r.team_id = $1
-        AND r.workspace_id = $2
+        AND r.workspace_instance_id = $2
         AND r.status = 'completed'
         AND r.completed_at IS NOT NULL
 
@@ -1282,7 +1280,7 @@ export class AestheticWellnessService {
     return `${map[action] || this.titleCase(action)}${treatment ? ` · ${treatment}` : ""}`;
   }
 
-  async listLocations(teamId: string) {
+  async listLocations(teamId: string, instance: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
     const { rows } = await this.db.query(
@@ -1290,21 +1288,21 @@ export class AestheticWellnessService {
               city, state, postal_code AS "postalCode", country, timezone,
               is_active AS "isActive"
          FROM aesthetic_locations
-        WHERE team_id=$1 AND workspace_id=$2
+        WHERE team_id=$1 AND workspace_instance_id=$2
         ORDER BY is_active DESC, name ASC`,
-      [teamId, WORKSPACE_ID],
+      [teamId, instance],
     );
     return { items: rows };
   }
 
-  async saveLocation(teamId: string, body: any, id?: string) {
+  async saveLocation(teamId: string, instance: string, body: any, id?: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
     if (!String(body?.name || "").trim())
       throw new BadRequestException("Location name is required.");
     const params = [
       teamId,
-      WORKSPACE_ID,
+      instance,
       String(body.name).trim(),
       body.addressLine1 || null,
       body.addressLine2 || null,
@@ -1318,24 +1316,24 @@ export class AestheticWellnessService {
     if (id) {
       const { rows } = await this.db.query(
         `UPDATE aesthetic_locations SET name=$3,address_line1=$4,address_line2=$5,city=$6,state=$7,postal_code=$8,country=$9,timezone=$10,is_active=$11,updated_at=now()
-          WHERE id=$12 AND team_id=$1 AND workspace_id=$2 RETURNING *`,
+          WHERE id=$12 AND team_id=$1 AND workspace_instance_id=$2 RETURNING *`,
         [...params, id],
       );
       if (!rows[0]) throw new NotFoundException("Location not found.");
       return rows[0];
     }
     const { rows } = await this.db.query(
-      `INSERT INTO aesthetic_locations(team_id,workspace_id,name,address_line1,address_line2,city,state,postal_code,country,timezone,is_active)
+      `INSERT INTO aesthetic_locations(team_id,workspace_instance_id,name,address_line1,address_line2,city,state,postal_code,country,timezone,is_active)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       params,
     );
     return rows[0];
   }
 
-  async listProviders(teamId: string, locationId?: string) {
+  async listProviders(teamId: string, instance: string, locationId?: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
-    const params: any[] = [teamId, WORKSPACE_ID];
+    const params: any[] = [teamId, instance];
     let location = "";
     if (locationId) {
       params.push(locationId);
@@ -1343,22 +1341,27 @@ export class AestheticWellnessService {
     }
     const { rows } = await this.db.query(
       `SELECT p.id,p.user_id AS "userId",p.location_id AS "locationId",p.name,p.email,p.phone,p.title,p.availability,p.is_active AS "isActive",l.name AS "locationName"
-         FROM aesthetic_providers p LEFT JOIN aesthetic_locations l ON l.id=p.location_id
-        WHERE p.team_id=$1 AND p.workspace_id=$2 ${location}
+         FROM aesthetic_providers p LEFT JOIN aesthetic_locations l ON l.id=p.location_id AND l.team_id=p.team_id AND l.workspace_instance_id=p.workspace_instance_id
+        WHERE p.team_id=$1 AND p.workspace_instance_id=$2 ${location}
         ORDER BY p.is_active DESC,p.name ASC`,
       params,
     );
     return { items: rows };
   }
 
-  async saveProvider(teamId: string, body: any, id?: string) {
+  async saveProvider(teamId: string, instance: string, body: any, id?: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
     if (!String(body?.name || "").trim())
       throw new BadRequestException("Provider name is required.");
+    if (body.locationId) {
+      const { rows } = await this.db.query(`SELECT id FROM aesthetic_locations WHERE id=$1 AND team_id=$2 AND workspace_instance_id=$3 AND is_active=true`, [body.locationId, teamId, instance]);
+      if (!rows.length) throw new BadRequestException("Invalid workspace location.");
+    }
+    if (body.userId) await assertWorkspaceAssignee(this.db, teamId, instance, body.userId, body.userId);
     const params = [
       teamId,
-      WORKSPACE_ID,
+      instance,
       body.userId || null,
       body.locationId || null,
       String(body.name).trim(),
@@ -1371,42 +1374,42 @@ export class AestheticWellnessService {
     if (id) {
       const { rows } = await this.db.query(
         `UPDATE aesthetic_providers SET user_id=$3,location_id=$4,name=$5,email=$6,phone=$7,title=$8,availability=$9::jsonb,is_active=$10,updated_at=now()
-          WHERE id=$11 AND team_id=$1 AND workspace_id=$2 RETURNING *`,
+          WHERE id=$11 AND team_id=$1 AND workspace_instance_id=$2 RETURNING *`,
         [...params, id],
       );
       if (!rows[0]) throw new NotFoundException("Provider not found.");
       return rows[0];
     }
     const { rows } = await this.db.query(
-      `INSERT INTO aesthetic_providers(team_id,workspace_id,user_id,location_id,name,email,phone,title,availability,is_active)
+      `INSERT INTO aesthetic_providers(team_id,workspace_instance_id,user_id,location_id,name,email,phone,title,availability,is_active)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10) RETURNING *`,
       params,
     );
     return rows[0];
   }
 
-  async listTreatments(teamId: string) {
+  async listTreatments(teamId: string, instance: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
     const { rows } = await this.db.query(
       `SELECT id,name,category,description,duration_minutes AS "durationMinutes",price,rebooking_days AS "rebookingDays",booking_buffer_before AS "bufferBefore",booking_buffer_after AS "bufferAfter",is_active AS "isActive"
-         FROM aesthetic_treatments WHERE team_id=$1 AND workspace_id=$2
+         FROM aesthetic_treatments WHERE team_id=$1 AND workspace_instance_id=$2
         ORDER BY is_active DESC,name ASC`,
-      [teamId, WORKSPACE_ID],
+      [teamId, instance],
     );
     return {
       items: rows.map((r: any) => ({ ...r, price: Number(r.price || 0) })),
     };
   }
 
-  async saveTreatment(teamId: string, body: any, id?: string) {
+  async saveTreatment(teamId: string, instance: string, body: any, id?: string) {
     this.requireTeam(teamId);
     await this.ensureSchema();
     if (!String(body?.name || "").trim())
       throw new BadRequestException("Treatment name is required.");
     const params = [
       teamId,
-      WORKSPACE_ID,
+      instance,
       String(body.name).trim(),
       body.category || null,
       body.description || null,
@@ -1422,27 +1425,27 @@ export class AestheticWellnessService {
     if (id) {
       const { rows } = await this.db.query(
         `UPDATE aesthetic_treatments SET name=$3,category=$4,description=$5,duration_minutes=$6,price=$7,rebooking_days=$8,booking_buffer_before=$9,booking_buffer_after=$10,is_active=$11,updated_at=now()
-          WHERE id=$12 AND team_id=$1 AND workspace_id=$2 RETURNING *`,
+          WHERE id=$12 AND team_id=$1 AND workspace_instance_id=$2 RETURNING *`,
         [...params, id],
       );
       if (!rows[0]) throw new NotFoundException("Treatment not found.");
       return rows[0];
     }
     const { rows } = await this.db.query(
-      `INSERT INTO aesthetic_treatments(team_id,workspace_id,name,category,description,duration_minutes,price,rebooking_days,booking_buffer_before,booking_buffer_after,is_active)
+      `INSERT INTO aesthetic_treatments(team_id,workspace_instance_id,name,category,description,duration_minutes,price,rebooking_days,booking_buffer_before,booking_buffer_after,is_active)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       params,
     );
     return rows[0];
   }
 
-  async getConversionFlow(teamId: string) {
+  async getConversionFlow(teamId: string, instance: string) {
     await this.ensureSchema();
     const [locations, providers, treatments, setup] = await Promise.all([
-      this.listLocations(teamId),
-      this.listProviders(teamId),
-      this.listTreatments(teamId),
-      this.getWorkspaceConfig(teamId),
+      this.listLocations(teamId, instance),
+      this.listProviders(teamId, instance),
+      this.listTreatments(teamId, instance),
+      this.getWorkspaceConfig(teamId, instance),
     ]);
     return {
       workspaceId: WORKSPACE_ID,
@@ -1453,33 +1456,33 @@ export class AestheticWellnessService {
     };
   }
 
-  async savePipelineConfig(teamId: string, pipelineConfig: any) {
+  async savePipelineConfig(teamId: string, instance: string, pipelineConfig: any) {
     await this.ensureSchema();
-    await this.ensureWorkspaceConfig(teamId);
+    await this.ensureWorkspaceConfig(teamId, instance);
     const { rows } = await this.db.query(
-      `UPDATE workspace_ai_setup_configs SET pipeline_config=$3::jsonb,updated_at=now()
-        WHERE team_id=$1 AND workspace_id=$2 RETURNING pipeline_config`,
-      [teamId, WORKSPACE_ID, JSON.stringify(pipelineConfig || {})],
+      `UPDATE aesthetic_instance_setup_configs SET pipeline_config=$3::jsonb,updated_at=now()
+        WHERE team_id=$1 AND workspace_instance_id=$2 RETURNING pipeline_config`,
+      [teamId, instance, JSON.stringify(pipelineConfig || {})],
     );
     return rows[0]?.pipeline_config || {};
   }
 
-  async getWorkspaceConfig(teamId: string) {
-    await this.ensureWorkspaceConfig(teamId);
+  async getWorkspaceConfig(teamId: string, instance: string) {
+    await this.ensureWorkspaceConfig(teamId, instance);
     const { rows } = await this.db.query(
       `SELECT business_profile AS "businessProfile",appointment_rules AS "appointmentRules",behavior,automations,pipeline_config AS "pipelineConfig",qualification_questions AS "qualificationQuestions",safety_rules AS "safetyRules",faqs,business_profile_completed AS "businessProfileCompleted",appointment_rules_configured AS "appointmentRulesConfigured",behavior_configured AS "behaviorConfigured",automations_configured AS "automationsConfigured",tested,launched,paused
-         FROM workspace_ai_setup_configs WHERE team_id=$1 AND workspace_id=$2 LIMIT 1`,
-      [teamId, WORKSPACE_ID],
+         FROM aesthetic_instance_setup_configs WHERE team_id=$1 AND workspace_instance_id=$2 LIMIT 1`,
+      [teamId, instance],
     );
     return rows[0];
   }
 
-  async ensureWorkspaceConfig(teamId: string) {
+  async ensureWorkspaceConfig(teamId: string, instance: string) {
     this.requireTeam(teamId);
     await this.db.query(
-      `INSERT INTO workspace_ai_setup_configs(team_id,workspace_id) VALUES($1,$2)
-       ON CONFLICT(team_id,workspace_id) DO NOTHING`,
-      [teamId, WORKSPACE_ID],
+      `INSERT INTO aesthetic_instance_setup_configs(team_id,workspace_instance_id,workspace_id) VALUES($1,$2,'aesthetic-wellness')
+       ON CONFLICT(team_id,workspace_instance_id) DO NOTHING`,
+      [teamId, instance],
     );
   }
 }

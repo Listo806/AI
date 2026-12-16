@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, ForbiddenException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 
 export type QrSessionStatus =
@@ -12,28 +12,26 @@ export type QrSessionStatus =
 export class WhatsAppQrSessionService {
   constructor(private readonly db: DatabaseService) {}
 
-  async getOrCreateByUserId(userId: string): Promise<{
+  async getOrCreateByUserId(userId: string, teamId: string | null = null, workspaceId: string | null = null): Promise<{
     id: string;
     user_id: string;
     phone: string | null;
     status: QrSessionStatus;
   }> {
     const { rows } = await this.db.query(
-      `INSERT INTO whatsapp_qr_sessions (user_id, status, updated_at)
-       VALUES ($1, 'pending', NOW())
+      `INSERT INTO whatsapp_qr_sessions (user_id, team_id, workspace_instance_id, status, updated_at)
+       VALUES ($1, $2, $3, 'pending', NOW())
        ON CONFLICT (user_id) DO UPDATE SET updated_at = NOW()
+       WHERE whatsapp_qr_sessions.team_id IS NOT DISTINCT FROM EXCLUDED.team_id
+         AND whatsapp_qr_sessions.workspace_instance_id IS NOT DISTINCT FROM EXCLUDED.workspace_instance_id
        RETURNING id, user_id, phone, status`,
-      [userId],
+      [userId, teamId, workspaceId],
     );
     if (rows.length) return rows[0];
-    const r2 = await this.db.query(
-      `SELECT id, user_id, phone, status FROM whatsapp_qr_sessions WHERE user_id = $1`,
-      [userId],
-    );
-    return r2.rows[0];
+    throw new ForbiddenException('WhatsApp session scope mismatch; legacy session requires reviewed migration');
   }
 
-  async findByUserId(userId: string): Promise<{
+  async findByUserId(userId: string, teamId: string | null = null, workspaceId: string | null = null): Promise<{
     id: string;
     user_id: string;
     phone: string | null;
@@ -42,8 +40,8 @@ export class WhatsAppQrSessionService {
     updated_at: string;
   } | null> {
     const { rows } = await this.db.query(
-      `SELECT id, user_id, phone, status, connected_at, updated_at FROM whatsapp_qr_sessions WHERE user_id = $1`,
-      [userId],
+      `SELECT id, user_id, phone, status, connected_at, updated_at FROM whatsapp_qr_sessions WHERE user_id = $1 AND team_id IS NOT DISTINCT FROM $2::uuid AND workspace_instance_id IS NOT DISTINCT FROM $3::uuid`,
+      [userId, teamId, workspaceId],
     );
     return rows.length ? rows[0] : null;
   }

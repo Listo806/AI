@@ -106,10 +106,14 @@ export class WhatsAppQrInboundService {
     sessionId: string,
     msg: any,
   ): Promise<void> {
-    const { rows: sessions } = await this.db.query(`SELECT u.team_id FROM whatsapp_qr_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.status='connected' AND u.is_active=true`, [sessionId,userId]);
+    const { rows: sessions } = await this.db.query(`SELECT u.team_id, s.team_id AS session_team_id, s.workspace_instance_id FROM whatsapp_qr_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.status='connected' AND u.is_active=true`, [sessionId,userId]);
     if (!sessions.length) return;
     const teamId = sessions[0].team_id ?? null;
     const workspaceId = teamId ? await resolveWorkspaceContext(this.db,teamId,userId,true) : null;
+    if ((sessions[0].session_team_id ?? null) !== teamId || (sessions[0].workspace_instance_id ?? null) !== workspaceId) {
+      this.logger.warn('QR inbound blocked: session scope mismatch');
+      return;
+    }
     const originalRemoteJid = String(msg?.key?.remoteJid || "").trim();
 
     const resolvedContactPhone = this.resolveInboundPhoneJid(msg);

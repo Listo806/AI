@@ -3796,7 +3796,7 @@ TEAM QUICK ACTIONS
 .tw-table-wrap{overflow:auto;border:1px solid #eaecf0;border-radius:6px}.tw-task-table{border-collapse:collapse;width:100%;font-size:10px}.tw-task-table th{font-size:10px;text-align:left;color:#344054;background:#fafbfc;padding:9px 8px;border-bottom:1px solid #eaecf0;white-space:nowrap}.tw-task-table td{padding:8px;border-bottom:1px solid #f0f2f5;white-space:nowrap;color:#475467;text-align: left;}.tw-task-table .task-name{font-weight:700;color:#1d2939;}
 .tw-pill{display:inline-flex;padding:3px 6px;border-radius:4px;font-size:8px}.status-in-progress{background:#eef5ff;color:#1769ff}.status-completed{background:#ecfdf3;color:#168653}.status-review{background:#f5f0ff;color:#7c3aed}.status-on-hold,.status-pending{background:#fff7e8;color:#d97706}.priority-high{background:#fff0f0;color:#ef4444}.priority-medium{background:#fff8e8;color:#d97706}.priority-low{background:#ecfdf3;color:#168653}
 .tw-assignee{display:flex;align-items:center;gap:6px}.tw-avatar{width:20px;height:20px;border-radius:50%;background:#111827;color:#fff;display:inline-grid;place-items:center;font-size:8px;font-weight:700}.tw-progress{display:flex;align-items:center;gap:7px}.tw-progress i,.tw-work-row i{width:72px;height:4px;background:#eef1f5;border-radius:9px;overflow:hidden}.tw-progress i b,.tw-work-row i b{display:block;height:100%;background:#1769ff;border-radius:9px}.tw-label{background:#f4f3ff;color:#6941c6;border-radius:4px;padding:3px 6px}.tw-activity-time{color:#16a34a!important}
-.tw-pagination{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 2px;font-size:10px;color:#667085}.tw-pagination>div{display:flex;gap:4px}.tw-pagination button{width:25px;height:25px;border:0;background:#fff;border-radius:4px;font-size:10px}.tw-pagination button.active{border:1px solid #1769ff;color:#1769ff}.tw-pagination select{justify-self:end;border:1px solid #e4e7ec;border-radius:4px;height:26px;font-size:10px}
+.tw-pagination{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:10px 2px;font-size:10px;color:#667085}.tw-pagination>div{display:flex;gap:4px;align-items: center;}.tw-pagination button{width:25px;height:25px;border:0;background:#fff;border-radius:4px;font-size:10px}.tw-pagination button.active{border:1px solid #1769ff;color:#1769ff}.tw-pagination select{justify-self:end;border:1px solid #e4e7ec;border-radius:4px;height:26px;font-size:10px}
 .tw-bottom-dashboard{display:grid;grid-template-columns:1.05fr .9fr .9fr .8fr .9fr;gap:8px;margin-top:10px}.tw-mini-card{font-size: 11px;border:1px solid #e8ebf0;border-radius:6px;min-height:205px;padding:11px;background:#fff}.tw-mini-head{display:flex;justify-content:space-between;font-size:10px;margin-bottom:10px}.tw-mini-head strong{font-size:10px}.tw-mini-head span{color:#667085;font-size:10px}
 .tw-donut{width:110px;height:110px;border-radius:50%;margin:8px auto;display:grid;place-items:center;position:relative}.tw-donut:after{content:"";position:absolute;inset:19px;background:#fff;border-radius:50%}.tw-donut b{z-index:1;font-size:15px;text-align:center}.tw-donut b small{display:block;font-size:8px;color:#667085}.status-donut{background:conic-gradient(#1769ff 0 33%,#45b8c5 33% 58%,#4cc38a 58% 78%,#ffb020 78% 90%,#9b51e0 90% 97%,#f04438 97%)}.priority-donut{background:conic-gradient(#f04438 0 36%,#ffb020 36% 75%,#4cc38a 75%)}
 .tw-legend{font-size:8px}.tw-legend p{display:flex;gap:5px;margin:5px 0}.tw-legend p i{width:6px;height:6px;border-radius:50%;background:#1769ff}.tw-legend p span{margin-left:auto;color:#667085}
@@ -4578,7 +4578,6 @@ TEAM QUICK ACTIONS
 .team-workspace .tw-projects-section {
   display: flex;
   flex-direction: column;
-  gap: 16px;
 }
 
 .team-workspace .tw-project-toolbar {
@@ -4586,7 +4585,6 @@ TEAM QUICK ACTIONS
   align-items: center;
   gap: 9px;
   flex-wrap: wrap;
-  padding: 0 16px;
 }
 
 .team-workspace .tw-project-search {
@@ -4617,7 +4615,6 @@ TEAM QUICK ACTIONS
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  padding: 0 16px;
 }
 
 .team-workspace .tw-project-summary-grid > div {
@@ -5908,4 +5905,191 @@ body.crm-dark #root .team-workspace .team-delete-warning {
 @media (max-width:1024px){
   body #root .team-workspace .tw-mobile-date-filter input[type="date"].is-empty{color:transparent;}
   body #root .team-workspace .tw-mobile-date-filter input[type="date"].has-value{color:var(--tw-muted,#64748b);}
+}
+
+/* Team desktop reference layout. Scoped to this page; mobile and dark theme retained. */
+@media (min-width:1025px) {
+  body #root .tw-reference-layout { min-width:0; min-height:100vh; }
+  body:not(.crm-dark) #root .tw-reference-layout { --team-page-bg:#F6F8FC; --team-border:#cbd6e8; --team-card-soft:#f0f4fa; background:#F6F8FC; color:#101b36; }
+  .tw-reference-layout .tw-new-header {align-items:center;margin-bottom:24px;gap:16px;}
+  .tw-reference-layout .tw-new-header h1 {font-size:30px;font-weight:750;margin:0;}
+  .tw-reference-layout .tw-new-header p,.tw-reference-layout .tw-section-head p,.tw-reference-layout .tw-overview-section > p {display:none;}
+  .tw-reference-layout .tw-header-actions {flex:1;justify-content:flex-end;}
+  .tw-reference-layout .tw-global-search {width:100%;height:38px;}
+  .tw-reference-layout .tw-global-search input {font-size:13px;}
+  .tw-reference-layout > .tw-stat-strip {grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;border:0;background:transparent;margin-bottom:20px;overflow:visible;}
+  .tw-reference-layout .tw-stat {min-width:0;min-height:108px;border:1px solid var(--team-border);border-radius:10px;background:var(--team-card-bg);padding:12px 10px !important;}
+  .tw-reference-layout .tw-stat > span {font-size:clamp(10px,.82vw,13px);padding-right:24px;line-height:1.25;min-height:26px;margin-bottom:3px;}
+  .tw-reference-layout .tw-stat > strong {font-size:clamp(20px,1.8vw,29px);line-height:1.1;}
+  .tw-reference-layout .tw-stat > small {font-size:12px;line-height:1.3;margin-top:8px;}
+  .tw-reference-layout .tw-stat-icon {right:7px;top:9px;width:25px;height:25px;}
+  .tw-reference-layout .tw-tabs {gap:0;justify-content:space-between;border-bottom:1px solid var(--team-border);padding:0 !important;margin-bottom:8px;}
+  .tw-reference-layout .tw-tabs button {flex:1;justify-content:center;gap:7px;font-size:clamp(11px,.95vw,15px);padding:14px 8px !important;border-bottom:3px solid transparent;}
+  .tw-reference-layout .tw-tabs button.active {color:#0758ff;border-bottom-color:#0758ff;}
+  .tw-reference-layout .tw-tabs svg {width:19px;height:19px;flex-shrink:0;}
+  .tw-reference-layout .tw-tasks-section {padding:16px 0 0 !important;min-width:0;background:transparent;border:0;}
+  .tw-reference-layout .tw-section-head {margin-bottom:18px;gap:12px;}
+  .tw-reference-layout .tw-section-head h2,.tw-reference-layout .tw-overview-section > h2 {font-size:26px;font-weight:750;margin:0;}
+  .tw-reference-layout .tw-section-actions button,.tw-reference-layout .tw-new-btn {height:38px;padding:0 13px !important;font-size:13px;border-radius:8px;white-space:nowrap;}
+  .tw-reference-layout .tw-section-actions .primary,.tw-reference-layout .tw-new-btn {background:#0758ff;color:#fff;border-color:#0758ff;}
+  .tw-reference-layout .tw-filters {gap:6px;margin-bottom:16px;min-width:0;}
+  .tw-reference-layout .tw-filters label {min-width:130px;height:34px;flex:1;}
+  .tw-reference-layout .tw-filters input,.tw-reference-layout .tw-filters select {font-size:11px;min-width:0;}
+  .tw-reference-layout .tw-filters .cxc-select {height:34px;padding:0 7px !important;border-radius:7px;}
+  .tw-reference-layout .tw-filters button {height:34px;flex-shrink:0;}
+  .tw-reference-layout .tw-table-wrap {border:1px solid var(--team-border);border-radius:10px;background:var(--team-card-bg);}
+  .tw-reference-layout .tw-task-table {font-size:13px;}
+  .tw-reference-layout .tw-task-table th {font-size:12px;padding:13px 10px !important;background:var(--team-card-soft);}
+  .tw-reference-layout .tw-task-table td {font-size:13px;padding:12px 10px !important;}
+  .tw-reference-layout .tw-task-table td[colspan] {height:90px;padding:30px 12px !important;text-align:center;white-space:normal;}
+  .tw-reference-layout .tw-pagination {font-size:13px;padding:12px 0 !important;}
+  .tw-reference-layout .tw-pagination button,.tw-reference-layout .tw-pagination select {height:32px;font-size:13px;}
+  .tw-reference-layout .tw-bottom-dashboard {grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:20px;}
+  .tw-reference-layout .tw-mini-card {min-width:0;min-height:210px;border:1px solid var(--team-border);border-radius:10px;padding:13px !important;background:var(--team-card-bg);font-size:13px;}
+  .tw-reference-layout .tw-mini-head strong {font-size:15px;}
+  .tw-reference-layout .tw-mini-head > span {display:none;}
+  .tw-reference-layout .tw-bottom-dashboard > .tw-mini-card:has(.tw-donut) {grid-template-columns:minmax(65px, .95fr) minmax(0,1fr);gap:8px;}
+  .tw-reference-layout .tw-bottom-dashboard > .tw-mini-card .tw-donut {width:100%;max-width:108px;height:auto;aspect-ratio:1;}
+  .tw-reference-layout .tw-donut-empty {background:#cdd4df !important;}
+  .tw-reference-layout .tw-legend {font-size:11px;overflow-wrap:anywhere;}
+  .tw-reference-layout .tw-recent-activity > button,.tw-reference-layout .deadlines > button {font-size:13px;color:#0758ff;}
+  .tw-reference-layout .tw-overview-section .tw-bottom-dashboard {grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px;}
+  .tw-reference-layout .tw-overview-section .tw-mini-card {display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:155px;}
+  .tw-reference-layout .tw-overview-section .tw-mini-card > strong {margin:22px 0;}
+  .tw-reference-layout .tw-project-summary-grid {gap:12px;margin-bottom: 18px;}
+  .tw-reference-layout .tw-project-summary-grid > div {border-radius:10px;border-color:var(--team-border);min-height:78px;}
+  .tw-reference-layout .tw-project-toolbar {margin-bottom:18px;}
+  .tw-reference-layout .tw-project-search {flex:1;min-width:160px;}
+  .tw-reference-layout .tw-board-shell,.tw-reference-layout .tw-calendar-shell {padding:0 !important;background:transparent;border:0;}
+  .tw-reference-layout .tw-board-shell > div:first-child > div > span {display:none;}
+  .tw-reference-layout .tw-board-shell > div:nth-child(2) > section {border-radius:10px;}
+  .tw-reference-layout .tw-calendar-week-reference {border-color:var(--team-border) !important;}
+  .tw-reference-layout .tw-calendar-grid-reference {border-radius:0 0 10px 10px;overflow:hidden;}
+  .tw-reference-layout .tw-calendar-grid-reference > div {min-height:112px !important;padding:9px !important;}
+  .tw-reference-layout .tw-calendar-grid-reference > div > div:first-child {font-size:14px !important;}
+  .tw-reference-layout .tw-tasks-section > .tw-stat-strip {grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;border:0;}
+  .tw-reference-layout .tw-tasks-section:has(.tw-three-panels) > .tw-stat-strip:has(> .tw-stat:nth-child(5)) {grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1px solid var(--team-border);border-radius:10px;background:var(--team-card-bg);}
+  .tw-reference-layout .tw-tasks-section > .tw-stat-strip .tw-stat > span {min-height:0;padding:0;}
+  .tw-reference-layout .tw-three-panels {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .tw-reference-layout .tw-three-panels > .tw-mini-card {display:block;}
+  .tw-reference-layout .tw-reference-empty {min-height:135px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--team-muted);text-align:center;}
+  .tw-reference-layout .tw-report-stat-strip {grid-template-columns:repeat(6,minmax(0,1fr)) !important;gap:0 !important;border:1px solid var(--team-border) !important;border-radius:10px;}
+  .tw-reference-layout .tw-report-grid,.tw-reference-layout .tw-report-lower-grid {gap:12px;}
+  .tw-reference-layout .tw-report-empty {background:var(--team-card-soft);border-radius:8px;min-height:90px;display:grid;place-items:center;}
+  .tw-reference-layout .tw-report-trend-card,.tw-reference-layout .tw-report-table-card {border-color:var(--team-border);border-radius:10px;}
+}
+@media (min-width:1025px) and (max-width:1250px) {
+  .tw-reference-layout > .tw-stat-strip {grid-template-columns:repeat(4,minmax(0,1fr));}
+  .tw-reference-layout .tw-tabs {justify-content:flex-start;}
+  .tw-reference-layout .tw-tabs button {flex:0 0 auto;}
+  .tw-reference-layout .tw-bottom-dashboard:not(.tw-three-panels) {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .tw-reference-layout .tw-overview-section .tw-bottom-dashboard {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+/* Desktop reference v2: keep native controls readable at expanded sidebar widths. */
+@media (min-width:1025px) {
+  body #root .tw-reference-layout .tw-filters {flex-wrap:wrap;overflow:visible;gap:7px;align-items:center;}
+  body #root .tw-reference-layout .tw-filters > label {flex:0 1 180px;width:180px;min-width:150px;padding:0 10px !important;}
+  body #root .tw-reference-layout .tw-filters > select.cxc-select {flex:0 0 auto;width:auto;min-width:112px;max-width:190px;padding:0 22px 0 8px !important;font-size:12px;}
+  body #root .tw-reference-layout .tw-task-filters > select.cxc-select {min-width:132px;}
+  body #root .tw-reference-layout .tw-filters > input[type=date] {flex:0 0 132px;width:132px;min-width:132px;max-width:132px;padding:0 8px !important;font-size:12px;}
+  body #root .tw-reference-layout .tw-time-filters > input[type=date] {flex:1 1 150px;width:150px;min-width:150px;max-width:230px;}
+  body #root .tw-reference-layout .tw-file-filters > label {flex:0 1 250px;width:250px;}
+  body #root .tw-reference-layout .tw-filters > button {flex:0 0 auto;padding:0 8px !important;font-size:12px;}
+  body #root .tw-reference-layout .tw-view-label {display:none;}
+  body #root .tw-reference-layout .tw-header-actions {flex:0 1 48%;min-width:0;}
+  body #root .tw-reference-layout .tw-global-search {flex:1;min-width:0;}
+  body #root .tw-reference-layout .tw-tabs button {font-size:13px;gap:7px;white-space:nowrap;}
+  body #root .tw-reference-layout .tw-tabs {overflow-x:auto;}
+  body #root .tw-reference-layout .tw-tabs svg {width:18px;height:18px;}
+  body #root .tw-reference-layout > .tw-stat-strip .tw-stat > span {font-size:12px;min-height:30px;}
+  body #root .tw-reference-layout > .tw-stat-strip .tw-stat > strong {font-size:26px;}
+  body #root .tw-reference-layout .tw-report-stat-strip > .tw-stat,
+  body #root .tw-reference-layout .tw-tasks-section:has(.tw-time-filters) > .tw-stat-strip > .tw-stat {border:0;border-radius:0;border-right:1px solid var(--team-border);background:transparent;min-height:90px;padding:12px 16px !important;}
+  body #root .tw-reference-layout .tw-report-stat-strip > .tw-stat:last-child,
+  body #root .tw-reference-layout .tw-tasks-section:has(.tw-time-filters) > .tw-stat-strip > .tw-stat:last-child {border-right:0;}
+  body #root .tw-reference-layout .tw-report-lower-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+  body #root .tw-reference-layout .tw-report-grid .tw-mini-card,
+  body #root .tw-reference-layout .tw-report-lower-grid .tw-mini-card {min-height:0;}
+  body #root .tw-reference-layout .tw-report-empty {min-height:112px;font-size:14px;text-align:center;padding:12px !important;}
+  body #root .tw-reference-layout .tw-report-trend-card > .tw-report-empty {min-height:150px;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .tw-work-row {grid-template-columns:20px minmax(0,1fr) minmax(20px, .5fr) 30px;gap:5px;}
+  body #root .tw-reference-layout .tw-work-row > span:nth-child(2) {overflow-wrap:anywhere;min-width:0;}
+  body #root .tw-reference-layout .tw-work-row > i {width:100%;min-width:0;}
+  body #root .tw-reference-layout .tw-bottom-dashboard > .tw-mini-card .tw-donut {max-width:116px;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .tw-donut:after {inset:18%;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .tw-legend p {font-size:12px;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .deadlines > div:not(.tw-mini-head):not(.tw-deadline) {text-align:center;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .tw-recent-activity {text-align:center;}
+  body #root .tw-reference-layout .tw-bottom-dashboard .tw-recent-activity .tw-mini-head {text-align:left;}
+}
+
+/* Reports v3: readable date controls and three-column project delivery. */
+.team-workspace .tw-report-project-card .tw-work-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 1.2fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.team-workspace .tw-report-project-card .tw-work-row > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.team-workspace .tw-report-project-card .tw-work-row > i {
+  width: 100%;
+  min-width: 0;
+  height: 8px;
+}
+.team-workspace .tw-report-project-card .tw-work-row > em {
+  white-space: nowrap;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1025px) {
+  body #root .tw-reference-layout .tw-report-actions {
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  body #root .tw-reference-layout .tw-report-date {
+    flex: 0 0 160px;
+    width: 160px;
+    min-width: 160px;
+    gap: 6px;
+  }
+  body #root .tw-reference-layout .tw-report-date > span {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  body #root .tw-reference-layout .tw-report-date input[type="date"] {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 38px;
+    padding: 0 10px !important;
+    font-size: 13px;
+    line-height: normal;
+    border-radius: 8px;
+    background-image: none;
+    color: inherit;
+  }
+  body #root .tw-reference-layout .tw-report-date input[type="date"]::-webkit-calendar-picker-indicator {
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    margin: 0;
+  }
+  body #root .tw-reference-layout .tw-report-actions > button {
+    box-sizing: border-box;
+    height: 38px;
+    min-height: 38px;
+    flex-shrink: 0;
+  }
 }

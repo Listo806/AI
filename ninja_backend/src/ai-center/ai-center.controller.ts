@@ -159,7 +159,7 @@ export class AiCenterController {
     @Query("workspace_id") workspaceId?: string,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.getSetup(user.teamId, workspaceId!);
+      return this.workspaceSetup.getSetup(user.teamId, workspaceId!, user.id);
     }
     return this.service.getAgentSetup(user.teamId);
   }
@@ -183,7 +183,7 @@ export class AiCenterController {
     },
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.updateSetup(user.teamId, workspaceId!, body);
+      return this.workspaceSetup.updateSetup(user.teamId, workspaceId!, user.id, body);
     }
     return this.service.updateAgentSetup(user.teamId, body);
   }
@@ -196,7 +196,7 @@ export class AiCenterController {
     @Query("workspace_id") workspaceId?: string,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.getBusinessProfile(user.teamId, workspaceId!);
+      return this.workspaceSetup.getBusinessProfile(user.teamId, workspaceId!, user.id);
     }
     return this.service.getAgentBusinessProfile(user.teamId);
   }
@@ -235,7 +235,7 @@ export class AiCenterController {
     },
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.saveBusinessProfile(user.teamId, workspaceId!, body);
+      return this.workspaceSetup.saveBusinessProfile(user.teamId, workspaceId!, user.id, body);
     }
     return this.service.saveAgentBusinessProfile(user.teamId, user.id, body);
   }
@@ -513,7 +513,7 @@ export class AiCenterController {
     @Query("workspace_id") workspaceId?: string,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.getAppointmentRules(user.teamId, workspaceId!);
+      return this.workspaceSetup.getAppointmentRules(user.teamId, workspaceId!, user.id);
     }
     return this.service.getAppointmentRules(user.teamId);
   }
@@ -556,7 +556,7 @@ export class AiCenterController {
     },
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.saveAppointmentRules(user.teamId, workspaceId!, body);
+      return this.workspaceSetup.saveAppointmentRules(user.teamId, workspaceId!, user.id, body);
     }
     return this.service.saveAppointmentRules(user.teamId, user.id, body);
   }
@@ -571,7 +571,7 @@ export class AiCenterController {
     @Query("workspace_id") workspaceId?: string,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.getBehavior(user.teamId, workspaceId!);
+      return this.workspaceSetup.getBehavior(user.teamId, workspaceId!, user.id);
     }
     return this.service.getAgentBehavior(user.teamId);
   }
@@ -609,7 +609,7 @@ export class AiCenterController {
     },
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.saveBehavior(user.teamId, workspaceId!, body);
+      return this.workspaceSetup.saveBehavior(user.teamId, workspaceId!, user.id, body);
     }
     return this.service.saveAgentBehavior(user.teamId, user.id, body);
   }
@@ -621,7 +621,7 @@ export class AiCenterController {
     @Query("workspace_id") workspaceId?: string,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.getAutomations(user.teamId, workspaceId!);
+      return this.workspaceSetup.getAutomations(user.teamId, workspaceId!, user.id);
     }
     return this.service.getAutomations(user.teamId);
   }
@@ -638,7 +638,7 @@ export class AiCenterController {
     body: any,
   ) {
     if (this.workspaceSetup.supports(workspaceId)) {
-      return this.workspaceSetup.saveAutomations(user.teamId, workspaceId!, body);
+      return this.workspaceSetup.saveAutomations(user.teamId, workspaceId!, user.id, body);
     }
     return this.service.saveAutomations(user.teamId, user.id, body);
   }

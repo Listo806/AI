@@ -2577,12 +2577,12 @@ export default function TeamWorkspace() {
   const mobileProjectTone = (index = 0) => ["blue", "green", "orange", "purple", "cyan"][index % 5];
 
   return (
-    <div className="team-workspace">
+    <div className="team-workspace tw-reference-layout">
       <div className="tw-mobile-shell">
         <section className="tw-mobile-hero">
           <div className="tw-mobile-hero-icon"><Users size={32} /></div>
           <div className="tw-mobile-hero-copy">
-            <h1>Team Workspace</h1>
+            <h1>Team</h1>
             <p>Plan, organize, and execute internal projects with your team.</p>
           </div>
           <button type="button" className="tw-mobile-new" onClick={() => setNewMenuOpen((v) => !v)}>
@@ -2824,7 +2824,7 @@ export default function TeamWorkspace() {
       </div>
       <div className="tw-new-header">
         <div>
-          <h1>Team Workspace</h1>
+          <h1>Team</h1>
           <p>Plan, organize, and execute internal projects with your team.</p>
         </div>
         <div className="tw-header-actions">
@@ -3540,7 +3540,7 @@ export default function TeamWorkspace() {
             </div>
           </div>
 
-          <div className="tw-filters">
+          <div className="tw-filters tw-task-filters">
             <label>
               <Search size={14} />
               <input
@@ -4042,9 +4042,9 @@ export default function TeamWorkspace() {
                   style={{
                     display: "grid",
                     gridTemplateColumns:
-                      "repeat(6, minmax(250px, 1fr))",
+                      "repeat(6, minmax(190px, 1fr))",
                     gap: 12,
-                    minWidth: 1570,
+                    minWidth: 1200,
                     alignItems: "start",
                   }}
                 >
@@ -4128,8 +4128,8 @@ export default function TeamWorkspace() {
                           )
                         }
                         style={{
-                          minWidth: 250,
-                          minHeight: 300,
+                          minWidth: 190,
+                          minHeight: 320,
                           background: isOver
                             ? column.background
                             : "#f8fafc",
@@ -4500,13 +4500,13 @@ export default function TeamWorkspace() {
                 <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>Loading calendar...</div>
               ) : (
                 <>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid #e5e7eb", borderBottom: 0, borderRadius: "12px 12px 0 0", overflow: "hidden" }}>
+                  <div className="tw-calendar-week-reference" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", border: "1px solid #e5e7eb", borderBottom: 0, borderRadius: "12px 12px 0 0", overflow: "hidden" }}>
                     {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
                       <div key={day} style={{ padding: "9px 8px", background: "#f8fafc", textAlign: "center", fontSize: 12, fontWeight: 700, color: "#64748b", borderRight: "1px solid #e5e7eb" }}>{day}</div>
                     ))}
                   </div>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", borderLeft: "1px solid #e5e7eb", borderTop: "1px solid #e5e7eb" }}>
+                  <div className="tw-calendar-grid-reference" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", borderLeft: "1px solid #e5e7eb", borderTop: "1px solid #e5e7eb" }}>
                     {calendarDays.map((day) => {
                       const isToday = day.dateKey === calendarDateKey(new Date());
                       const visibleEvents = day.events.slice(0, 3);
@@ -4574,7 +4574,7 @@ export default function TeamWorkspace() {
       )}
 
       {workspaceTab === "Overview" && (
-        <section className="tw-tasks-section" style={{ padding: 18 }}>
+        <section className="tw-tasks-section tw-overview-section" style={{ padding: 18 }}>
           <h2>Overview</h2>
           <p style={{ color: "#64748b" }}>
             Live project, task, workload, activity, and deadline data for this
@@ -4884,7 +4884,7 @@ export default function TeamWorkspace() {
             </div>
           </div>
 
-          <div className="tw-filters">
+          <div className="tw-filters tw-time-filters">
             <label>
               <Search size={14}/>
               <input
@@ -4933,9 +4933,10 @@ export default function TeamWorkspace() {
             ))}
           </div>
 
-          <div className="tw-bottom-dashboard" style={{marginTop:16}}>
+          <div className="tw-bottom-dashboard tw-three-panels" style={{marginTop:16}}>
             <div className="tw-mini-card workload">
               <div className="tw-mini-head"><strong>Time by Member</strong><span>Live</span></div>
+              {!(workspaceTimeData?.byMember || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
               {(workspaceTimeData?.byMember || []).slice(0,8).map((row) => (
                 <div className="tw-work-row" key={row.id}>
                   <span className="tw-avatar">{String(row.name || "TM").split(" ").map(x=>x[0]).join("").slice(0,2)}</span>
@@ -4946,6 +4947,7 @@ export default function TeamWorkspace() {
             </div>
             <div className="tw-mini-card workload">
               <div className="tw-mini-head"><strong>Time by Project</strong><span>Live</span></div>
+              {!(workspaceTimeData?.byProject || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
               {(workspaceTimeData?.byProject || []).slice(0,8).map((row) => (
                 <div className="tw-work-row" key={row.id || row.name}>
                   <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byProject||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
@@ -4955,6 +4957,7 @@ export default function TeamWorkspace() {
             </div>
             <div className="tw-mini-card workload">
               <div className="tw-mini-head"><strong>Top Tasks by Time</strong><span>Live</span></div>
+              {!(workspaceTimeData?.byTask || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
               {(workspaceTimeData?.byTask || []).slice(0,8).map((row) => (
                 <div className="tw-work-row" key={row.id || row.name}>
                   <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byTask||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
@@ -5022,7 +5025,7 @@ export default function TeamWorkspace() {
             </div>
           </div>
 
-          <div className="tw-filters">
+          <div className="tw-filters tw-file-filters">
             <label>
               <Search size={14}/>
               <input
@@ -5387,7 +5390,7 @@ export default function TeamWorkspace() {
           </div>
 
           <div
-            className="tw-bottom-dashboard"
+            className="tw-bottom-dashboard tw-three-panels"
             style={{ marginTop: 16 }}
           >
             <div className="tw-mini-card workload">
@@ -5440,6 +5443,7 @@ export default function TeamWorkspace() {
                 <strong>Productivity</strong>
                 <span>Live</span>
               </div>
+              {!workspaceTeamPerformanceRows.length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No productivity data yet.</span></div>}
 
               {workspaceTeamPerformanceRows
                 .slice()
@@ -5480,6 +5484,7 @@ export default function TeamWorkspace() {
                 <strong>Tracked Time</strong>
                 <span>Live</span>
               </div>
+              {!workspaceTeamPerformanceRows.length && <div className="tw-reference-empty"><Clock3 size={38}/><span>No tracked time data yet.</span></div>}
 
               {workspaceTeamPerformanceRows
                 .slice()
@@ -5527,7 +5532,7 @@ export default function TeamWorkspace() {
         <section className="tw-tasks-section tw-reports-section">
           <div className="tw-section-head tw-report-head">
             <div>
-              <h2>Reports & Analytics</h2>
+              <h2>Reports</h2>
               <p>Live task, delivery, workload, activity, and time analytics.</p>
             </div>
 
@@ -5604,7 +5609,7 @@ export default function TeamWorkspace() {
               </div>
             </div>
 
-            {workspaceReportTrend.length ? (
+            {workspaceReportTrend.some(item => Number(item.created || 0) > 0 || Number(item.completed || 0) > 0) ? (
               <>
                 <div className="tw-report-chart">
                   <svg
@@ -6002,7 +6007,7 @@ export default function TeamWorkspace() {
               <strong>Tasks by Status</strong>
               <span>Live</span>
             </div>
-            <div className="tw-donut status-donut">
+            <div className={`tw-donut status-donut ${!Number(workspaceMetrics.tasksAssigned) ? "tw-donut-empty" : ""}`}>
               <b>
                 {workspaceMetrics.tasksAssigned || 0}
                 <small>Total Tasks</small>
@@ -6033,7 +6038,7 @@ export default function TeamWorkspace() {
               <strong>Tasks by Priority</strong>
               <span>Live</span>
             </div>
-            <div className="tw-donut priority-donut">
+            <div className={`tw-donut priority-donut ${!Number(workspaceMetrics.tasksAssigned) ? "tw-donut-empty" : ""}`}>
               <b>
                 {workspaceMetrics.tasksAssigned || 0}
                 <small>Total Tasks</small>

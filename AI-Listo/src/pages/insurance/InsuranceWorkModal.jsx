@@ -13,6 +13,7 @@ export default function InsuranceWorkModal({
   onClose,
   footer,
   children,
+  className = "",
 }) {
   useEffect(() => {
     if (!open) return undefined;
@@ -32,7 +33,7 @@ export default function InsuranceWorkModal({
 
   return (
     <div
-      className="iw-modal-overlay"
+      className={`iw-modal-overlay ${className}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}

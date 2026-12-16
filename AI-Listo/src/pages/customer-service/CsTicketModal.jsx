@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import InsuranceWorkModal from "../insurance/InsuranceWorkModal";
+import "./CsTicketModal.css";
 import CsContactPicker from "./CsContactPicker";
 import CsAgentPicker from "./CsAgentPicker";
 import customerServiceApi from "../../api/customerServiceApi";
@@ -197,7 +198,7 @@ export default function CsTicketModal({ open, mode: initialMode, recordId, onClo
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal open={open} title={title} subtitle={isForm ? undefined : subtitle} className={isForm ? "cs-ticket-form-modal" : ""} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
@@ -208,14 +209,14 @@ export default function CsTicketModal({ open, mode: initialMode, recordId, onClo
               <label>Subject</label>
               <input value={form.subject} onChange={setField("subject")} placeholder="Short summary of the issue" />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Customer</label>
               <CsContactPicker
                 value={form.contactId ? { id: form.contactId, name: form.customerName } : null}
                 onChange={handleContactChange}
               />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Customer name (if no linked contact)</label>
               <input value={form.customerName} onChange={setField("customerName")} placeholder="Customer name" />
             </div>
@@ -255,18 +256,18 @@ export default function CsTicketModal({ open, mode: initialMode, recordId, onClo
               <label>Due date</label>
               <input type="date" value={form.dueAt} onChange={setField("dueAt")} />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Assigned agent</label>
               <CsAgentPicker
                 value={form.assignedTo ? { id: form.assignedTo, name: form.assignedAgentName } : null}
                 onChange={handleAgentChange}
               />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Tags (comma separated)</label>
               <input value={form.tags} onChange={setField("tags")} placeholder="e.g. urgent, vip" />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Ticket number</label>
               <input value={form.ticketNumber} onChange={setField("ticketNumber")} placeholder="Auto-generated if blank" />
             </div>

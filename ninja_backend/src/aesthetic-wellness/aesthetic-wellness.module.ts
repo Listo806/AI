@@ -1,3 +1,4 @@
+import { AestheticLegacyScopeGuard } from "./aesthetic-legacy-scope.guard";
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
@@ -12,7 +13,7 @@ import {AestheticClientsService} from "./aesthetic-clients.service";
 @Module({
   imports: [DatabaseModule, SubscriptionsModule],
   controllers:[AestheticWellnessController,AestheticClientsController],
-  providers:[PaymentGuard,AestheticWellnessService,AestheticClientsService],
+  providers:[AestheticLegacyScopeGuard,PaymentGuard,AestheticWellnessService,AestheticClientsService],
   exports:[AestheticWellnessService,AestheticClientsService],
 })
 export class AestheticWellnessModule {}
