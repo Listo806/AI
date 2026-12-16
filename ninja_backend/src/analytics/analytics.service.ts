@@ -77,7 +77,7 @@ export class AnalyticsService {
     const access = await this.db.query(`SELECT owner_id FROM teams t WHERE id=$1 AND (owner_id=$2 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active' AND lower(m.role::text)='admin' AND m.workspace_billing_allowed=true))`, [teamId,userId]);
     if (!access.rows.length) throw new ForbiddenException('Billing analytics requires billing permission');
     const owner = access.rows[0].owner_id;
-    const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE team_id=$1 AND ( $2=$3 OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=$1 AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2)) ORDER BY id`,[teamId,userId,owner])).rows;
+    const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE team_id=$1 AND ( $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=$1 AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2::uuid)) ORDER BY id`,[teamId,userId,owner])).rows;
     if (workspaceId && !workspaces.some(w=>w.id===workspaceId)) throw new ForbiddenException('Workspace not accessible');
     const q = async (sql: string, args: any[]) => (await this.db.query(sql,args)).rows;
     const [baseSubscriptions, allTransfers, refunds, allRenewals, customers, contracts, checkoutEvents, spend, cancellations] = await Promise.all([
