@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   Search,
+  Shield,
+  Package,
   Plus,
   Upload,
   Download,
@@ -148,7 +150,7 @@ export default function SalesRecordSection({
           <div className="sales-ws-mobile-record-state error">{error}</div>
         ) : rows.length === 0 ? (
           <div className="sales-ws-mobile-record-state">
-            No {title.toLowerCase()} yet.
+            <div className="sales-ws-empty-content">{["Orders", "Returns"].includes(title) ? <Package size={32} /> : <Shield size={32} />}<strong>No {title.toLowerCase()} yet.</strong></div>
           </div>
         ) : (
           rows.map((row) => {
@@ -281,7 +283,7 @@ export default function SalesRecordSection({
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={colSpan} className="sales-ws-empty-row">
-                  No {title.toLowerCase()} yet.
+                  <div className="sales-ws-empty-content">{["Orders", "Returns"].includes(title) ? <Package size={32} /> : <Shield size={32} />}<strong>No {title.toLowerCase()} yet.</strong></div>
                 </td>
               </tr>
             ) : (

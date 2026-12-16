@@ -195,7 +195,7 @@
 }
 
 .sales-ws-quotes {
-    padding-top: 14px
+    padding-top: 14px!important
 }
 
 .sales-ws-section-head {
@@ -419,7 +419,7 @@ body .sales-ws-section-actions button.primary {
     gap: 10px;
     color: #667085
 }
-
+.sales-ws-row-actions button{border: 0;background: none;}
 .sales-ws-pagination {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -2539,3 +2539,56 @@ body .sales-ws-section-actions button.primary {
         color: var(--mut);
     }
 }
+/* Sales reference layout — scoped to this workspace, light theme only. */
+body:not(.crm-dark) .sales-ws { --bg:#F6F8FC; background:#F6F8FC; color:#0f172a; min-width:0; }
+@media (min-width:1025px) {
+.sales-ws .sales-ws-header {align-items:center; margin-bottom:20px;}
+.sales-ws .sales-ws-header h1 {font-size:28px;font-weight:700;margin:0;}
+.sales-ws .sales-ws-header p,.sales-ws .sales-ws-section-head p {display:none;}
+.sales-ws .sales-ws-global-search {width:clamp(200px,25vw,400px);height:38px;border-radius:8px;}
+.sales-ws .sales-ws-quick-create {height:38px;font-size:13px;border-radius:8px;}
+.sales-ws .sales-ws-stat-grid {grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px;}
+.sales-ws .sales-ws-stat-card {min-height:100px;padding:12px;box-sizing:border-box;border-radius:10px;}
+.sales-ws .sales-ws-stat-card>span {font-size:12px;padding-right:25px;min-height:28px;line-height:1.2;}
+.sales-ws .sales-ws-stat-card>strong {font-size:25px;margin-top:3px;}
+.sales-ws .sales-ws-stat-card>small {font-size:12px;margin-top:6px;}
+.sales-ws .sales-ws-stat-icon {right:9px;top:9px;width:24px;height:24px;}
+.sales-ws .sales-ws-stat-icon svg {width:23px;height:23px;}
+.sales-ws .sales-ws-tabs-desktop {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0;padding:0;border:1px solid #d4deed;border-radius:8px;overflow:hidden;}
+.sales-ws .sales-ws-tabs-desktop button {font-size:clamp(11px,1vw,15px);font-weight:700;padding:13px 2px;border-bottom:4px solid transparent;white-space:normal;}
+.sales-ws .sales-ws-tabs-desktop button.active {border-bottom:4px solid #0655ff;}
+.sales-ws .sales-ws-section-head {gap:12px;margin-bottom:14px;}
+.sales-ws .sales-ws-section-head h2 {font-size:24px;font-weight:700;margin:0;}
+.sales-ws .sales-ws-section-actions {flex-wrap:wrap;justify-content:flex-end;}
+.sales-ws .sales-ws-section-actions button,.sales-ws .sales-ws-filters button,.sales-ws .sales-ws-filters label {height:34px;font-size:12px;border-radius:7px;white-space:nowrap;}
+.sales-ws .sales-ws-filters {flex-wrap:wrap;overflow:visible;gap:8px;margin-bottom:14px;}
+.sales-ws .sales-ws-filters label {flex:0 1 220px;min-width:150px;}
+.sales-ws .sales-ws-filters input,.sales-ws .sales-ws-global-search input {font-size:12px;min-width:0;}
+.sales-ws .sales-ws-table-wrap {border-radius:9px;}
+.sales-ws .sales-ws-table th {font-size:12px;padding:11px 9px;}
+.sales-ws .sales-ws-table td {font-size:12px;padding:10px 9px;}
+.sales-ws .sales-ws-pagination {margin:10px 0 20px;}
+.sales-ws .sales-ws-pagination button,.sales-ws .sales-ws-pagination select {height:32px;font-size:12px;border-radius:7px;}
+.sales-ws .sales-ws-bottom {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px;}
+.sales-ws .sales-ws-bottom-card {min-width:0;min-height:174px;padding:14px;display:flex;flex-direction:column;border-radius:9px;}
+.sales-ws .sales-ws-card-head {gap:8px;margin-bottom:12px;align-items:flex-start;}
+.sales-ws .sales-ws-card-head strong {font-size:15px;}
+.sales-ws .sales-ws-card-head span {font-size:12px;white-space:nowrap;}
+.sales-ws .sales-ws-pipeline {grid-template-columns:repeat(5,minmax(0,1fr));}
+.sales-ws .sales-ws-pipeline>div:only-child {grid-column:1/-1;border:0;padding:0;text-align:center;}
+.sales-ws .sales-ws-pipeline>div {padding:0 4px;overflow-wrap:anywhere;}
+.sales-ws .sales-ws-pipeline>div:only-child,.sales-ws .sales-ws-activity-row:has(>div:only-child),.sales-ws .sales-ws-reps>div:has(>span:only-child) {display:flex;justify-content:center;align-items:center;min-height:65px;text-align:center;}
+.sales-ws .sales-ws-pipeline>div:only-child span,.sales-ws .sales-ws-activity-row:has(>div:only-child) small,.sales-ws .sales-ws-reps>div:has(>span:only-child) span {font-size:14px;}
+.sales-ws .sales-ws-pipeline-total,.sales-ws .sales-ws-link-btn {font-size:14px;margin-top:auto;padding-top:12px;}
+.sales-ws .sales-ws-quickrow {display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px!important;padding:4px 0!important;}
+.sales-ws .sales-ws-quickrow button {min-height:46px;justify-content:flex-start;}
+.sales-ws .sales-ws-quickrow button svg:last-child {margin-left:auto;}
+}
+body:not(.crm-dark) .sales-ws :is(.sales-ws-stat-card,.sales-ws-bottom-card,.sales-ws-table-wrap,.sales-ws-tabs-desktop,.sales-ws-global-search,.sales-ws-filters label) {background:#fff;border-color:#dbe3ef;}
+body:not(.crm-dark) .sales-ws :is(.sales-ws-stat-card>span,.sales-ws-stat-card>strong,.sales-ws-tabs-desktop button,.sales-ws-table th) {color:#0f172a;}
+body:not(.crm-dark) .sales-ws .sales-ws-stat-icon {background:transparent;color:#0655ff;}
+body:not(.crm-dark) .sales-ws .sales-ws-tabs-desktop button.active {background:#e3edff;color:#0655ff;}
+body:not(.crm-dark) .sales-ws .sales-ws-table th {background:#f1f4f9;}
+.sales-ws .sales-ws-empty-content {min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;white-space:normal;font-size:16px;font-weight:700;}
+.sales-ws .sales-ws-empty-content svg {color:#0655ff;}
+@media (max-width:1024px) {body:not(.crm-dark) .sales-ws {--bg:#F6F8FC;background:#F6F8FC;}}

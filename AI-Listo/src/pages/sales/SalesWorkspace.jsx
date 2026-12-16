@@ -821,7 +821,7 @@ export default function SalesWorkspace() {
                 ) : quotes.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="sales-ws-empty-row">
-                      {t("salesWorkspace.quotes.empty")}
+                      <div className="sales-ws-empty-content"><FileText size={32} />{t("salesWorkspace.quotes.empty")}</div>
                     </td>
                   </tr>
                 ) : (

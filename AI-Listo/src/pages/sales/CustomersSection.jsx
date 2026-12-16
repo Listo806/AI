@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Users, Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import salesApi from "../../api/salesApi";
 import { money, formatDate, initials } from "./salesFormat";
 
@@ -165,7 +165,7 @@ export default function CustomersSection() {
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="sales-ws-empty-row">
-                  No customers yet.
+                  <div className="sales-ws-empty-content"><Users size={32} />No customers yet.</div>
                 </td>
               </tr>
             ) : (
