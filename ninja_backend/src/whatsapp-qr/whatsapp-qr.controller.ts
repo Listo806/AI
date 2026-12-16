@@ -63,6 +63,9 @@ export class WhatsAppQrController {
       user_id: string;
       session_id: string;
       team_id?: string | null;
+      lead_id: string | null;
+      contact_id: string | null;
+      contact_phone: string;
     },
   ) {
     const teamId = user.teamId || user.team_id || null;
@@ -71,8 +74,11 @@ export class WhatsAppQrController {
       const workspace = await resolveWorkspaceContext(this.db,teamId,user.id,true);
       await resolveWorkspaceContext(this.db,teamId,conversation.user_id,true).then(id => {if(id!==workspace) throw new ForbiddenException('WhatsApp session scope mismatch');});
     } else if (conversation.user_id !== user.id) throw new ForbiddenException('WhatsApp session ownership mismatch');
+    const workspaceId = teamId ? await resolveWorkspaceContext(this.db, teamId, user.id, true) : null;
+    const { rows: sessionRows } = await this.db.query(`SELECT 1 FROM whatsapp_qr_sessions WHERE id=$1 AND user_id=$2 AND team_id IS NOT DISTINCT FROM $3::uuid AND workspace_instance_id IS NOT DISTINCT FROM $4::uuid`, [conversation.session_id, conversation.user_id, teamId, workspaceId]);
+    if (!sessionRows.length) throw new ForbiddenException('WhatsApp session scope mismatch');
     const originalHasAuth = await this.sockets.hasStoredAuth(
-      conversation.user_id,
+      conversation.session_id,
     );
 
     console.log("[WA SEND] original auth state", {
@@ -88,7 +94,7 @@ export class WhatsAppQrController {
       conversationSessionId: conversation.session_id,
     });
 
-    let handle = this.sockets.getHandle(conversation.user_id);
+    let handle = this.sockets.getHandle(conversation.session_id);
 
     console.log("[WA SEND] existing handle", {
       exists: Boolean(handle),
@@ -124,7 +130,7 @@ export class WhatsAppQrController {
       for (let attempt = 0; attempt < 15; attempt += 1) {
         await new Promise<void>((resolve) => setTimeout(resolve, 400));
 
-        handle = this.sockets.getHandle(conversation.user_id);
+        handle = this.sockets.getHandle(conversation.session_id);
 
         if (handle?.connected && handle.sessionId === conversation.session_id) {
           break;
@@ -163,8 +169,9 @@ export class WhatsAppQrController {
     summary: "Get pending QR if any (fallback when socket event missed)",
   })
   async pendingQr(@CurrentUser() user: any) {
-    await this.assertLegacySessionAccess(user);
-    const qr = this.realtime.getLastQr(user.id);
+    const scope = await this.assertLegacySessionAccess(user);
+    const row = await this.sessions.findByUserId(user.id, scope.teamId, scope.workspaceId);
+    const qr = row ? this.realtime.getLastQr(row.id) : null;
     return { data: { qr: qr ?? null } };
   }
 
@@ -192,7 +199,7 @@ export class WhatsAppQrController {
       };
     }
 
-    let handle = this.sockets.getHandle(user.id);
+    let handle = this.sockets.getHandle(row.id);
 
     if (row.status === "connected" && !handle?.connected) {
       try {
@@ -202,7 +209,7 @@ export class WhatsAppQrController {
             break;
           }
           await new Promise<void>((resolve) => setTimeout(resolve, 300));
-          handle = this.sockets.getHandle(user.id);
+          handle = this.sockets.getHandle(row.id);
         }
       } catch (error) {
         console.error("[WA STATUS] restore failed", error);
@@ -211,7 +218,7 @@ export class WhatsAppQrController {
 
     const connected = handle?.connected === true;
     if (row.status === "connected" && !connected) {
-      const hasStoredAuth = await this.sockets.hasStoredAuth(user.id);
+      const hasStoredAuth = await this.sockets.hasStoredAuth(row.id);
       await this.sessions.setStatus(
         row.id,
         hasStoredAuth ? "connecting" : "disconnected",
@@ -220,7 +227,7 @@ export class WhatsAppQrController {
 
     const hasStoredAuth = connected
       ? true
-      : await this.sockets.hasStoredAuth(user.id);
+      : await this.sockets.hasStoredAuth(row.id);
 
     return {
       data: {
@@ -296,8 +303,10 @@ export class WhatsAppQrController {
     const scope = await this.assertLegacySessionAccess(user);
     const row = await this.sessions.findByUserId(user.id, scope.teamId, scope.workspaceId);
     if (row) await this.sessions.setStatus(row.id, "disconnected");
-    await this.redisAuth.clearAuth(user.id);
-    await this.sockets.disconnectUser(user.id);
+    if (row) {
+      await this.sockets.disconnectUser(row.id);
+      await this.redisAuth.clearAuth(row.id);
+    }
     return { success: true };
   }
 
