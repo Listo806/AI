@@ -12,7 +12,7 @@ import CsReportsSection from "./CsReportsSection";
 import CsImportModal from "./CsImportModal";
 import { relativeTime } from "../sales/salesFormat";
 import {
-  BookOpenText,
+  BookOpenText, Ticket, Clock, CircleCheck, ShieldCheck, ExternalLink, LayoutGrid, Users, BookOpen, AlarmClock, Network, FileBarChart, ClipboardCheck,
 } from "lucide-react";
 // Customer Service Workspace, wired to real /customer-service data. Only Tickets and
 // the Overview dashboard are live in this slice; the other tabs are placeholders for
@@ -33,6 +33,7 @@ const channelIconMap = {
   WhatsApp: "message-circle",
 };
 
+const tabIcons = [LayoutGrid, Ticket, Users, BookOpen, AlarmClock, Network, FileBarChart, ClipboardCheck];
 const tabs = [
   ["settings", "Overview"],
   ["badge-help", "Tickets"],
@@ -323,6 +324,18 @@ export default function CustomerServiceWorkspace() {
   const [error, setError] = useState("");
   const [stats, setStats] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [overviewRows, setOverviewRows] = useState([]);
+  const [overviewState, setOverviewState] = useState("loading");
+  useEffect(() => {
+    if (tab !== "Overview") return;
+    let alive = true;
+    setOverviewState("loading");
+    customerServiceApi.listTickets({status: "Open", page: 1, limit: 20}).then(res => {
+      if (alive) { setOverviewRows(res?.data || []); setOverviewState("ready"); }
+    }).catch(() => { if (alive) setOverviewState("error"); });
+    return () => { alive = false; };
+  }, [tab, refreshTick]);
+
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("create");
@@ -545,7 +558,7 @@ export default function CustomerServiceWorkspace() {
   };
 
   return (
-    <div className="csw-page">
+    <div className="csw-page" data-csw-tab={tab}>
       <div className="csw-mobile-page-head">
         <div>
           <h1>Customer Service Workspace</h1>
@@ -560,8 +573,7 @@ export default function CustomerServiceWorkspace() {
 
       <div className="csw-header">
         <div>
-          <h1>Customer Service Workspace</h1>
-          <p>Deliver amazing support experiences and resolve issues faster.</p>
+          <h1>Customer Service</h1>
         </div>
         <div className="csw-header-actions">
           <div className="csw-global-search">
@@ -648,9 +660,9 @@ export default function CustomerServiceWorkspace() {
         </nav>
       </section>  
       <div className="csw-tabs">
-        {tabs.map((t) => (
+        {tabs.map((t, index) => (
           <button key={t[1]} className={tab === t[1] ? "active" : ""} onClick={() => setTab(t[1])}>
-            <I name={t[0]} />
+            {React.createElement(tabIcons[index], {size: 18})}
             {t[1]}
           </button>
         ))}
@@ -661,7 +673,10 @@ export default function CustomerServiceWorkspace() {
         aria-hidden="true"
       /> 
       {tab === "Overview" ? (
-        <CsDashboard stats={stats} />
+        <><div className="csw-mobile-only"><CsDashboard stats={stats} /></div><div className="csw-desktop-only csw-overview-section">
+          <div className="csw-overview-kpis">{[[Ticket,"Open Tickets","open"],[CircleCheck,"Resolved This Month","resolved"],[Clock,"Avg. Response Time","response"],[ShieldCheck,"SLA Compliance","sla"]].map(([Icon,label,key]) => <div className="csw-overview-kpi" key={key}><div><Icon size={23}/>{label}</div><strong>{stats ? statValue(key,stats).value : "—"}</strong></div>)}</div>
+          <div className="csw-overview-grid"><section className="csw-overview-panel"><header><h2>Open Tickets</h2><button className="reset" onClick={() => {reset(); setStatus("Open"); setTab("Tickets");}}>View Tickets <ExternalLink size={15}/></button></header><div className="csw-table-wrap"><table><thead><tr>{["Ticket","Customer","Priority","Assigned To","Status"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{overviewState !== "ready" ? <tr><td colSpan={5}>{overviewState === "loading" ? "Loading…" : "Could not load tickets."}</td></tr> : !overviewRows.length ? <tr><td colSpan={5} className="csw-empty-cell"><Ticket/><span>No open tickets.</span></td></tr> : overviewRows.map(t=><tr key={t.id}><td><button onClick={()=>openDetail(t.id)}>{t.ticketNumber || t.subject}</button></td><td>{t.customerName || "—"}</td><td>{t.priority || "—"}</td><td>{t.assignedAgentName || "—"}</td><td>{t.status || "—"}</td></tr>)}</tbody></table></div></section><section className="csw-overview-panel"><h2>Recent Activity</h2>{!stats ? <p>Loading activity…</p> : !(stats.recentActivity || []).length ? <div className="csw-empty-cell"><Clock/><span>No recent activity.</span></div> : stats.recentActivity.map((a,i)=><div className="csw-overview-activity" key={i}><b>{a.title}</b><small>{a.subtitle} · {relativeTime(a.at)}</small></div>)}</section></div>
+        </div></>
       ) : tab === "Tickets" ? (
         <>
           <div className="csw-mobile-ticket-toolbar">
@@ -754,20 +769,6 @@ export default function CustomerServiceWorkspace() {
             <button onClick={() => setStatus("Open")}><div><I name="circle-check-big" /></div><span><b>Unassigned</b><small>Open tickets</small></span></button>
           </div>
 
-          <div className="csw-section-head csw-desktop-only">
-            <div>
-              <h2>Tickets</h2>
-              <p>View, manage and resolve customer tickets</p>
-            </div>
-            <div>
-              <button onClick={() => setImportOpen(true)}><I name="upload" />Import</button>
-              <button onClick={exportTickets} disabled={exporting}><I name="download" />{exporting ? "Exporting…" : "Export"}</button>
-              <button><I name="settings-2" /></button>
-              <button className="primary" onClick={() => openModal("create")}>
-                <I name="plus" />New Ticket
-              </button>
-            </div>
-          </div>
           <div className="csw-filters csw-desktop-only">
             <label>
               <I name="search" />
@@ -793,7 +794,10 @@ export default function CustomerServiceWorkspace() {
               <option value="">SLA Status</option>
               {SLA_OPTS.map((s) => (<option key={s} value={s}>{s}</option>))}
             </select>
-            <button className="reset" onClick={reset}>↻ Reset</button>
+            <button className="reset" onClick={reset}>↻ Reset</button><div className="csw-ticket-actions">              <button onClick={() => setImportOpen(true)}><I name="upload" />Import</button>
+              <button onClick={exportTickets} disabled={exporting}><I name="download" />{exporting ? "Exporting…" : "Export"}</button>
+              <button><I name="settings-2" /></button>
+</div>
           </div>
           <div className="csw-table-wrap csw-desktop-only">
             <table>
@@ -820,7 +824,7 @@ export default function CustomerServiceWorkspace() {
                 ) : error ? (
                   <tr><td colSpan={13} style={{ textAlign: "center", padding: 24, color: "#b91c1c" }}>{error}</td></tr>
                 ) : tickets.length === 0 ? (
-                  <tr><td colSpan={13} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>No tickets yet. Create your first ticket to get started.</td></tr>
+                  <tr><td colSpan={13} className="csw-empty-cell"><Ticket/><span>No tickets yet.</span></td></tr>
                 ) : (
                   tickets.map((t, i) => (
                     <tr key={t.id}>
@@ -881,7 +885,7 @@ export default function CustomerServiceWorkspace() {
               </select>
             </div>
           </div>
-          <div className="csw-desktop-only"><CsDashboard stats={stats} /></div>
+          
         </>
       ) : tab === "Customers" ? (
         <CsCustomersSection />

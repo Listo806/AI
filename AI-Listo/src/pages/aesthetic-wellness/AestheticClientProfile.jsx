@@ -17,7 +17,7 @@ const TABS=["Overview","Appointments","Treatments","Before & After Photos","Pack
 export default function AestheticClientProfile(){
   const {clientId}=useParams(), navigate=useNavigate();
   const [data,setData]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState("");
-  const [tab,setTab]=useState("Overview"),[edit,setEdit]=useState(false),[saving,setSaving]=useState(false);
+  const [tab,setTab]=useState(() => {const t=new URLSearchParams(window.location.search).get("tab");return TABS.includes(t)?t:t==="Follow-Ups"?"Activity":t==="Consultations"?"Appointments":"Overview";}),[edit,setEdit]=useState(false),[saving,setSaving]=useState(false);
 
   const load=useCallback(async()=>{setLoading(true);setError("");
     try{setData(unwrap(await aestheticClientsApi.get(clientId)));}

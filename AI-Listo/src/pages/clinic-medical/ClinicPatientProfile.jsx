@@ -1,12 +1,13 @@
 import React,{useEffect,useState} from "react";
-import {useNavigate,useParams} from "react-router-dom";
+import {useNavigate,useParams,useSearchParams} from "react-router-dom";
 import {CalendarDays,MessageCircle,Edit3,UserRound,Mail,Phone,AlertTriangle,HeartPulse,RefreshCw,FileText,Activity,Pill,FlaskConical,Archive,X} from "lucide-react";
 import {clinicMedicalApi} from "../../api/clinicMedicalApi";
 import "./ClinicMedical.css";
 const d=v=>v?new Date(v).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}):"—";
 const dt=v=>v?new Date(v).toLocaleString():"—";
 export default function ClinicPatientProfile(){
- const {patientId}=useParams(),nav=useNavigate(),[p,setP]=useState(null),[tab,setTab]=useState("Overview"),[edit,setEdit]=useState(false),[form,setForm]=useState({}),[providers,setProviders]=useState([]),[saving,setSaving]=useState(false),[error,setError]=useState("");
+ const [sp]=useSearchParams();
+ const {patientId}=useParams(),nav=useNavigate(),[p,setP]=useState(null),[tab,setTab]=useState(()=>{const t=sp.get("tab");return t==="Follow-ups"?"Activity":["Appointments","Consultations","Documents"].includes(t)?t:"Overview"}),[edit,setEdit]=useState(false),[form,setForm]=useState({}),[providers,setProviders]=useState([]),[saving,setSaving]=useState(false),[error,setError]=useState("");
  const load=async()=>{setError("");try{const r=await clinicMedicalApi.patient(patientId);setP(r?.data??r)}catch(e){setError(e?.response?.data?.message||e?.message||"Could not load patient")}};
  useEffect(()=>{load();clinicMedicalApi.providers().then(r=>setProviders((r?.data??r)||[])).catch(()=>{})},[patientId]);
  if(!p)return <div className="cm"><div className="cm-empty">{error||"Loading patient…"}</div></div>;

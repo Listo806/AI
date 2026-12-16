@@ -1,5 +1,5 @@
 import {
-  ArrowUp,
+  ArrowUp, Home, Flower2, Folder, User, ClipboardList, BriefcaseMedical,
   ChevronRight,
   Bot,
   CalendarDays,
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import aestheticClientsApi from "../../api/aestheticClientsApi";
 import aestheticWellnessApi from "../../api/aestheticWellnessApi";
 import "./aestheticWellnessWorkspace.css";
 
@@ -95,6 +96,11 @@ export default function AestheticWellnessWorkspace() {
   const [dashboard, setDashboard] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [folderSearch,setFolderSearch] = useState("");
+  const [folders,setFolders] = useState([]);
+  const [folderError,setFolderError] = useState("");
+  const [expanded,setExpanded] = useState(null);
+  useEffect(() => { let active=true; const timer=setTimeout(() => aestheticClientsApi.list({search:folderSearch,limit:20,page:1}).then(r=>{if(active){setFolders(unwrap(r)?.items || []);setFolderError("");}}).catch(()=>{if(active)setFolderError("Unable to load clients.");}),250); return ()=>{active=false;clearTimeout(timer);}; },[folderSearch]);
   const [range, setRange] = useState("today");
   const [locationId, setLocationId] = useState("");
   const [providerId, setProviderId] = useState("");
@@ -138,7 +144,7 @@ export default function AestheticWellnessWorkspace() {
   }, [locationId]);
 
   useEffect(() => {
-    const close = (e) => { if (filterRef.current && !filterRef.current.contains(e.target)) setFiltersOpen(false); };
+    const close = (e) => { if (!e.target.closest(".aw-filter-wrap")) setFiltersOpen(false); };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
@@ -188,6 +194,16 @@ export default function AestheticWellnessWorkspace() {
 
   return (
     <div className="aw-page">
+      <div className="aw-reference-desktop">
+        <header className="awr-header"><h1><Flower2/> Aesthetic &amp; Wellness</h1><div className="awr-actions"><label className="awr-control"><CalendarDays/><select aria-label="Date range" value={range} onChange={e=>setRange(e.target.value)}><option value="today">Today</option><option value="7d">Last 7 Days</option></select></label><div className="aw-filter-wrap" ref={filterRef}><button className="awr-control" onClick={()=>setFiltersOpen(v=>!v)}><Filter/> Filters</button>{filtersOpen&&<div className="aw-filter-popover"><label>Location<select value={locationId} onChange={e=>{setLocationId(e.target.value);setProviderId("");}}><option value="">All locations</option>{locations.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>Provider<select value={providerId} onChange={e=>setProviderId(e.target.value)}><option value="">All providers</option>{providers.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label><button onClick={()=>{setLocationId("");setProviderId("");}}>Clear</button><button onClick={()=>setFiltersOpen(false)}>Apply</button></div>}</div><button className="awr-control" onClick={exportCsv}><Download/> Export</button><button className="awr-control primary" onClick={addAppointment}><CalendarPlus/> Add Appointment</button></div></header>
+        <nav className="awr-tabs">{[[Home,"Overview",()=>{}],[UsersRound,"Clients",()=>viewClients()],[ClipboardList,"Consultations",()=>viewClients()],[CalendarDays,"Calendar",viewCalendar]].map(([Icon,label,action])=><button key={label} className={label==="Overview"?"active":""} onClick={action}><Icon/>{label}</button>)}</nav>
+        {error&&<div className="aw-error">{error}<button onClick={load}>Retry</button></div>}
+        <section className="awr-stats">{[[CalendarDays,"Today's Appointments",dashboard.metrics?.todaysAppointments?.value],[UsersRound,"New Inquiries",dashboard.metrics?.newInquiries?.value],[RefreshCw,"Rebooking Due",dashboard.metrics?.rebookingDue?.value],[CircleDollarSign,"Revenue Today",money(dashboard.metrics?.revenueToday?.value)]].map(([Icon,label,value])=><article key={label}><h3><Icon/>{label}</h3><strong>{value??0}</strong></article>)}</section>
+        <section className="awr-main"><article className="awr-panel"><h2><CalendarDays/> Today's Schedule</h2><div className="awr-scroll"><table><thead><tr>{["Time","Client","Treatment","Provider","Status"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{dashboard.schedule.map(x=><tr key={x.id}><td>{x.timeLabel}</td><td>{x.clientName}</td><td>{x.serviceName}</td><td>{x.providerName}</td><td>{x.statusLabel||x.status}</td></tr>)}</tbody></table></div>{!dashboard.schedule.length&&<div className="awr-empty">{loading?"Loading…":"No appointments today."}</div>}</article><article className="awr-panel"><h2><RefreshCw/> Follow-Up Queue</h2><div className="awr-empty">{dashboard.followUpQueue.some(x=>Number(x.count)>0)?dashboard.followUpQueue.map(x=><div key={x.id}>{x.label}: {x.count}</div>):"No follow-ups due."}<button className="awr-link" onClick={()=>viewClients("follow_up")}>Review follow-ups</button></div></article></section>
+        <section className="awr-panel awr-folders"><div className="awr-folder-head"><h2><Folder/> Client Folders</h2><label className="awr-control"><input placeholder="Search clients" value={folderSearch} onChange={e=>setFolderSearch(e.target.value)}/></label></div>{folderError||(!folders.length?"No clients found.":null)}{folders.map(c=><div className="awr-folder" key={c.id}><button className="awr-folder-toggle" onClick={()=>setExpanded(expanded===c.id?null:c.id)} aria-expanded={expanded===c.id}><ChevronRight style={{transform:expanded===c.id?"rotate(90deg)":undefined}}/><User/>{c.name}</button>{expanded===c.id&&<div className="awr-folder-links">{[["Appointments",CalendarDays],["Consultations",ClipboardList],["Treatments",BriefcaseMedical],["Follow-Ups",RefreshCw]].map(([t,Icon])=><button type="button" key={t} onClick={()=>navigate(`/dashboard/aesthetic-wellness/clients/${c.id}?tab=${encodeURIComponent(t)}`)}><Icon aria-hidden="true"/><span>{t}</span></button>)}</div>}</div>)}</section>
+        <section className="awr-panel awr-agent"><h2><Bot/> AI Receptionist <small>{dashboard.aiReceptionist.live?"Live":"Setup required"}</small></h2><div className="awr-actions"><button className="awr-control" onClick={viewConversations}><MessageCircle/> View Conversations</button><button className="awr-control primary" onClick={dashboard.setup.completed?manageAgent:()=>goSetup() }>{dashboard.setup.completed?"Manage AI Agent":"Complete Setup"}</button></div></section>
+      </div>
+      <div className="aw-original-mobile">
       <header className="aw-page-header">
         <div className="aw-title-wrap">
           <div className="aw-title-icon"><Sparkles size={34} strokeWidth={1.8} /></div>
@@ -211,7 +227,7 @@ export default function AestheticWellnessWorkspace() {
             <CalendarDays size={15} /><span>{range === "today" ? "Today" : "Last 7 Days"}</span><ChevronDown size={14} />
           </button>
 
-          <div className="aw-filter-wrap" ref={filterRef}>
+          <div className="aw-filter-wrap" >
             <button type="button" className="aw-top-control" onClick={() => setFiltersOpen((v) => !v)}><Filter size={15} /><span>Filters</span></button>
             {filtersOpen && (
               <div className="aw-filter-popover">
@@ -306,6 +322,7 @@ export default function AestheticWellnessWorkspace() {
         <article className="aw-panel"><SectionHeader icon={TrendingUp} title="Revenue Overview" right={<span className="aw-section-range">Last 7 Days</span>} /><div className="aw-revenue-summary"><strong>{money(dashboard.revenueOverview.total)}</strong><span>{Number(dashboard.revenueOverview.changePercent || 0) >= 0 ? "↑" : "↓"} {Math.abs(Number(dashboard.revenueOverview.changePercent || 0))}%</span></div><div className="aw-revenue-chart">{dashboard.revenueOverview.points.map((point, i) => <div className="aw-chart-point" key={`${point.label}-${i}`} style={{ "--value": Number(point.percent || 0) / 100 }}><i /><span>{point.label}</span></div>)}</div></article>
         <article className="aw-panel"><SectionHeader icon={Bot} title="AI Agent Activity" action="View All" onAction={viewConversations} /><div className="aw-ai-activity-list">{dashboard.aiActivity.length ? dashboard.aiActivity.slice(0, 5).map((a) => <div className="aw-ai-activity-row" key={a.id}><i /><span>{a.timeLabel}</span><strong>{a.title}</strong></div>) : <div className="aw-empty">No AI activity yet.</div>}</div><div className="aw-ai-safety-note">Medical questions always transfer to clinic staff.</div></article>
       </section>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Network as EmptyNetwork, Ticket as EmptyTicket } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import customerServiceApi from "../../api/customerServiceApi";
 import CsRuleModal from "./CsRuleModal";
@@ -140,7 +141,7 @@ export default function CsSlaEscalationsSection() {
             {loading ? (
               <tr><td colSpan={7} style={ST.cell}>Loading…</td></tr>
             ) : policies.length === 0 ? (
-              <tr><td colSpan={7} style={ST.cell}>No SLA policies yet. Add one so tickets get a real SLA state.</td></tr>
+              <tr><td colSpan={7} className="csw-empty-cell"><EmptyTicket/><span>No SLA policies yet.</span></td></tr>
             ) : (
               policies.map((p) => (
                 <tr key={p.id}>
@@ -178,7 +179,7 @@ export default function CsSlaEscalationsSection() {
             {loading ? (
               <tr><td colSpan={7} style={ST.cell}>Loading…</td></tr>
             ) : escalations.length === 0 ? (
-              <tr><td colSpan={7} style={ST.cell}>No escalation rules yet.</td></tr>
+              <tr><td colSpan={7} className="csw-empty-cell"><EmptyNetwork/><span>No escalation rules yet.</span></td></tr>
             ) : (
               escalations.map((e) => (
                 <tr key={e.id}>

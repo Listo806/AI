@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { RefreshCw, Download } from "lucide-react";
+import { RefreshCw, Download, BarChart3 } from "lucide-react";
 import customerServiceApi from "../../api/customerServiceApi";
 
 // Reports tab: team-scoped analytics from /customer-service/reports. Every figure is
@@ -24,6 +24,7 @@ function download(name, text) {
 }
 
 export default function CsReportsSection() {
+  const [viewer, setViewer] = useState(0);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [data, setData] = useState(null);
@@ -112,17 +113,17 @@ export default function CsReportsSection() {
         <p style={{ color: "#64748b", fontSize: 14 }}>Loading analytics…</p>
       ) : (
         <>
-          <div style={ST.tiles}>
-            <Tile label="Tickets created" value={(d.ticketsCreated ?? 0).toLocaleString("en-US")} />
-            <Tile label="Tickets resolved" value={(d.ticketsResolved ?? 0).toLocaleString("en-US")} />
-            <Tile label="Open volume" value={(d.openVolume ?? 0).toLocaleString("en-US")} />
-            <Tile label="Avg response" value={d.avgResponseLabel || "—"} />
-            <Tile label="Avg resolution" value={d.avgResolutionLabel || "—"} />
-            <Tile label="SLA compliance" value={d.slaCompliance != null ? `${d.slaCompliance}%` : "—"} />
+          <div className="csw-report-tiles" style={ST.tiles}>
+            <Tile label="Created" value={(d.ticketsCreated ?? 0).toLocaleString("en-US")} />
+            <Tile label="Resolved" value={(d.ticketsResolved ?? 0).toLocaleString("en-US")} />
+            <Tile label="Open" value={(d.openVolume ?? 0).toLocaleString("en-US")} />
+            <Tile label="Avg. Response" value={d.avgResponseLabel || "—"} />
+            <Tile label="Avg. Resolution" value={d.avgResolutionLabel || "—"} />
+            <Tile label="SLA Compliance" value={d.slaCompliance != null ? `${d.slaCompliance}%` : "—"} />
             <Tile label="Satisfaction" value={d.csat?.average != null ? `${d.csat.average}/5` : "—"} note={d.csat?.count ? `${d.csat.count} ratings` : "No ratings yet"} />
           </div>
 
-          <div style={ST.cols}>
+          <div className="csw-report-viewer"><h2>Report Viewer</h2><div className="csw-report-tabs">{["Status","Channel","Priority","Category","Agent Performance","6-Month Trend"].map((label,i)=><button key={label} className={viewer===i?"active":""} onClick={()=>setViewer(i)}>{label}</button>)}</div><div className="csw-report-content" data-view={viewer}>
             <Card title="Tickets by status"><Bars rows={d.byStatus} max={maxOf(d.byStatus)} empty="No tickets in range" /></Card>
             <Card title="Tickets by channel"><Bars rows={d.byChannel} max={maxOf(d.byChannel)} empty="No tickets in range" /></Card>
             <Card title="Tickets by priority"><Bars rows={d.byPriority} max={maxOf(d.byPriority)} empty="No tickets in range" /></Card>
@@ -150,7 +151,7 @@ export default function CsReportsSection() {
                 ))
               )}
             </Card>
-          </div>
+          </div></div>
         </>
       )}
       </div>
@@ -178,7 +179,7 @@ function BarRow({ label, right, pct, color }) {
     </div>
   );
 }
-function Empty({ text }) { return <p style={{ color: "#94a3b8", fontSize: 13, margin: "8px 0" }}>{text}</p>; }
+function Empty({ text }) { return <div className="csw-empty-cell" title={text}><BarChart3/><span>No report data.</span></div>; }
 
 const ST = {
   dateLabel: { display: "inline-flex", flexDirection: "column", fontSize: 11, color: "#64748b", gap: 2 },

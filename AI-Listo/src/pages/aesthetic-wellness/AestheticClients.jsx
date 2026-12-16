@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Archive, ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter,
+  User, ChevronDown, Archive, ArrowDownUp, CalendarDays, ChevronLeft, ChevronRight, Download, Filter,
   Mail, MoreVertical, Plus, RefreshCw, Search, Sparkles, UsersRound
 } from "lucide-react";
 import aestheticClientsApi from "../../api/aestheticClientsApi";
@@ -22,11 +22,13 @@ export default function AestheticClients() {
   const [data, setData] = useState({ items: [], page: 1, limit: 20, total: 0, pages: 1 });
   const [stats, setStats] = useState({});
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get("status") || "all");
   const [sort, setSort] = useState("name:asc");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [expanded,setExpanded] = useState(null);
+  const [filtersOpen,setFiltersOpen] = useState(false);
   const [menu, setMenu] = useState(null);
   const [modal, setModal] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -232,74 +234,17 @@ export default function AestheticClients() {
   return <div className="awc-page">
     <div className="awc-desktop">
     <div className="awc-head">
-      <div><h1><Sparkles /> Clients</h1><p>Manage client relationships, treatments, appointments, and rebooking.</p></div>
+      <div><h1><UsersRound /> Clients</h1><p>Manage client relationships, treatments, appointments, and rebooking.</p></div>
       <div className="awc-head-actions">
         <button className="awc-btn" onClick={exportCsv}><Download /> Export Clients</button>
         <button className="awc-btn primary" onClick={() => setModal({})}><Plus /> Add Client</button>
       </div>
     </div>
 
-    <div className="awc-stats">{cards.map(([title, value, Icon]) =>
-      <div className="awc-stat" key={title}><span className="awc-stat-icon"><Icon /></span>
-        <div><small>{title}</small><strong>{value}</strong></div></div>)}
-    </div>
-
-    <div className="awc-tools">
-      <label className="awc-search"><Search /><input value={search}
-        onChange={e => { setSearch(e.target.value); setPage(1); }}
-        placeholder="Search clients by name, phone, or email..." /></label>
-      <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
-        <option value="all">All Clients</option><option value="active">Active</option>
-        <option value="ready_to_rebook">Ready to Rebook</option><option value="follow_up">Follow-Up</option>
-        <option value="inactive">Inactive</option>
-      </select>
-      <button className="awc-btn"><Filter /> Filters</button>
-      <select value={sort} onChange={e => setSort(e.target.value)}>
-        <option value="name:asc">Name A–Z</option><option value="name:desc">Name Z–A</option>
-        <option value="spent:desc">Total spent</option><option value="next:asc">Next appointment</option>
-        <option value="updated:desc">Recently updated</option>
-      </select>
-    </div>
-
-    {error && <div className="awc-error">{error}<button onClick={load}>Retry</button></div>}
-
-    <div className="awc-table-wrap">
-      {loading ? <div className="awc-state">Loading clients…</div> :
-      !data.items.length ? <div className="awc-state"><UsersRound /><h3>No clients found</h3>
-        <p>Adjust your filters or add a clinic client.</p></div> :
-      <table className="awc-table"><thead><tr>
-        <th>Client</th><th>Treatment Interest</th><th>Assigned Provider</th><th>Last Appointment</th>
-        <th>Next Appointment</th><th>Rebooking</th><th>Total Spent</th><th>Status</th><th />
-      </tr></thead><tbody>{data.items.map(c =>
-        <tr key={c.id} onClick={() => open(c.id)}>
-          <td><div className="awc-client"><span>{initials(c.name)}</span><div><b>{c.name}</b>
-            <small>{c.phone || "—"}</small><small>{c.email || "—"}</small></div></div></td>
-          <td>{c.treatmentInterest || "—"}</td><td>{c.providerName || "Unassigned"}</td>
-          <td>{date(c.lastAppointment)}</td><td>{date(c.nextAppointment)}</td>
-          <td className={c.rebookingDue ? "yes" : "no"}>{c.rebookingDue ? "Yes" : "No"}</td>
-          <td>{money(c.totalSpent)}</td>
-          <td><span className={`awc-status ${c.clientStatus || "active"}`}>
-            {c.clientStatusLabel || c.clientStatus || "Active"}</span></td>
-          <td className="awc-menu-cell" onClick={e => e.stopPropagation()}>
-            <button className="icon" onClick={() => setMenu(menu === c.id ? null : c.id)}><MoreVertical /></button>
-            {menu === c.id && <div className="awc-menu">
-              <button onClick={() => open(c.id)}>View Profile</button>
-              <button onClick={() => setModal(c)}>Edit</button>
-              <button onClick={() => message(c)}>Message</button>
-              <button onClick={() => book(c)}>Book Appointment</button>
-              <button className="danger" onClick={() => archive(c)}><Archive /> Archive</button>
-            </div>}
-          </td>
-        </tr>)}</tbody></table>}
-    </div>
-
-    <div className="awc-pager"><span>Showing {data.total ? (data.page - 1) * data.limit + 1 : 0}–
-      {Math.min(data.page * data.limit, data.total)} of {data.total} clients</span>
-      <div><button disabled={page <= 1} onClick={() => setPage(p => p - 1)}><ChevronLeft /></button>
-        <button className="active">{page}</button>
-        <button disabled={page >= data.pages} onClick={() => setPage(p => p + 1)}><ChevronRight /></button></div>
-    </div>
-
+    <div className="awc-tools awc-reference-tools"><label className="awc-search"><Search/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search clients by name, phone, or email..."/></label><button className="awc-btn" onClick={()=>setFiltersOpen(v=>!v)}><Filter/> Filters <ChevronDown/></button><select value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="name:asc">Name A–Z</option><option value="name:desc">Name Z–A</option><option value="updated:desc">Recently updated</option><option value="next:asc">Next appointment</option></select></div>
+    {filtersOpen&&<div className="awc-reference-filter"><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>{[["all","All Clients"],["active","Active"],["inactive","Inactive"],["ready_to_rebook","Ready to Rebook"],["follow_up","Follow-Up"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><button className="awc-btn" onClick={()=>{setStatus("all");setSearch("");setPage(1);}}>Reset Filters</button></div>}
+    {error&&<div className="awc-error">{error}<button onClick={load}>Retry</button></div>}
+    <div className="awc-reference-table"><table><thead><tr>{["Client","Last Appointment","Next Appointment","Rebooking","Status"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{loading||!data.items.length?<tr><td colSpan={5} className="awc-reference-empty">{loading?"Loading clients…":"No clients found."}</td></tr>:data.items.map(c=><React.Fragment key={c.id}><tr><td><button className="awc-reference-name" aria-expanded={expanded===c.id} onClick={()=>setExpanded(expanded===c.id?null:c.id)}><ChevronRight style={{transform:expanded===c.id?"rotate(90deg)":undefined}}/><User/>{c.name}</button></td><td>{date(c.lastAppointment)}</td><td>{date(c.nextAppointment)}</td><td>{c.rebookingDue?"Yes":"—"}</td><td><span className="awc-reference-status">{clientStatusLabel(c)}</span></td></tr>{expanded===c.id&&<tr><td colSpan={5}><div className="awc-reference-links">{["Appointments","Consultations","Treatments","Follow-Ups"].map(t=><button key={t} onClick={()=>navigate(`/dashboard/aesthetic-wellness/clients/${c.id}?tab=${encodeURIComponent(t)}`)}>{t}</button>)}</div><div className="awc-reference-extra"><button onClick={()=>open(c.id)}>View Profile</button><button onClick={()=>setModal(c)}>Edit</button><button onClick={()=>message(c)}>Message</button><button onClick={()=>book(c)}>Book Appointment</button><button onClick={()=>archive(c)}>Archive</button></div></td></tr>}</React.Fragment>)}</tbody></table><div className="awc-pager"><span>Showing {shownFrom}–{shownTo} of {data.total} clients.</span>{data.pages>1&&<div><button disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ChevronLeft/></button><button>{page}</button><button disabled={page>=data.pages} onClick={()=>setPage(p=>p+1)}><ChevronRight/></button></div>}</div></div>
     </div>
 
     {mobileContent}

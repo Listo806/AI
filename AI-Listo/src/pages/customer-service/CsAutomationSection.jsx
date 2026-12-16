@@ -1,3 +1,4 @@
+import { Network as EmptyNetwork } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import customerServiceApi from "../../api/customerServiceApi";
 import CsRuleModal from "./CsRuleModal";
@@ -103,7 +104,7 @@ export default function CsAutomationSection() {
             {loading ? (
               <tr><td colSpan={6} style={ST.cell}>Loading…</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} style={ST.cell}>No automations yet. Create a rule to get started.</td></tr>
+              <tr><td colSpan={6} className="csw-empty-cell"><EmptyNetwork/><span>No automations yet.</span></td></tr>
             ) : (
               rows.map((a) => (
                 <tr key={a.id}>

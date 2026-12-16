@@ -1,3 +1,4 @@
+import { ClipboardCheck as EmptyClipboardCheck } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import customerServiceApi from "../../api/customerServiceApi";
 import CsRuleModal from "./CsRuleModal";
@@ -103,24 +104,15 @@ export default function CsSurveysSection() {
       </section>
 
       <div className="csw-desktop-only">
-      <div className="csw-section-head">
-        <div>
-          <h2>Surveys</h2>
-          <p>Customer satisfaction. The CSAT metric is calculated only from responded surveys.</p>
-        </div>
-        <div>
-          <button className="primary" onClick={() => open("create")}>
-            <i data-lucide="plus" style={{ width: 15, height: 15 }} />New Survey
-          </button>
-        </div>
-      </div>
       <div className="csw-filters">
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Status</option>
           {STATUS_OPTS.map((s) => (<option key={s} value={s}>{s}</option>))}
         </select>
         <button className="reset" onClick={() => setStatus("")}>↻ Reset</button>
-      </div>
+      <div className="csw-filter-create"><button className="primary" onClick={() => open("create")}>
+            <i data-lucide="plus" style={{ width: 15, height: 15 }} />New Survey
+          </button></div></div>
       {error && <div style={{ background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "8px 12px", fontSize: 13, marginBottom: 10 }}>{error}</div>}
       <div className="csw-table-wrap">
         <table>
@@ -131,7 +123,7 @@ export default function CsSurveysSection() {
             {loading ? (
               <tr><td colSpan={8} style={ST.cell}>Loading…</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={8} style={ST.cell}>No surveys yet. The satisfaction metric stays empty until surveys are answered.</td></tr>
+              <tr><td colSpan={8} className="csw-empty-cell"><EmptyClipboardCheck/><span>No surveys yet.</span></td></tr>
             ) : (
               rows.map((s) => (
                 <tr key={s.id}>

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Activity,
+  Activity, Home, Folder, FileText, Settings, Plus, Search, ChevronDown, UserRound,
   Bot,
   CalendarDays,
   ClipboardList,
@@ -66,6 +66,12 @@ export default function ClinicMedicalWorkspace() {
   const [showFilters, setShowFilters] = useState(false);
   const [scheduleStatus, setScheduleStatus] = useState("all");
   const [provider, setProvider] = useState("all");
+  const [draft, setDraft] = useState({status:"all",provider:"all"});
+  const [patients,setPatients] = useState([]);
+  const [patientSearch,setPatientSearch] = useState("");
+  const [expanded,setExpanded] = useState(null);
+  const [patientError,setPatientError] = useState("");
+  useEffect(()=>{let live=true; const t=setTimeout(()=>{clinicMedicalApi.patients({page:1,limit:7,search:patientSearch}).then(r=>{if(live){setPatients((r?.data??r)?.items||[]);setPatientError("");}}).catch(()=>{if(live)setPatientError("Could not load patients.");});},250);return()=>{live=false;clearTimeout(t);};},[patientSearch]);
 
   const load = () => {
     setLoading(true);
@@ -86,34 +92,7 @@ export default function ClinicMedicalWorkspace() {
   useEffect(load, []);
 
   const metrics = d?.metrics || {};
-  const cards = [
-    ["New Patients", metrics.newPatients, metrics.newPatientsTrend, Users],
-    [
-      "Consultations Scheduled",
-      metrics.consultationsScheduled,
-      metrics.consultationsTrend,
-      CalendarDays,
-    ],
-    [
-      "Today's Appointments",
-      metrics.todayAppointments,
-      metrics.todayAppointmentsTrend,
-      CalendarDays,
-    ],
-    [
-      "Attendance Rate",
-      `${metrics.attendanceRate ?? 0}%`,
-      metrics.attendanceTrend,
-      Activity,
-    ],
-    [
-      "Revenue Today",
-      fmtMoney(metrics.revenueToday),
-      metrics.revenueTrend,
-      DollarSign,
-    ],
-    ["Follow-Up Due", metrics.followUpDue, metrics.followUpTrend, RefreshCw],
-  ];
+  const cards = [["Today's Appointments",metrics.todayAppointments,CalendarDays],["New Patients",metrics.newPatients,Users],["Follow-Ups Due",metrics.followUpDue,RefreshCw],["Revenue Today",fmtMoney(metrics.revenueToday),DollarSign]];
 
   const providers = useMemo(
     () => [
@@ -146,207 +125,18 @@ export default function ClinicMedicalWorkspace() {
       ]),
     ]);
 
-  const revenueSeries = d?.revenue?.series || [];
-  const revenueMax = Math.max(
-    Number(d?.revenue?.max || 0),
-    ...revenueSeries.map(Number),
-    1,
-  );
-
-  return (
-    <div className="cm cm-dashboard-reference">
-      <div className="cm-top cmd-top">
-        <div className="cm-heading cmd-heading">
-          <Stethoscope />
-          <div>
-            <h1>Clinic &amp; Medical Workspace</h1>
-            <p>
-              Manage patients, consultations, appointments, clinical activity,
-              and clinic operations.
-            </p>
-          </div>
-        </div>
-
-        <div className="cm-actions cmd-actions">
-          <button onClick={() => nav("/dashboard/clinic-medical/patients")}>
-            <Users />
-            Patients
-          </button>
-          <button onClick={() => nav("/dashboard/clinic-medical/patients?action=start-consultation")}>
-            <ClipboardList />
-            Clinical Consultations
-          </button>
-          <button onClick={() => nav("/dashboard/calendar?workspace_id=clinic-medical")}>
-            <CalendarDays />
-            Today
-            <span className="cmd-chevron">⌄</span>
-          </button>
-          <button
-            className={showFilters ? "active-filter" : ""}
-            onClick={() => setShowFilters((v) => !v)}
-          >
-            <Filter />
-            Filters
-          </button>
-          <button onClick={exportDashboard}>
-            <Download />
-            Export
-          </button>
-        </div>
-      </div>
-
-      {err && (
-        <div className="cm-error">
-          {err} <button onClick={load}>Retry</button>
-        </div>
-      )}
-
-      {showFilters && (
-        <div className="cm-filterbar dashboard-filter cmd-filterbar">
-          <label>
-            Schedule Status
-            <select
-              value={scheduleStatus}
-              onChange={(e) => setScheduleStatus(e.target.value)}
-            >
-              <option value="all">All statuses</option>
-              {[
-                ...new Set(
-                  (d?.todaySchedule || []).map((v) => v.status).filter(Boolean),
-                ),
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-
-          <label>
-            Provider
-            <select
-              value={provider}
-              onChange={(e) => setProvider(e.target.value)}
-            >
-              <option value="all">All providers</option>
-              {providers.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            onClick={() => {
-              setScheduleStatus("all");
-              setProvider("all");
-            }}
-          >
-            <X />
-            Clear
-          </button>
-        </div>
-      )}
-
-      <section className="cm-ai cmd-ai">
-        <div className="cm-ai-icon cmd-ai-icon">
-          <Bot />
-        </div>
-
-        <div className="cm-ai-copy cmd-ai-copy">
-          <small>AI RECEPTIONIST</small>
-          <h2>
-            Your clinic&apos;s AI agent is {d?.ai?.active ? "active" : "ready"}
-            {d?.ai?.active && <b>▶&nbsp; Live</b>}
-          </h2>
-          <p>
-            Answering patient inquiries, qualifying visit reasons, and booking
-            appointments.
-          </p>
-        </div>
-
-        <div className="cmd-ai-stats">
-          <div className="cm-ai-stat cmd-ai-stat">
-            <div>
-              <MessageCircle />
-              <strong>{d?.ai?.conversationsToday ?? 0}</strong>
-            </div>
-            <span>Conversations Today</span>
-          </div>
-
-          <div className="cm-ai-stat cmd-ai-stat">
-            <div>
-              <CalendarDays />
-              <strong>{d?.ai?.consultationsBooked ?? 0}</strong>
-            </div>
-            <span>Consultations Booked</span>
-          </div>
-
-          <div className="cm-ai-stat cmd-ai-stat">
-            <div>
-              <Zap />
-              <strong>
-                {d?.ai?.avgResponseSeconds
-                  ? `${d.ai.avgResponseSeconds}s`
-                  : "—"}
-              </strong>
-            </div>
-            <span>Avg Response</span>
-          </div>
-        </div>
-
-        <div className="cm-ai-buttons cmd-ai-buttons">
-          <button
-            className="primary"
-            onClick={() =>
-              nav("/dashboard/whatsapp?workspace_id=clinic-medical")
-            }
-          >
-            View Conversations
-          </button>
-          <button
-            onClick={() =>
-              nav("/dashboard/ai-cortexa?workspace_id=clinic-medical")
-            }
-          >
-            Manage AI Agent
-          </button>
-        </div>
-      </section>
-
-      <div className="cm-kpis cmd-kpis">
-        {cards.map(([label, value, trend, Icon]) => (
-          <div className="cm-kpi cmd-kpi" key={label}>
-            <Icon />
-            <div className="cmd-kpi-copy">
-              <span>{label}</span>
-              <div className="cmd-kpi-value">
-                <strong>{value ?? 0}</strong>
-                <em className={Number(trend) < 0 ? "down" : ""}>
-                  <TrendingUp />
-                  {Number(trend) > 0 ? "+" : ""}
-                  {trend ?? 0}%
-                </em>
-              </div>
-              <small>vs. previous week</small>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="cm-main-grid cmd-main-grid">
-        <section className="cm-panel schedule cmd-panel cmd-schedule">
-          <header>
-            <h3>
-              <CalendarDays />
-              Today&apos;s Clinical Schedule
-            </h3>
-            <button
-              onClick={() =>
-                nav("/dashboard/calendar?workspace_id=clinic-medical")
-              }
-            >
-              View All
-            </button>
-          </header>
-
+  const base="/dashboard/clinic-medical";
+  const calendar="/dashboard/calendar?workspace_id=clinic-medical";
+  return <div className="cm cm-layout-v1">
+    <div className="cm-top"><div className="cm-heading"><Stethoscope/><h1>Clinical &amp; Medical</h1></div><div className="cm-actions">
+      <label className="cm-date-select"><CalendarDays/><select aria-label="Schedule date" value="today" onChange={e=>{if(e.target.value==="calendar")nav(calendar)}}><option value="today">Today</option><option value="calendar">View Calendar</option></select><ChevronDown/></label>
+      <div className="cm-filter-anchor" onKeyDown={e=>{if(e.key==="Escape")setShowFilters(false)}}><button aria-expanded={showFilters} className={showFilters?"active-filter":""} onClick={()=>{setDraft({status:scheduleStatus,provider});setShowFilters(v=>!v)}}><Filter/>Filters</button>
+      {showFilters&&<><div className="cm-filter-dismiss" onClick={()=>setShowFilters(false)}/><div className="cm-filter-popup"><label>Schedule Status<select value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value})}><option value="all">All statuses</option>{[...new Set((d?.todaySchedule||[]).map(v=>v.status).filter(Boolean))].map(v=><option key={v}>{v}</option>)}</select></label><label>Provider<select value={draft.provider} onChange={e=>setDraft({...draft,provider:e.target.value})}><option value="all">All providers</option>{providers.map(v=><option key={v}>{v}</option>)}</select></label><div><button onClick={()=>{setDraft({status:"all",provider:"all"});setScheduleStatus("all");setProvider("all");}}>Clear</button><button className="primary" onClick={()=>{setScheduleStatus(draft.status);setProvider(draft.provider);setShowFilters(false)}}>Apply</button></div></div></> }</div>
+      <button onClick={exportDashboard}><Download/>Export</button><button className="primary" onClick={()=>nav(calendar+"&action=new")}><Plus/>Add Appointment</button></div></div>
+    <nav className="cm-layout-tabs">{[["Overview",Home,base],["Patients",Users,base+"/patients"],["Consultations",ClipboardList,base+"/patients?action=start-consultation"],["Calendar",CalendarDays,calendar]].map(([label,I,url],i)=><button key={label} className={i===0?"active":""} onClick={()=>nav(url)}><I/>{label}</button>)}</nav>
+    {err&&<div className="cm-error">{err} <button onClick={load}>Retry</button></div>}
+    <div className="cm-layout-kpis">{cards.map(([label,value,I])=><section className="cm-panel" key={label}><h3><I/>{label}</h3><strong>{loading?"—":value??0}</strong></section>)}</div>
+    <div className="cm-layout-grid"><section className="cm-panel"><header><h3><CalendarDays/>Today's Schedule</h3></header>
           <div className="cm-table cmd-table">
             <div className="tr th">
               <span>Time</span>
@@ -380,68 +170,12 @@ export default function ClinicMedicalWorkspace() {
               ))
             ) : (
               <div className="cm-empty">
-                No clinical appointments match the current filters.
+                {scheduleStatus === "all" && provider === "all" ? "No appointments today." : "No appointments match the current filters."}
               </div>
             )}
           </div>
 
-          <footer>
-            <button
-              onClick={() =>
-                nav("/dashboard/calendar?workspace_id=clinic-medical")
-              }
-            >
-              <CalendarDays />
-              View Calendar
-            </button>
-            <button
-              className="primary"
-              onClick={() =>
-                nav(
-                  "/dashboard/calendar?workspace_id=clinic-medical&action=new",
-                )
-              }
-            >
-              ⊕&nbsp; Add Appointment
-            </button>
-          </footer>
-        </section>
-
-        <section className="cm-panel pipeline cmd-panel cmd-pipeline">
-          <header>
-            <h3>
-              <Users />
-              Patient Pipeline
-            </h3>
-            <button onClick={() => nav("/dashboard/clinic-medical/patients")}>
-              View Pipeline
-            </button>
-          </header>
-
-          <div className="cm-stages cmd-stages">
-            {Object.entries(d?.pipeline || {}).map(([key, value]) => (
-              <div key={key}>
-                <span>{stageLabel(key)}</span>
-                <strong>{value}</strong>
-              </div>
-            ))}
-          </div>
-
-          <header className="sub">
-            <h3>
-              <Clock3 />
-              Patients Requiring Follow-Up
-            </h3>
-            <button
-              onClick={() =>
-                nav("/dashboard/clinic-medical/patients?followUp=yes")
-              }
-            >
-              View All
-            </button>
-          </header>
-
-          <div className="cm-follow cmd-follow">
+</section><section className="cm-panel"><header><h3><RefreshCw/>Follow-Ups</h3></header>          <div className="cm-follow cmd-follow">
             {(d?.followUps || []).length ? (
               d.followUps.slice(0, 4).map((x) => (
                 <div key={x.id}>
@@ -472,156 +206,8 @@ export default function ClinicMedicalWorkspace() {
           </div>
         </section>
 
-        <section className="cm-panel reasons cmd-panel cmd-reasons">
-          <header>
-            <h3>
-              <Activity />
-              Visit Reasons
-            </h3>
-            <span>Last 30 Days</span>
-          </header>
-
-          {(d?.visitReasons || []).length ? (
-            d.visitReasons.map((x, index) => (
-              <div className={`reason reason-${index}`} key={x.label}>
-                <label>{x.label}</label>
-                <i>
-                  <b style={{ width: `${x.percent}%` }} />
-                </i>
-                <strong>{x.percent}%</strong>
-              </div>
-            ))
-          ) : (
-            <div className="cm-empty">No visit-reason data yet.</div>
-          )}
-        </section>
-      </div>
-
-      <div className="cm-bottom-grid cmd-bottom-grid">
-        <section className="cm-panel cmd-panel cmd-provider">
-          <header>
-            <h3>
-              <Users />
-              Provider Activity
-            </h3>
-            <span>This Week</span>
-          </header>
-
-          <div className="provider-head">
-            <span>Provider</span>
-            <span>Appointments</span>
-            <span>Patients Seen</span>
-            <span>Attendance</span>
-          </div>
-
-          {(d?.providers || []).length ? (
-            d.providers.slice(0, 4).map((x) => (
-              <div className="provider-row" key={x.id}>
-                <b>{x.name}</b>
-                <span>{x.appointments}</span>
-                <span>{x.patientsSeen}</span>
-                <span>{x.attendance}%</span>
-              </div>
-            ))
-          ) : (
-            <div className="cm-empty small">No provider activity yet.</div>
-          )}
-        </section>
-
-        <section className="cm-panel cmd-panel cmd-revenue">
-          <header>
-            <h3>
-              <Activity />
-              Revenue Overview
-            </h3>
-            <span>Last 7 Days</span>
-          </header>
-
-          <div className="revenue-total">
-            {fmtMoney(d?.revenue?.total)}
-            <em>
-              {Number(d?.revenue?.trend || 0) >= 0 ? "↑" : "↓"}{" "}
-              {Math.abs(Number(d?.revenue?.trend || 0))}%
-            </em>
-            <small>vs. previous week</small>
-          </div>
-
-          {revenueSeries.length ? (
-            <div className="cmd-chart">
-              <div className="cmd-chart-y">
-                <span>${Math.round(revenueMax / 1000)}K</span>
-                <span>${Math.round((revenueMax * 0.66) / 1000)}K</span>
-                <span>${Math.round((revenueMax * 0.33) / 1000)}K</span>
-                <span>$0</span>
-              </div>
-              <div className="cmd-chart-plot">
-                <div className="cmd-chart-grid" />
-                <div className="cmd-chart-line">
-                  {revenueSeries.map((v, i) => (
-                    <i
-                      key={i}
-                      style={{
-                        left: `${
-                          revenueSeries.length === 1
-                            ? 50
-                            : (i / (revenueSeries.length - 1)) * 100
-                        }%`,
-                        bottom: `${Math.max(
-                          3,
-                          (Number(v) / revenueMax) * 92,
-                        )}%`,
-                      }}
-                    />
-                  ))}
-                </div>
-                <div className="cmd-chart-days">
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-                    .slice(0, revenueSeries.length)
-                    .map((day) => (
-                      <span key={day}>{day}</span>
-                    ))}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="cm-empty small">No clinic revenue recorded.</div>
-          )}
-        </section>
-
-        <section className="cm-panel cmd-panel cmd-ai-activity">
-          <header>
-            <h3>
-              <Sparkles />
-              AI Agent Activity
-            </h3>
-            <button
-              onClick={() =>
-                nav("/dashboard/ai-cortexa?workspace_id=clinic-medical")
-              }
-            >
-              View All
-            </button>
-          </header>
-
-          <div className="activity-list cmd-activity-list">
-            {(d?.aiActivity || []).length ? (
-              d.aiActivity.slice(0, 5).map((x) => (
-                <div key={x.id}>
-                  <time>{fmtTime(x.createdAt)}</time>
-                  <span>{x.title}</span>
-                </div>
-              ))
-            ) : (
-              <div className="cm-empty small">No AI activity yet.</div>
-            )}
-          </div>
-
-          <div className="cm-note cmd-note">
-            ⓘ&nbsp;&nbsp; Clinical inquiries are directed to your team as
-            needed.
-          </div>
-        </section>
-      </div>
-    </div>
-  );
+</div>
+    <section className="cm-panel cm-folders"><header><h3><Folder/>Patient Folders</h3><label className="cm-search"><Search/><input placeholder="Search patients" value={patientSearch} onChange={e=>setPatientSearch(e.target.value)}/></label></header>{patientError?<div className="cm-error">{patientError}</div>:patients.length?patients.map(p=><article key={p.id}><button className="cm-folder-title" aria-expanded={expanded===p.id} onClick={()=>setExpanded(expanded===p.id?null:p.id)}><ChevronDown/><UserRound/>{p.name}</button>{expanded===p.id&&<div className="cm-folder-links">{[["Appointments",CalendarDays],["Consultations",ClipboardList],["Documents",FileText],["Follow-ups",RefreshCw]].map(([label,I])=><button key={label} onClick={()=>nav(base+`/patients/${p.id}?tab=${encodeURIComponent(label)}`)}><I/>{label}</button>)}</div>}</article>):<div className="cm-empty small">No patients found.</div>}<button onClick={()=>nav(base+"/patients")}>View all patients</button></section>
+    <section className="cm-panel cm-layout-ai"><h3><Bot/>AI Receptionist</h3><span className="cm-ready">{d?.ai?.active?"Active":"Ready"}</span><div className="cm-actions"><button onClick={()=>nav("/dashboard/whatsapp?workspace_id=clinic-medical")}><MessageCircle/>View Conversations</button><button onClick={()=>nav("/dashboard/ai-cortexa?workspace_id=clinic-medical")}><Settings/>Manage AI Agent</button></div></section>
+  </div>;
 }

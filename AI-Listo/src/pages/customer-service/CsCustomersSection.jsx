@@ -1,3 +1,4 @@
+import { Users as EmptyUsers } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import customerServiceApi from "../../api/customerServiceApi";
 import CsCustomerDetail from "./CsCustomerDetail";
@@ -85,7 +86,7 @@ export default function CsCustomersSection() {
             ) : error ? (
               <tr><td colSpan={8} style={{ textAlign: "center", padding: 24, color: "#b91c1c" }}>{error}</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={8} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>No customers yet.</td></tr>
+              <tr><td colSpan={8} className="csw-empty-cell"><EmptyUsers/><span>No customers yet.</span></td></tr>
             ) : (
               rows.map((c) => (
                 <tr key={c.id}>

@@ -1,3 +1,4 @@
+import { BookOpen as EmptyBookOpen } from "lucide-react";
 import React, { useEffect, useState } from "react";
 import customerServiceApi from "../../api/customerServiceApi";
 import CsArticleModal from "./CsArticleModal";
@@ -87,17 +88,6 @@ export default function CsKnowledgeBaseSection() {
       </section>
 
       <div className="csw-desktop-only">
-      <div className="csw-section-head">
-        <div>
-          <h2>Knowledge Base</h2>
-          <p>Help articles for your team and customers</p>
-        </div>
-        <div>
-          <button className="primary" onClick={() => openModal("create")}>
-            <i data-lucide="plus" style={{ width: 16, height: 16 }} />New Article
-          </button>
-        </div>
-      </div>
       <div className="csw-filters">
         <label>
           <i data-lucide="search" style={{ width: 16, height: 16 }} />
@@ -108,7 +98,9 @@ export default function CsKnowledgeBaseSection() {
           {STATUS_OPTS.map((s) => (<option key={s} value={s}>{s}</option>))}
         </select>
         <button className="reset" onClick={() => { setSearch(""); setStatus(""); }}>↻ Reset</button>
-      </div>
+      <div className="csw-filter-create"><button className="primary" onClick={() => openModal("create")}>
+            <i data-lucide="plus" style={{ width: 16, height: 16 }} />New Article
+          </button></div></div>
       <div className="csw-table-wrap">
         <table>
           <thead>
@@ -127,7 +119,7 @@ export default function CsKnowledgeBaseSection() {
             ) : error ? (
               <tr><td colSpan={6} style={{ textAlign: "center", padding: 24, color: "#b91c1c" }}>{error}</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={6} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>No articles yet. Create your first article.</td></tr>
+              <tr><td colSpan={6} className="csw-empty-cell"><EmptyBookOpen/><span>No articles yet. Create your first article.</span></td></tr>
             ) : (
               rows.map((a) => (
                 <tr key={a.id}>
