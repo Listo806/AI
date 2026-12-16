@@ -135,7 +135,7 @@ function MobileDonutCard({ title, rows, valueKey, labelKey, center, centerLabel,
 }
 
 export default function FinancialServicesWorkspace() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState("Overview");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -294,10 +294,10 @@ export default function FinancialServicesWorkspace() {
   );
 
   return (
-    <div className={`fsw-page fsw-mobile-view-${mobileView}`}>
+    <div className={`fsw-page fsw-tab-${tab.toLowerCase()} fsw-mobile-view-${mobileView}`}>
       <header className="fsw-header">
         <div>
-          <h1>{t("financialWorkspace.title")}</h1>
+          <h1>{(i18n.resolvedLanguage || i18n.language || "en").startsWith("en") ? "Financial Services" : t("financialWorkspace.title")}</h1>
           <p>{t("financialWorkspace.subtitle")}</p>
         </div>
         <div className="fsw-header-actions">
@@ -425,7 +425,7 @@ export default function FinancialServicesWorkspace() {
         </>
       ) : tab === "Clients" ? (
         <>
-          <section className="fsw-section-title">
+          <div className="fsw-list-toolbar"><section className="fsw-section-title">
             <div>
               <h2>{t("financialWorkspace.clients.title")}</h2>
               <p>{t("financialWorkspace.clients.subtitle")}</p>
@@ -466,7 +466,7 @@ export default function FinancialServicesWorkspace() {
             <button className="fsw-reset" onClick={reset}>
               <Icon name="rotate-ccw" size={14} />{t("financialWorkspace.actions.reset")}
             </button>
-          </div>
+          </div></div>
 
           <div className="fsw-mobile-client-list">
             {loading ? (

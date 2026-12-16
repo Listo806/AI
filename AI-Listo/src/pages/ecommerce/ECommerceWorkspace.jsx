@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   Users,
   UserCheck,
@@ -456,6 +456,8 @@ function ECommerceSubscriptionsUI() {
   const [tab, setTab] = useState("all");
   const [filters, setFilters] = useState({ q: "", plan: "all", billing: "all", paymentStatus: "all", source: "all", language: "all", country: "all", usersRole: "all", seatStatus: "all", from: "", to: "" });
   const [moreFilters, setMoreFilters] = useState(false);
+  const [expanded, setExpanded] = useState(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selected, setSelected] = useState(new Set());
@@ -726,15 +728,15 @@ function ECommerceSubscriptionsUI() {
   }));
 
   return (
-    <div className="cxc-page">
+    <div className="cxc-page ecw-reference">
       {/* cxc-scale shrinks the whole page ~6% per client; kept OFF the modals
           below so their full-screen overlays are never scaled down. */}
       <div className="cxc-scale">
       {/* Header */}
       <div className="cxc-header">
         <div>
-          <h1 className="cxc-title">E-commerce Subscriptions Workspace</h1>
-          <p className="cxc-sub">All registered accounts, subscriptions, and plans — everything in one place.</p>
+          <h1 className="cxc-title">E-commerce Subscriptions</h1>
+          
         </div>
         <div className="cxc-header-actions">
           <button className="cxc-btn" onClick={onExport}><Download size={15} /> Export CSV</button>
@@ -753,70 +755,20 @@ function ECommerceSubscriptionsUI() {
         <Kpi variant="purple" icon={<DollarSign size={18} />} label="MRR (Monthly Recurring)" value={kpis ? usd(kpis.mrr) : "—"} sub="Monthly recurring" />
         <Kpi variant="amber" icon={<TrendingUp size={18} />} label="ARR (Annual Recurring)" value={kpis ? usd(kpis.arr) : "—"} sub="Annual recurring" />
         <Kpi variant="teal" icon={<Percent size={18} />} label="Conversion Rate" value={kpis ? `${kpis.conversionRate}%` : "—"} sub="Registered → Paid" />
-        <Kpi variant="gold" icon={<Gift size={18} />} label="Free Accounts" value={kpis ? kpis.freeAccounts.toLocaleString() : "—"} sub={kpis ? `${kpis.freePctOfTotal}% of total` : ""} subClass="muted" />
-      </div>
 
-      {/* Subscription analytics — ONLY this row changes per the approved desktop/mobile reference. */}
-      <div className="cxc-analytics cxc-subscription-analytics">
-        <article className="cxc-card cxc-plan-rings-card">
-          <div className="cxc-plan-rings-head">
-            <div>
-              <h3>Customers by Plan</h3>
-              <p>Customers by their selected plan.</p>
-            </div>
-            <div className="cxc-active-customers-pill">
-              <Users size={15} />
-              <strong>{activeCustomersByPlan.toLocaleString()} Customers</strong>
-            </div>
-          </div>
-          <div className="cxc-plan-rings-grid">
-            {customersByPlan.map((plan, index) => {
-              const pct = analyticsTotal ? Math.round((plan.count / analyticsTotal) * 1000) / 10 : 0;
-              const toneRows = [
-                { key: plan.label, count: plan.count, color: planRingRows[index].color },
-                { key: "Other", count: Math.max(0, analyticsTotal - plan.count), color: "rgba(148,163,184,.18)" },
-              ];
-              return (
-                <div className={`cxc-plan-ring-item cxc-plan-ring-item--${plan.tone}`} key={plan.key}>
-                  <AnalyticsRing rows={toneRows} total={Math.max(analyticsTotal, 1)} centerValue={plan.count} centerLabel="" size={80} stroke={11} />
-                  <strong>{plan.label}</strong>
-                  <span>{pct}%</span>
-                </div>
-              );
-            })}
-          </div>
-        </article>
-
-        <AnalyticsBreakdownCard
-          className="cxc-status-card"
-          title="Customer Status"
-          subtitle="Where your customers stand"
-          icon={<Users size={22} />}
-          rows={customerStatusRows}
-          total={analyticsTotal}
-        />
-
-        <AnalyticsBreakdownCard
-          className="cxc-activity-card"
-          title="Customer Activity"
-          subtitle="Based on last 30 days"
-          icon={<Zap size={22} />}
-          rows={customerActivityRows}
-          total={analyticsTotal}
-        />
-
-        <AnalyticsBreakdownCard
-          className="cxc-workspace-card"
-          title="Workspace Opportunity"
-          subtitle="Your workspace upsell potential"
-          icon={<Rocket size={22} />}
-          rows={workspaceOpportunityRows}
-          total={analyticsTotal}
-        />
       </div>
 
       {/* Tabs + filters panel */}
       <div className="cxc-panel">
+        <div className="ecw-toolbar">
+          <div className="cxc-search">
+            <Search size={15} color="#94a3b8" />
+            <input value={filters.q} onChange={(e) => setFilter("q", e.target.value)} placeholder="Search by name, email or company" />
+          </div>
+          <button className="cxc-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen(v => !v)}><Filter size={15}/> Filters <ChevronDown size={14}/></button>
+          <div className="ecw-email"><button className="cxc-btn" disabled={!selected.size} onClick={() => { if (selectedRows.length === 1) setSendEmailFor(selectedRows[0]); else bulkEmail(); }}><Mail size={15}/> Send Email</button><button className="cxc-btn" disabled={!selected.size} onClick={bulkEmail}><Mail size={15}/> Bulk Email ({selected.size})</button></div>
+        </div>
+        <div hidden={!filterOpen} className="ecw-filter-panel">
         <div className="cxc-tabs">
           {TABS.map((tb) => {
             const TabIcon = tb.Icon;
@@ -841,10 +793,6 @@ function ECommerceSubscriptionsUI() {
           })}
         </div>
         <div className="cxc-filters">
-          <div className="cxc-search">
-            <Search size={15} color="#94a3b8" />
-            <input value={filters.q} onChange={(e) => setFilter("q", e.target.value)} placeholder="Search by name, email or company" />
-          </div>
           <div className="cxc-mobile-filter cxc-mobile-filter--plan">
             <Layers3 className="cxc-mobile-filter-icon" size={18} aria-hidden="true" />
             <select className="cxc-select" value={filters.plan} onChange={(e) => setFilter("plan", e.target.value)}>
@@ -949,6 +897,7 @@ function ECommerceSubscriptionsUI() {
         </div>
       </div>
 
+      </div>
       {/* Table (full width) */}
       <div className="cxc-panel">
         {selected.size > 0 && (
@@ -966,102 +915,14 @@ function ECommerceSubscriptionsUI() {
           </div>
         )}
         <div className="cxc-table-wrap">
-          <table className="cxc-table">
-            <thead>
-              <tr>
-                <th style={{ width: 36 }}><input type="checkbox" checked={allChecked} onChange={toggleAll} /></th>
-                <th>Customer</th>
-                <th>Plan &amp; Pricing<small>Billing Cycle</small></th>
-                <th>Seats / Users</th>
-                <th>Next Billing</th>
-                <th>Payment Status</th>
-                <th>Source</th>
-                <th>Country</th>
-                <th>Registered<small>Date &amp; Time</small></th>
-                <th>Last Active</th>
-                <th>LTV<small>Total Revenue</small></th>
-                <th style={{ textAlign: "right" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr className="cxc-table-state-row">
-                  <td className="cxc-table-state-cell" colSpan={12}>Loading…</td>
-                </tr>
-              )}
-              {!loading && rows.length === 0 && (
-                <tr className="cxc-table-state-row">
-                  <td className="cxc-table-state-cell" colSpan={12}>
-                    No customers match these filters.
-                  </td>
-                </tr>
-              )}
-              {!loading && rows.map((r) => {
-                const st = r.status;
-                return (
-                  <tr key={r.id}>
-                    <td><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggleSelect(r.id)} /></td>
-                    <td>
-                      <div className="cxc-cust-cell">
-                        <div className="cxc-avatar" style={{ background: avatarColor(r.email) }}>{initials(r.name, r.email)}</div>
-                        <div>
-                          <div className="cxc-cust-name">{r.name || "—"}</div>
-                          <div className="cxc-cust-email">{r.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div className="cxc-plan-badge">
-                        {getCustomerPlanLabel(r)}
-                        {normalizeCustomerPlan(r) === "business" && <span className="cxc-pop">POPULAR</span>}
-                      </div>
-
-                      {normalizeCustomerPlan(r) === "free" ? (
-                        <div className="cxc-sub-date">No billing</div>
-                      ) : ["solo", "business", "scale"].includes(normalizeCustomerPlan(r)) ? (
-                        <div className="cxc-muted" style={{ fontSize: 12 }}>
-                          {usd(
-                            r.recurring_amount ||
-                              (normalizeCustomerPlan(r) === "solo"
-                                ? 197
-                                : normalizeCustomerPlan(r) === "business"
-                                  ? 347
-                                  : 497)
-                          )} / {r.billing_cycle === "annual" || r.billing === "annual" ? "year" : "month"}
-                        </div>
-                      ) : (
-                        <div className="cxc-sub-date" />
-                      )}
-                    </td>
-                    <td className="cxc-mono">{r.seat_count ?? 0} / {r.seats_limit ?? "—"}</td>
-                    <td>
-                      {r.next_billing ? <>{fmtDate(r.next_billing)}<div className="cxc-sub-date">{relDays(r.next_billing)}</div></> : <span className="cxc-muted">—</span>}
-                    </td>
-                    <td><span className={`cxc-badge ${st}`}>{getCustomerStatusLabel(r, st)}</span></td>
-                    <td>{r.source_label || "—"}</td>
-                    <td><CountryCell code={r.country} state={r.state} /></td>
-                    <td>{fmtDate(r.registered_at || r.created_at)}<div className="cxc-sub-date">{fmtTime(r.registered_at || r.created_at)}</div></td>
-                    <td>{r.last_seen_at ? <>{fmtDate(r.last_seen_at)}<div className="cxc-sub-date">{fmtTime(r.last_seen_at)}</div></> : <span className="cxc-muted">—</span>}</td>
-                    <td className="cxc-ltv">{usd(r.ltv)}</td>
-                    <td>
-                      <div className="cxc-row-actions">
-                        <button className="cxc-btn cxc-btn-sm" onClick={() => setDetail({ id: r.id, tab: "overview" })}><Eye size={14} /> View</button>
-                        <div className="cxc-menu-wrap">
-                          <button className="cxc-icon-btn" title="More" onClick={() => setRowMenu(rowMenu === r.id ? null : r.id)}><MoreHorizontal size={15} /></button>
-                          <Menu open={rowMenu === r.id} onClose={() => setRowMenu(null)} className="up-right down">
-                            <button className="cxc-menu-item" onClick={() => { setRowMenu(null); setDetail({ id: r.id, tab: "overview" }); }}>Edit customer</button>
-                            <button className="cxc-menu-item" onClick={() => { setRowMenu(null); setChangePlanFor(r); }}>Change plan</button>
-                            <button className="cxc-menu-item" onClick={() => { setRowMenu(null); setDetail({ id: r.id, tab: "payments" }); }}>View payments</button>
-                            <button className="cxc-menu-item" onClick={() => { setRowMenu(null); onDeactivate(r); }}>Deactivate</button>
-                            <button className="cxc-menu-item danger" onClick={() => { setRowMenu(null); onDelete(r); }}>Delete</button>
-                          </Menu>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+          <table className="cxc-table ecw-reference-table">
+            <thead><tr><th><input aria-label="Select page" type="checkbox" checked={allChecked} onChange={toggleAll}/></th>{["Customer","Source","Subscription","Status","Country","Registered","Last Active"].map(t=><th key={t}>{t}</th>)}</tr></thead>
+            <tbody>{loading ? <tr><td colSpan={8}>Loading…</td></tr> : !rows.length ? <tr><td colSpan={8}>No customers match these filters.</td></tr> : rows.map(r=><Fragment key={r.id}><tr>
+              <td><input aria-label={`Select ${r.email}`} type="checkbox" checked={selected.has(r.id)} onChange={()=>toggleSelect(r.id)}/></td>
+              <td><button className="ecw-customer" aria-expanded={expanded===r.id} onClick={()=>setExpanded(v=>v===r.id?null:r.id)}>{expanded===r.id?<ChevronDown size={16}/>:<ChevronRight size={16}/>}<span className="cxc-avatar" style={{background:avatarColor(r.email)}}>{initials(r.name,r.email)}</span><span><strong>{r.name||"—"}</strong><small>{r.email}</small></span></button></td>
+              <td>{r.source_label||"—"}</td><td>{normalizeCustomerPlan(r)==="free"?"Free":r.recurring_amount!=null?`${usd(r.recurring_amount)}/${r.billing_cycle==="annual"||r.billing==="annual"?"yr":"mo"}`:getCustomerPlanLabel(r)}</td><td>{getCustomerStatusLabel(r,r.status)}</td><td><CountryCell code={r.country} state={r.state}/></td>
+              {[r.registered_at||r.created_at,r.last_seen_at].map((d,i)=><td key={i}>{d?fmtDate(d):"—"}{d&&<div className="cxc-sub-date">{fmtTime(d)}</div>}</td>)}
+            </tr>{expanded===r.id&&<tr><td colSpan={8} className="ecw-detail-cell"><WorkspaceInline row={r} onChanged={load} onView={tab=>setDetail({id:r.id,tab})} onPlan={()=>setChangePlanFor(r)} onDeactivate={()=>onDeactivate(r)} onDelete={()=>onDelete(r)}/></td></tr>}</Fragment>)}</tbody>
           </table>
         </div>
 
@@ -1085,6 +946,66 @@ function ECommerceSubscriptionsUI() {
           </div>
         </div>
       </div>
+      <details className="ecw-extra"><summary>Subscription analytics</summary>        <Kpi variant="gold" icon={<Gift size={18} />} label="Free Accounts" value={kpis ? kpis.freeAccounts.toLocaleString() : "—"} sub={kpis ? `${kpis.freePctOfTotal}% of total` : ""} subClass="muted" />      {/* Subscription analytics — ONLY this row changes per the approved desktop/mobile reference. */}
+      <div className="cxc-analytics cxc-subscription-analytics">
+        <article className="cxc-card cxc-plan-rings-card">
+          <div className="cxc-plan-rings-head">
+            <div>
+              <h3>Customers by Plan</h3>
+              <p>Customers by their selected plan.</p>
+            </div>
+            <div className="cxc-active-customers-pill">
+              <Users size={15} />
+              <strong>{activeCustomersByPlan.toLocaleString()} Customers</strong>
+            </div>
+          </div>
+          <div className="cxc-plan-rings-grid">
+            {customersByPlan.map((plan, index) => {
+              const pct = analyticsTotal ? Math.round((plan.count / analyticsTotal) * 1000) / 10 : 0;
+              const toneRows = [
+                { key: plan.label, count: plan.count, color: planRingRows[index].color },
+                { key: "Other", count: Math.max(0, analyticsTotal - plan.count), color: "rgba(148,163,184,.18)" },
+              ];
+              return (
+                <div className={`cxc-plan-ring-item cxc-plan-ring-item--${plan.tone}`} key={plan.key}>
+                  <AnalyticsRing rows={toneRows} total={Math.max(analyticsTotal, 1)} centerValue={plan.count} centerLabel="" size={80} stroke={11} />
+                  <strong>{plan.label}</strong>
+                  <span>{pct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+
+        <AnalyticsBreakdownCard
+          className="cxc-status-card"
+          title="Customer Status"
+          subtitle="Where your customers stand"
+          icon={<Users size={22} />}
+          rows={customerStatusRows}
+          total={analyticsTotal}
+        />
+
+        <AnalyticsBreakdownCard
+          className="cxc-activity-card"
+          title="Customer Activity"
+          subtitle="Based on last 30 days"
+          icon={<Zap size={22} />}
+          rows={customerActivityRows}
+          total={analyticsTotal}
+        />
+
+        <AnalyticsBreakdownCard
+          className="cxc-workspace-card"
+          title="Workspace Opportunity"
+          subtitle="Your workspace upsell potential"
+          icon={<Rocket size={22} />}
+          rows={workspaceOpportunityRows}
+          total={analyticsTotal}
+        />
+      </div>
+
+</details>
       </div>{/* end cxc-scale */}
 
       {detail.id && (
@@ -1108,6 +1029,23 @@ function ECommerceSubscriptionsUI() {
 }
 
 /* ---------------- Centered Customer Details modal (matches reference) ---------------- */
+
+function WorkspaceInline({row,onChanged,onView,onPlan,onDeactivate,onDelete}) {
+  const [data,setData]=useState(null), [error,setError]=useState(""), [panels,setPanels]=useState({}), [form,setForm]=useState({name:"",phone:"",language:"en"}), [busy,setBusy]=useState(false);
+  const reload=useCallback(()=>{setError("");getCustomerDetail(row.id).then(d=>{setData(d);setForm({name:d.customer?.name||"",phone:d.customer?.phone||"",language:d.customer?.language||"en"});}).catch(e=>setError(e.message||"Unable to load customer"));},[row.id]);
+  useEffect(()=>{reload();},[reload]);
+  const c=data?.customer||row, sub=data?.subscription, payments=data?.payments||[];
+  const toggle=k=>setPanels(p=>({...p,[k]:!p[k]}));
+  const save=async e=>{e.preventDefault();setBusy(true);try{await updateCustomerInfo(row.id,form);toggle("edit");reload();onChanged();}catch(e){setError(e.message||"Could not save changes");}finally{setBusy(false);}};
+  return <div className="ecw-inline">{error&&<div role="alert">{error} <button onClick={reload}>Retry</button></div>}<div className="ecw-columns">
+    <section><strong>Contact</strong><a href={`mailto:${c.email}`}>{c.email}</a>{c.phone&&<span>{c.phone}</span>}<button className="ecw-link" disabled={!data} onClick={()=>toggle("edit")}>Edit Customer</button></section>
+    <section><strong>Subscription</strong><span>{sub?.plan||getCustomerPlanLabel(row)} {sub&&`${usd(sub.recurringAmount)} / ${sub.billingCycle||"—"}`}</span><span>Next billing {sub?.nextBillingDate?fmtDate(sub.nextBillingDate):"—"} · {c.seat_count??row.seat_count??"—"} users</span><div className="ecw-links"><button className="ecw-link" onClick={()=>toggle("payment")}>Update Payment</button><button className="ecw-link" onClick={()=>toggle("team")}>Manage Users</button></div></section>
+    <section><strong>Orders &amp; Payments</strong>{!data?<span>{error?"Payment history unavailable":"Loading…"}</span>:!payments.length?<span>No recorded payments.</span>:payments.map((p,i)=><div className="ecw-order" key={p.id||i}><button className="ecw-link" onClick={()=>onView("payments")}><ChevronRight size={14}/> {p.reference||p.id||"Payment"}</button><span>{fmtDate(p.payment_date||p.created_at)}</span><strong>{usd(p.amount)} {p.currency||"USD"}</strong><PayStatusBadge status={p.status}/></div>)}</section></div>
+    <div className="ecw-inline-panels">{panels.edit&&<form className="ecw-inline-card" onSubmit={save}><strong>Edit Customer</strong>{["name","phone"].map(k=><label key={k}>{k==="name"?"Name":"Phone"}<input className="cxc-input" value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))}/></label>)}<label>Language<select className="cxc-input" value={form.language} onChange={e=>setForm(f=>({...f,language:e.target.value}))}><option value="en">English</option><option value="es">Spanish</option><option value="pt">Portuguese</option></select></label><div className="ecw-links"><button type="button" className="cxc-btn" onClick={()=>toggle("edit")}>Cancel</button><button className="cxc-btn cxc-btn-primary" disabled={busy}>Save Changes</button></div></form>}
+    {panels.payment&&<section className="ecw-inline-card"><strong>Update Payment</strong><span>Payment history</span><button className="cxc-btn cxc-btn-primary" onClick={()=>onView("payments")}>View payments</button><button className="cxc-btn" onClick={()=>toggle("payment")}>Cancel</button></section>}
+    {panels.team&&<section className="ecw-inline-card"><strong>Manage Users</strong><TeamSeatsPanel customerId={row.id}/><button className="cxc-btn" onClick={()=>toggle("team")}>Close</button></section>}</div>
+    <div className="ecw-links ecw-secondary"><button className="ecw-link" onClick={()=>onView("overview")}>View details</button><button className="ecw-link" onClick={onPlan}>Change plan</button><button className="ecw-link" onClick={onDeactivate}>Deactivate</button><button className="ecw-link" onClick={onDelete}>Delete</button></div></div>;
+}
 
 function UsageBar({
   label,
@@ -2376,12 +2314,12 @@ function AddCustomerModal({ onClose, onSuccess }) {
   };
   return (
     <div className="cxc-modal-overlay" onClick={onClose}>
-      <div className="cxc-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="cxc-modal-head"><h3 className="cxc-modal-title">Add Customer</h3><button className="cxc-drawer-close" onClick={onClose}>×</button></div>
-        <div className="cxc-field"><label>Full name</label><input className="cxc-input" value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
-        <div className="cxc-field"><label>Email address</label><input className="cxc-input" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
+      <div className="cxc-modal ecw-add-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="cxc-modal-head"><h3 className="cxc-modal-title"><UserCheck size={24}/> Add Customer</h3><button className="cxc-drawer-close" onClick={onClose}>×</button></div>
+        <h4>Contact information</h4><div className="cxc-field"><label>Full name</label><input className="cxc-input" value={form.name} onChange={(e) => set("name", e.target.value)} /></div>
+        <div className="ecw-add-grid"><div className="cxc-field"><label>Email address</label><input className="cxc-input" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
         <div className="cxc-field"><label>Phone</label><input className="cxc-input" value={form.phone} onChange={(e) => set("phone", e.target.value)} /></div>
-        <div className="cxc-field"><label>Plan</label>
+        </div><h4>Account settings</h4><div className="ecw-add-grid"><div className="cxc-field"><label>Plan</label>
           <select className="cxc-input" value={form.plan} onChange={(e) => set("plan", e.target.value)}>
             {PLAN_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
@@ -2391,7 +2329,7 @@ function AddCustomerModal({ onClose, onSuccess }) {
             <option value="en">English</option><option value="es">Spanish</option><option value="pt">Portuguese</option>
           </select>
         </div>
-        {error && <div className="cxc-error">{error}</div>}
+        </div>{error && <div className="cxc-error">{error}</div>}
         <div className="cxc-note">Creates an account with a random password. Paid plans are recorded as registered until the customer pays.</div>
         <div className="cxc-modal-foot">
           <button className="cxc-btn" onClick={onClose}>Cancel</button>

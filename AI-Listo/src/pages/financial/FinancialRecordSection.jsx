@@ -87,7 +87,7 @@ export default function FinancialRecordSection({
 
   return (
     <>
-      <section className="fsw-section-title">
+      <div className="fsw-list-toolbar"><section className="fsw-section-title">
         <div>
           <h2>{title}</h2>
           <p>{subtitle}</p>
@@ -122,7 +122,7 @@ export default function FinancialRecordSection({
         <button className="fsw-reset" onClick={() => { setSearch(""); setStatus(""); }}>
           <RotateCcw size={14} />{t("financialWorkspace.actions.reset")}
         </button>
-      </div>
+      </div></div>
 
       <div className="fsw-mobile-record-list">
         {loading ? (

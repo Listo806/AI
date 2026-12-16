@@ -40,7 +40,8 @@ function fmtDate(v) {
 }
 
 export default function FinancialDocumentsSection() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [showUpload, setShowUpload] = useState(true);
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -161,8 +162,9 @@ export default function FinancialDocumentsSection() {
 
       {error && <div style={ST.error}>{error}</div>}
 
+      <button type="button" className="fsw-upload-toggle" onClick={() => setShowUpload(v => !v)} aria-expanded={showUpload}><UploadCloud size={18}/> {(i18n.resolvedLanguage || i18n.language || "en").startsWith("en") ? "Upload Document" : t("financialWorkspace.documents.upload")}</button>
       {/* Upload card */}
-      <div className="fsw-doc-mobile-upload-card" style={ST.uploadCard}>
+      <div className="fsw-doc-mobile-upload-card" data-collapsed={!showUpload} style={ST.uploadCard}>
         <div className="fsw-doc-mobile-upload-row" style={ST.uploadRow}>
           <label className="fsw-doc-mobile-file-label" style={ST.fileLabel}>
             <UploadCloud size={16} />
@@ -206,13 +208,14 @@ export default function FinancialDocumentsSection() {
           <button className="fsw-doc-mobile-upload-btn" style={ST.uploadBtn} disabled={uploading || !file} onClick={upload}>
             {uploading ? t("financialWorkspace.documents.uploading") : t("financialWorkspace.documents.upload")}
           </button>
+          <button type="button" className="fsw-upload-cancel" disabled={uploading} onClick={() => setShowUpload(false)}>{t("common.cancel", {defaultValue:"Cancel"})}</button>
         </div>
         <small className="fsw-doc-mobile-hint" style={ST.hint}>{t("financialWorkspace.documents.hint")}</small>
       </div>
 
       {/* Search */}
       <div className="fsw-doc-mobile-search" style={ST.searchWrap}>
-        <Search size={14} style={{ color: "#94a3b8" }} />
+        <div className="fsw-doc-search-field"><Search size={16} style={{ color: "#64748b" }} />
         <input
           className="fsw-doc-mobile-search-input" style={ST.searchInput}
           placeholder={t("financialWorkspace.documents.search")}
@@ -220,6 +223,7 @@ export default function FinancialDocumentsSection() {
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && load(search)}
         />
+        </div>
         <button className="fsw-doc-mobile-search-btn" style={ST.searchBtn} onClick={() => load(search)}>{t("common.search")}</button>
       </div>
 

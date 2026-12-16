@@ -1849,7 +1849,6 @@ body #root .properties-page .card-actions-trigger {
 .properties-page.real-estate-workspace {
   width: 100%;
   padding: 0 4px 22px;
-  background: #fff;
   color: #111827;
 }
 
@@ -4479,4 +4478,109 @@ body.crm-dark #root .properties-page .re-pagination-controls select{color: #4b55
     grid-template-columns: repeat(2,1fr);
     gap: 8px 0;
   }
+}
+/* Desktop reference layout; existing mobile workspace remains available. */
+.re-reference-desktop {display:none;}
+@media (min-width:1025px){
+body #root .properties-page.re-reference-layout {--re-purple:#0047ff; min-width:0;}
+.re-reference-layout .re-reference-desktop{display:block;}
+.re-reference-layout .re-reference-legacy{display:none;}
+body #root .re-reference-layout .re-workspace-header{display:flex;align-items:center;flex-direction:row;gap:16px;margin-bottom:22px;padding:0;}
+body #root .re-reference-layout .re-title-icon{background:transparent;border:0;color:#0047ff;width:36px;height:36px;}
+.re-reference-layout .re-title-icon svg{width:32px;height:32px;}
+body #root .re-reference-layout .re-title-wrap h1{font-size:28px;font-weight:750;}
+.re-reference-layout .re-title-wrap p{display:none;}
+body #root .re-reference-layout .re-header-actions{gap:12px;}
+body #root .re-reference-layout :is(.re-actions-btn,.re-add-property,.re-header-range,.re-more-filter-btn,.re-icon-tool){height:42px;min-height:42px;padding:0 15px;font-size:14px;border-radius:9px;}
+body #root .re-reference-layout .re-add-property{background:#0047ff;color:white;border-color:#0047ff;}
+.re-reference-layout .re-header-range{display:flex;align-items:center;gap:8px;border:1px solid var(--re-border,#d4dae4);}
+.re-reference-layout .re-header-range select{border:0;background:transparent;color:inherit;}
+body #root .re-reference-layout nav.re-tabs-desktop{background: #fff;display:flex;justify-content:space-between;border:1px solid var(--re-border,#d4dae4);border-radius:10px;min-height:54px;margin-bottom:22px;overflow-x:auto;gap:0;}
+body #root .re-reference-layout .re-tabs-desktop button{flex:1;white-space:nowrap;padding:0 10px;font-size:clamp(12px,1.1vw,17px);font-weight:650;min-height:52px;}
+body #root .re-reference-layout .re-tabs-desktop button.active{color:#0047ff;background:transparent;}
+body #root .re-reference-layout .re-tabs-desktop button.active::after{background:#0047ff;left:0;right:0;height:4px;}
+.re-reference-layout .re-reference-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:28px 0 24px;}
+.re-reference-layout .re-reference-kpis button,.re-reference-layout .re-reference-panels article{border:1px solid var(--re-border,#d4dae4);background:var(--re-card,#fff);color:inherit;border-radius:11px;padding:18px;}
+.re-reference-layout .re-reference-kpis button{min-height:112px;cursor:pointer;}
+.re-reference-layout .re-reference-kpis span{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px;text-align:left;}
+.re-reference-layout .re-reference-kpis svg,.re-reference-layout .re-reference-panels h2 svg{color:#0047ff;flex-shrink:0;}
+.re-reference-layout .re-reference-kpis strong{display:block;font-size:38px;text-align:center;margin-top:12px;}
+.re-reference-layout .re-reference-panels{display:grid;grid-template-columns:2fr 1fr;gap:14px;}
+.re-reference-layout .re-reference-panels article{min-width:0;min-height:210px;}
+.re-reference-layout .re-reference-panels h2{display:flex;align-items:center;gap:10px;font-size:20px;margin-bottom:18px;}
+.re-reference-layout .re-reference-panels p{padding:10px 0;}
+.re-reference-layout .re-reference-link{border:0;background:transparent;color:#0047ff;text-decoration:underline;cursor:pointer;display:block;margin:10px auto;font-size:15px;}
+.re-reference-layout .re-reference-toolbar{display:flex;gap:14px;align-items:center;margin-bottom:20px;}
+.re-reference-layout .re-reference-search{flex:1;min-width:100px;display:flex;align-items:center;gap:12px;border:1px solid var(--re-border,#d4dae4);border-radius:9px;padding:0 14px;height:44px;color:var(--re-muted,#64748b);}
+.re-reference-layout .re-reference-search input{width:100%;border:0;background:transparent;color:var(--re-text,#111827);outline:none;font-size:15px;}
+.re-reference-layout .re-reference-toolbar button,.re-reference-layout .re-reference-popover select{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--re-border,#d4dae4);background:var(--re-card,#fff);color:inherit;border-radius:9px;height:44px;padding:0 15px;font-size:14px;cursor:pointer;white-space:nowrap;}
+.re-reference-layout .re-reference-filter{position:relative;}
+.re-reference-layout .re-reference-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;min-width:240px;background:var(--re-card,#fff);border:1px solid var(--re-border,#d4dae4);border-radius:12px;padding:16px;box-shadow:0 8px 24px #0002;display:grid;gap:12px;}
+.re-reference-layout .re-reference-popover label{display:grid;gap:8px;}
+.re-reference-layout .re-reference-popover button,.re-reference-layout .re-reference-segments button.active{color:#0047ff;border-color:#0047ff;}
+.re-reference-layout .re-reference-segments{display:flex;gap:2px;}
+.re-reference-layout .re-reference-table{border:1px solid var(--re-border,#d4dae4);border-radius:11px;overflow:auto;background:var(--re-card,#fff);}
+.re-reference-layout .re-reference-table table{width:100%;border-collapse:collapse;table-layout:auto;text-align:left;}
+.re-reference-layout .re-reference-table th{background:var(--re-soft,#f1f3f6);color:var(--re-muted,#475569);font-weight:650;font-size:15px;padding:15px 20px;white-space:nowrap;}
+.re-reference-layout .re-reference-table td{padding:15px 20px;border-top:1px solid var(--re-border,#d4dae4);font-size:14px;overflow-wrap:anywhere;}
+.re-reference-layout .re-reference-empty{min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;color:var(--re-muted,#64748b);font-size:19px;}
+.re-reference-layout .re-reference-panels .re-reference-table{border:0;}
+.re-reference-layout .re-reference-panels .re-reference-empty{min-height:65px;font-size:16px;}
+.re-reference-layout .re-reference-panels .re-reference-empty svg{display:none;}
+.re-reference-layout .re-reference-panels th,.re-reference-layout .re-reference-panels td{padding:10px;font-size:13px;}
+.re-reference-layout .re-reference-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--re-border,#d4dae4);border-radius:12px;margin-bottom:18px;padding:12px 0;}
+.re-reference-layout .re-reference-summary div{padding:0 24px;border-right:1px solid var(--re-border,#d4dae4);display:grid;gap:5px;}
+.re-reference-layout .re-reference-summary div:last-child{border:0;}
+.re-reference-layout .re-reference-summary span{color:var(--re-muted,#64748b);font-size:14px;}
+.re-reference-layout .re-reference-summary strong{font-size:22px;}
+body #root .re-reference-layout > .re-metrics-grid{display:none!important;}
+body #root .re-reference-layout .re-filter-toolbar{display:flex;gap:12px;padding:0 0 20px;background:transparent;}
+body #root .re-reference-layout .re-filter-toolbar > .re-compact-select,body #root .re-reference-layout .re-filter-toolbar > .re-price-range,body #root .re-reference-layout .re-toolbar-spacer{display:none!important;}
+body #root .re-reference-layout .re-search-field{flex:1;min-width:100px;height:42px;}
+body #root .re-reference-layout .re-search-field input{font-size:14px;}
+body #root .re-reference-layout .re-view-toggle{height:42px;}
+body #root .re-reference-layout .re-view-toggle button.active{background:#0047ff;color:white;}
+body #root .re-reference-layout .re-more-filter-popover{width:350px;max-width:80vw;}
+.re-reference-layout .re-reference-property-fields{display:grid;gap:8px;}
+.re-reference-layout .re-reference-property-fields label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:8px;}
+.re-reference-layout .re-reference-property-fields .re-compact-select{width:100%;}
+.re-reference-layout .re-reference-price{display:flex;gap:6px;min-width:0;}
+.re-reference-layout .re-reference-price input{width:50%;min-width:0;}
+body #root .re-reference-layout .re-empty-card{min-height:260px;display:grid;place-items:center;font-size:18px;grid-column:1/-1;}
+/* Keep additional legacy analytics accessible on mobile only. */
+}
+@media(max-width:1024px){body #root .re-reference-layout .re-filter-toolbar > .re-compact-select{display:flex!important;}body #root .re-reference-layout .re-filter-toolbar > .re-price-range{display:none!important;}}
+
+/* Real Estate reference refinement v2 — desktop only. */
+@media (min-width:1025px) {
+  body #root .re-reference-layout .re-header-range { order:-1; background: #fff;}
+  body #root .re-reference-layout .re-reference-kpis button { min-width:0; padding:16px 12px; container-type:inline-size; }
+  body #root .re-reference-layout .re-reference-kpis strong { font-size:clamp(18px, 12cqi, 38px); line-height:1.2; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  body #root .re-reference-layout .re-reference-kpis span { font-size:15px; }
+  body #root .re-reference-layout .re-reference-panels article { min-height:220px; }
+  body #root .re-reference-layout .re-reference-panels article:last-child p { padding:6px 0; margin:0; }
+  body #root .re-reference-layout .re-reference-panels article:last-child .re-reference-link { margin:5px auto; }
+  body #root .re-reference-layout .re-filter-toolbar { gap:12px; margin-bottom:0; padding-bottom:18px; align-items:center; }
+  body #root .re-reference-layout .re-filter-toolbar > .re-icon-tool { width:auto; min-width:100px; flex:0 0 auto; display:inline-flex; gap:8px; }
+  body #root .re-reference-layout .re-filter-toolbar > .re-icon-tool svg { display:block; flex-shrink:0; }
+  body #root .re-reference-layout .re-view-toggle { flex:0 0 auto; width:auto; }
+  body #root .re-reference-layout .re-view-toggle button { min-width:68px; padding:0 12px; font-size:14px; gap:7px; }
+  body #root .re-reference-layout .re-more-filter-btn { min-width:112px; white-space:nowrap; }
+  body #root .re-reference-layout .re-more-filter-btn.is-open { border-color:#0047ff; box-shadow:0 0 0 1px #0047ff; }
+  body #root .re-reference-layout .re-more-filter-popover { top:calc(100% + 10px); right:0; width:400px; max-width:calc(100vw - 260px); padding:16px; gap:10px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); border-radius:14px; background:var(--re-card,#fff); }
+  body #root .re-reference-layout .re-reference-property-fields { display:grid; grid-column:1/-1; gap:10px; }
+  body #root .re-reference-layout .re-reference-property-fields label { display:grid; grid-template-columns:112px minmax(0,1fr); align-items:center; text-align:left; }
+  body #root .re-reference-layout .re-more-filter-popover label { font-size:13px; color:var(--re-text,#111827); text-align:left; }
+  body #root .re-reference-layout .re-more-filter-popover .re-compact-select { width:100%; min-width:0; height:38px; padding:0; border:0; background:transparent; }
+  body #root .re-reference-layout .re-more-filter-popover .re-compact-select > svg { display:none; }
+  body #root .re-reference-layout .re-more-filter-popover select, body #root .re-reference-layout .re-reference-price input { box-sizing:border-box; width:100%; min-width:0; height:38px; padding:0 10px; border:1px solid var(--re-border,#d4dae4); border-radius:8px; font-size:13px; color:var(--re-text,#111827); background:var(--re-card,#fff); }
+  body #root .re-reference-layout .re-reference-price { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  body #root .re-reference-layout .re-more-filter-actions { border-top:1px solid var(--re-border,#d4dae4); padding-top:12px; margin-top:3px; }
+  body #root .re-reference-layout .re-more-filter-actions button { height:38px; min-width:100px; justify-content:center; font-size:13px; border-radius:8px; }
+  body #root .re-reference-layout .re-more-filter-actions button.primary { background:#0047ff; border-color:#0047ff; color:white; }
+  body #root .re-reference-layout .re-properties-grid:not(.re-properties-list) { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:14px; }
+  body #root .re-reference-layout .re-properties-grid:not(.re-properties-list) .re-property-media { height:155px; }
+  body #root .re-reference-layout .re-properties-grid:not(.re-properties-list) .re-property-body { padding:12px; }
+  body #root .re-reference-layout .re-properties-grid:not(.re-properties-list) .re-property-address { font-size:13px; }
+  body #root .re-reference-layout .re-reference-property-analytics { display:none!important; }
 }

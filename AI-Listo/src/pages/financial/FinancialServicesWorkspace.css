@@ -1779,3 +1779,117 @@
   }
   .fsw-mobile-ai-input{min-height: 48px;}
 }
+
+/* Financial Services desktop reference layout. Mobile rules remain unchanged. */
+.fsw-report-selector,.fsw-upload-toggle,.fsw-upload-cancel{display:none}
+.fsw-list-toolbar{display:contents}
+@media(min-width:1025px){
+.fsw-page{max-width:100%;min-width:0;background:#F6F8FC;padding:18px 20px 30px;min-height:calc(100vh - 60px);color:#101828}
+.fsw-page .fsw-header{margin-bottom:24px;gap:16px;flex-wrap:wrap}
+.fsw-page .fsw-header h1{font-size:28px;font-weight:700;margin:0}
+.fsw-page .fsw-header p{display:none}
+.fsw-page .fsw-header-actions{margin-left:auto;gap:12px;max-width:100%}
+.fsw-page .fsw-global-search{width:clamp(250px,33vw,560px);height:42px;border-color:#dce1e8}
+.fsw-page .fsw-global-search input,.fsw-page .fsw-search input{font-size:13px;min-width:0}
+.fsw-page .fsw-new,.fsw-page .fsw-section-actions .primary{background:#0058f5!important;height:42px;padding:0 16px;font-size:14px;white-space:nowrap;border-radius:8px}
+.fsw-page:not(.fsw-tab-overview) .fsw-stats{display:none}
+.fsw-page .fsw-stats{gap:12px;margin:0 0 16px}
+.fsw-page .fsw-stat{padding:12px 8px;min-height:124px;text-align:center;box-shadow:none;display:flex;flex-direction:column;justify-content:center}
+.fsw-page .fsw-stat-top{flex-direction:column-reverse;justify-content:center;gap:4px;font-size:13px;min-height:58px}
+.fsw-page .fsw-stat-icon{background:none;color:#0058ff;width:30px;height:30px}
+.fsw-page .fsw-stat strong{font-size:clamp(19px,2vw,32px);overflow-wrap:anywhere;margin:8px 0 0}
+.fsw-page .fsw-stat small{display:none}
+.fsw-page .fsw-tabs{margin:0;padding:0;gap:0;overflow-x:auto;justify-content:space-between}
+.fsw-page .fsw-tabs button{flex:1 0 auto;justify-content:center;height:56px;padding:0 9px;font-size:clamp(12px,1vw,15px);white-space:nowrap;border-bottom-width:3px}
+.fsw-page .fsw-tabs button.active{color:#0058ff;border-bottom-color:#0058ff}
+.fsw-page .fsw-list-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0}
+.fsw-page .fsw-list-toolbar .fsw-section-title{display:contents}
+.fsw-page .fsw-list-toolbar .fsw-section-title>div:first-child{display:none}
+.fsw-page.fsw-tab-transactions .fsw-list-toolbar .fsw-section-title>div:first-child{display:block;flex:0 0 100%;order:-2}
+.fsw-page.fsw-tab-transactions .fsw-section-title h2{font-size:25px}
+.fsw-page.fsw-tab-transactions .fsw-section-title p{font-size:15px}
+.fsw-page .fsw-filters{order:-1;flex:1 1 auto;flex-wrap:wrap;margin:0;gap:8px}
+.fsw-page .fsw-section-actions{margin-left:auto;gap:8px;flex-wrap:wrap}
+.fsw-page .fsw-section-actions button,.fsw-page .fsw-filters button,.fsw-page .fsw-filters select,.fsw-page .fsw-search{height:40px;font-size:13px;padding:0 10px;border-radius:8px;white-space:nowrap}
+.fsw-page .fsw-search{width:clamp(170px,17vw,290px)}
+.fsw-page .fsw-table-wrap{overflow-x:auto;border-color:#dce1e8;border-radius:10px}
+.fsw-page .fsw-table{font-size:13px;min-width:760px}
+.fsw-page .fsw-table th{height:46px;background:#f5f7f9;color:#172033;font-size:12px;padding:0 12px}
+.fsw-page .fsw-table td{padding:12px}
+.fsw-page .fsw-table td[colspan]{height:96px;font-size:14px}
+.fsw-page .fsw-table input[type=checkbox]{width:16px;height:16px;accent-color:#0058ff}
+.fsw-page .fsw-pagination{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px;font-size:13px;min-width:520px}
+.fsw-page .fsw-pagination select{justify-self:end;height:34px;font-size:13px;padding:0 8px}
+.fsw-page .fsw-pagination button{height:32px;min-width:32px}
+.fsw-page .fsw-bottom-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.fsw-page .fsw-panel{min-height:125px;box-shadow:none;padding:12px;min-width:0}
+.fsw-page .fsw-panel-head{flex-wrap:wrap;gap:6px;font-size:13px}
+.fsw-page .fsw-panel-head select{max-width:100%;height:28px}
+.fsw-page .fsw-link{color:#0058ff}
+.fsw-page .fsw-documents,.fsw-page .fsw-reports{padding-top:20px}
+.fsw-page .fsw-documents .fsw-section-title{display:none}
+.fsw-page .fsw-upload-toggle,.fsw-page .fsw-upload-cancel{display:inline-flex;align-items:center;gap:8px;padding:0 16px;height:40px;border:1px solid #dce1e8;border-radius:8px;background:#fff;color:#172033;font-size:14px}
+.fsw-page .fsw-upload-toggle{background:#edf5ff;color:#0058ff;border-color:#b9d4ff;margin-bottom:18px;font-weight:600}
+.fsw-page .fsw-doc-mobile-upload-card[data-collapsed=true]{display:none!important}
+.fsw-page .fsw-doc-mobile-upload-card{padding:18px!important;border-radius:10px!important;gap:12px!important}
+.fsw-page .fsw-doc-mobile-upload-row{gap:12px!important;margin-bottom:10px}
+.fsw-page .fsw-doc-mobile-upload-row input:not([type=file]),.fsw-page .fsw-doc-mobile-upload-row select,.fsw-page .fsw-doc-mobile-file-label,.fsw-page .fsw-doc-mobile-upload-btn{min-height:40px!important;font-size:14px!important}
+.fsw-page .fsw-doc-mobile-hint{display:block;text-align:center;font-size:13px!important}
+.fsw-page .fsw-doc-mobile-search{max-width:520px;margin:20px 0!important}
+.fsw-page .fsw-doc-mobile-empty{min-height:145px;font-size:16px!important}
+.fsw-page .fsw-reports .fsw-section-title{justify-content:flex-start;padding:0 0 18px!important}
+.fsw-page .fsw-reports .fsw-section-title>div{display:none}
+.fsw-page .fsw-report-mobile-tiles{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:16px!important}
+.fsw-page .fsw-report-mobile-tile{text-align:center;min-height:100px;padding:18px 10px!important}
+.fsw-page .fsw-report-mobile-tile-label{text-transform:uppercase;font-size:13px!important;font-weight:700}
+.fsw-page .fsw-report-mobile-tile-value{font-size:30px!important}
+.fsw-page .fsw-report-mobile-tile-note{display:none}
+.fsw-page .fsw-report-selector{display:block;width:min(340px,100%);height:44px;border:1px solid #dce1e8;border-radius:8px;background:#fff;padding:0 12px;margin:18px 0;font-weight:600}
+.fsw-page .fsw-report-mobile-grid{display:block!important}
+.fsw-page .fsw-report-mobile-card{min-height:260px;padding:20px!important}
+.fsw-page .fsw-report-mobile-card-head{font-size:21px!important}
+.fsw-page .fsw-report-mobile-card-body{min-height:180px;display:flex;flex-direction:column;justify-content:center}
+.fsw-page .fsw-report-mobile-grid[data-report="0"]>.fsw-report-mobile-card:not(:nth-child(1)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="1"]>.fsw-report-mobile-card:not(:nth-child(2)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="2"]>.fsw-report-mobile-card:not(:nth-child(3)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="3"]>.fsw-report-mobile-card:not(:nth-child(4)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="4"]>.fsw-report-mobile-card:not(:nth-child(5)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="5"]>.fsw-report-mobile-card:not(:nth-child(6)){display:none!important}
+.fsw-page .fsw-report-mobile-grid[data-report="6"]>.fsw-report-mobile-card:not(:nth-child(7)){display:none!important}
+}
+
+/* v2: reference parity for Documents and Reports, scoped to financial desktop. */
+.fsw-doc-search-field{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.fsw-doc-search-field input{min-width:0;width:100%}
+@media(min-width:1025px){
+body:not(.crm-dark) .crm-root:has(.fsw-page) .crm-main,
+body:not(.crm-dark) .crm-root:has(.fsw-page) .crm-main > .crm-header,
+body:not(.crm-dark) .crm-root:has(.fsw-page) .crm-main > .crm-content{background:#F6F8FC!important}
+body:not(.crm-dark) .crm-root .fsw-page{background:#F6F8FC!important;padding:0!important;max-width:100%;text-align:left}
+.fsw-page .fsw-documents,.fsw-page .fsw-reports{padding-top:22px!important;text-align:left!important;display:block}
+.fsw-page .fsw-upload-toggle{display:flex!important;width:max-content;margin:0 0 18px!important;justify-content:flex-start;font-size:16px;font-weight:700}
+.fsw-page .fsw-doc-mobile-upload-card{gap:12px!important;padding:18px!important}
+.fsw-page .fsw-doc-mobile-upload-row{margin:0!important;gap:12px!important}
+.fsw-page .fsw-doc-mobile-upload-row:first-child .fsw-doc-mobile-input{width:min(260px,100%)}
+.fsw-page .fsw-doc-mobile-select{width:200px}
+.fsw-page .fsw-doc-mobile-file-label{border-style:solid!important;min-width:150px;justify-content:center}
+.fsw-page .fsw-doc-mobile-picker .iw-contact-input,.fsw-page .fsw-doc-mobile-picker .iw-contact-selected{height:40px!important;min-height:40px!important;padding:0 12px!important;display:flex;align-items:center}
+.fsw-page .fsw-doc-mobile-picker .iw-contact-input input{height:38px!important;min-height:0!important;padding:0 6px!important;flex:1;min-width:0}
+.fsw-page .fsw-doc-mobile-hint{color:#64748b!important;margin-top:4px}
+.fsw-page .fsw-doc-mobile-search{border:0!important;background:transparent!important;padding:0!important;max-width:500px!important;gap:12px!important}
+.fsw-page .fsw-doc-search-field{border:1px solid #dce1e8;border-radius:8px;height:40px;padding:0 12px;background:#fff}
+.fsw-page .fsw-doc-mobile-search-btn{height:40px;padding:0 20px!important;font-size:14px!important;color:#101828!important}
+.fsw-page .fsw-doc-mobile-empty{border:1px solid #dce1e8!important;background:#fff!important;color:#64748b!important;justify-content:center;min-height:145px!important}
+.fsw-page .fsw-doc-mobile-empty p{margin:0;font-size:16px}
+.fsw-page .fsw-doc-mobile-empty svg{width:28px;height:28px}
+.fsw-page .fsw-reports .fsw-section-title{display:flex!important;justify-content:flex-start!important;margin:0!important;padding:0 0 20px!important}
+.fsw-page .fsw-reports .fsw-reset{font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px;color:#0058ff}
+.fsw-page .fsw-report-mobile-tile{min-height:104px;justify-content:center;gap:10px!important}
+.fsw-page .fsw-report-mobile-tile-label{font-size:14px!important;letter-spacing:0!important}
+.fsw-page .fsw-report-mobile-tile-value{font-size:32px!important}
+.fsw-page .fsw-report-selector{margin:18px 0 20px!important;font-size:15px}
+.fsw-page .fsw-report-mobile-card{min-height:270px;text-align:left!important;align-items:stretch!important}
+.fsw-page .fsw-report-mobile-card-head{text-align:left!important;font-size:22px!important;margin-bottom:16px!important}
+.fsw-page .fsw-report-mobile-card-body{flex:1;min-height:180px}
+.fsw-page .fsw-report-empty{text-align:center;font-size:16px!important;color:#64748b!important}
+}

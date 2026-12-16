@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import apiClient from "../../api/apiClient";
 import {
   Search,
+  Filter,
   ChevronDown,
   Download,
   Plus,
@@ -49,13 +50,16 @@ import {
 
 export default function PropertiesPage() {
   const { t } = useTranslation();
+  const [desktopQuery, setDesktopQuery] = useState("");
+  const [desktopFilters, setDesktopFilters] = useState(false);
+  const [documentFilter, setDocumentFilter] = useState("all");
   const [viewMode, setViewMode] = useState("grid");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [headerActionsOpen, setHeaderActionsOpen] = useState(false);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 1024px)").matches
       ? "overview"
-      : "properties",
+      : "overview",
   );
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [workspaceData, setWorkspaceData] = useState({
@@ -886,6 +890,8 @@ export default function PropertiesPage() {
   })();
 
   const switchWorkspaceTab = (key) => {
+    setDesktopQuery("");
+    setDesktopFilters(false);
     setActiveWorkspaceTab(key);
     setMobileMoreOpen(false);
     setHeaderActionsOpen(false);
@@ -936,23 +942,24 @@ export default function PropertiesPage() {
 
       <section className="re-filter-toolbar">
         <div className="re-search-field"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setPage(1); loadProperties(null, 1); } }} placeholder={t("properties.searchPlaceholder", "Search by address, MLS ID, city...")} /></div>
-        <div className="re-compact-select"><select value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t("properties.allCities", "All Cities")}</option>{cityOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select><ChevronDown size={13} /></div>
-        <div className="re-compact-select"><select value={propertyType} onChange={(e) => setPropertyType(e.target.value)}><option value="">{t("properties.allTypes", "All Types")}</option><option value="house">House</option><option value="apartment">Apartment</option><option value="land">Land</option><option value="commercial">Commercial</option><option value="villa">Villa</option><option value="office">Office</option></select><ChevronDown size={13} /></div>
-        <div className="re-compact-select"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("properties.allStatus", "All Status")}</option><option value="draft">Draft</option><option value="pending_review">Pending</option><option value="published">Active</option><option value="sold">Sold</option><option value="archived">Off Market</option></select><ChevronDown size={13} /></div>
+        <div className="re-compact-select re-mobile-tablet-only"><select value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t("properties.allCities", "All Cities")}</option>{cityOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select><ChevronDown size={13} /></div>
+        <div className="re-compact-select re-mobile-tablet-only"><select value={propertyType} onChange={(e) => setPropertyType(e.target.value)}><option value="">{t("properties.allTypes", "All Types")}</option><option value="house">House</option><option value="apartment">Apartment</option><option value="land">Land</option><option value="commercial">Commercial</option><option value="villa">Villa</option><option value="office">Office</option></select><ChevronDown size={13} /></div>
+        <div className="re-compact-select re-mobile-tablet-only"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("properties.allStatus", "All Status")}</option><option value="draft">Draft</option><option value="pending_review">Pending</option><option value="published">Active</option><option value="sold">Sold</option><option value="archived">Off Market</option></select><ChevronDown size={13} /></div>
         <button type="button" className="re-mobile-price-filter re-mobile-tablet-only" onClick={() => setShowMoreFilters(true)}>{t("properties.price", "Price")} <ChevronDown size={13} /></button>
-        <div className="re-price-range re-desktop-only"><input type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min price" /><span>–</span><input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max price" /></div>
+        <div className="re-price-range re-mobile-tablet-only"><input type="number" value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="Min price" /><span>–</span><input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="Max price" /></div>
         <div className="re-more-filter-wrap">
-          <button className="re-more-filter-btn" type="button" onClick={() => setShowMoreFilters((prev) => !prev)}><span className="re-desktop-filter-label">{t("properties.moreFilters", "More Filters")}</span><span className="re-mobile-filter-label">{t("common.filter", "Filters")}</span><ChevronDown size={13} /></button>
+          <button className={`re-more-filter-btn ${showMoreFilters ? "is-open" : ""}`} aria-expanded={showMoreFilters} type="button" onClick={() => setShowMoreFilters((prev) => !prev)}><Filter size={17}/><span className="re-desktop-filter-label">{t("common.filter", "Filters")}</span><span className="re-mobile-filter-label">{t("common.filter", "Filters")}</span><ChevronDown size={13} /></button>
           {showMoreFilters && <div className="re-more-filter-popover">
+<div className="re-reference-property-fields re-desktop-only"><label>City<div className="re-compact-select"><select value={city} onChange={(e) => setCity(e.target.value)}><option value="">{t("properties.allCities", "All Cities")}</option>{cityOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select><ChevronDown size={13} /></div></label><label>Property Type        <div className="re-compact-select"><select value={propertyType} onChange={(e) => setPropertyType(e.target.value)}><option value="">{t("properties.allTypes", "All Types")}</option><option value="house">House</option><option value="apartment">Apartment</option><option value="land">Land</option><option value="commercial">Commercial</option><option value="villa">Villa</option><option value="office">Office</option></select><ChevronDown size={13} /></div></label><label>Status        <div className="re-compact-select"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t("properties.allStatus", "All Status")}</option><option value="draft">Draft</option><option value="pending_review">Pending</option><option value="published">Active</option><option value="sold">Sold</option><option value="archived">Off Market</option></select><ChevronDown size={13} /></div></label><label>Price Range<div className="re-reference-price"><input type="number" value={minPrice} onChange={e=>setMinPrice(e.target.value)} placeholder="Min price"/><input type="number" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)} placeholder="Max price"/></div></label></div>
             <label>Listing type<select value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option><option value="sale">For Sale</option><option value="rent">For Rent</option></select></label>
             <label>Date range<select value={dateRange} onChange={(e) => setDateRange(e.target.value)}><option value="all">All time</option><option value="today">Today</option><option value="last_7_days">Last 7 days</option><option value="last_30_days">Last 30 days</option><option value="this_month">This month</option></select></label>
             <label>AI score<select value={aiScore} onChange={(e) => setAiScore(e.target.value)}><option value="">All</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
             <label>Agent<select value={agentId} onChange={(e) => setAgentId(e.target.value)}><option value="">All agents</option>{agentOptions.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>
             <label>Team<select value={teamId} onChange={(e) => setTeamId(e.target.value)}><option value="">All teams</option>{teamOptions.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
-            <div className="re-more-filter-actions"><button type="button" onClick={() => { setSearch(""); setType(""); setStatus(""); setCity(""); setPropertyType(""); setMinPrice(""); setMaxPrice(""); setAgentId(""); setTeamId(""); setAiScore(""); setDateRange("all"); setShowMoreFilters(false); setPage(1); loadProperties({ search:"", type:"", status:"", city:"", propertyType:"", minPrice:"", maxPrice:"", agentId:"", teamId:"", aiScore:"" }, 1); }}><RotateCcw size={13} /> Clear</button><button type="button" className="primary" onClick={() => { setPage(1); loadProperties(null, 1); loadDashboard(); setShowMoreFilters(false); }}>Apply filters</button></div>
+            <div className="re-more-filter-actions"><button type="button" onClick={() => { setSearch(""); setType(""); setStatus(""); setCity(""); setPropertyType(""); setMinPrice(""); setMaxPrice(""); setAgentId(""); setTeamId(""); setAiScore(""); setDateRange("all"); setShowMoreFilters(false); setPage(1); loadProperties({ search:"", type:"", status:"", city:"", propertyType:"", minPrice:"", maxPrice:"", agentId:"", teamId:"", aiScore:"" }, 1); }}><RotateCcw size={13} /> Clear</button><button type="button" className="primary" onClick={() => { setPage(1); loadProperties(null, 1); loadDashboard(); setShowMoreFilters(false); }}>Apply</button></div>
           </div>}
         </div>
-        <div className="re-toolbar-spacer re-desktop-only" /><button className="re-icon-tool re-desktop-only" type="button" onClick={exportPropertiesCsv} title="Export CSV"><Download size={15} /></button>
+        <div className="re-toolbar-spacer re-desktop-only" /><button className="re-icon-tool re-desktop-only" type="button" onClick={exportPropertiesCsv} title="Export CSV"><Download size={15} /> Export</button>
         <div className="re-view-toggle re-desktop-only"><button className={viewMode === "grid" ? "active" : ""} onClick={() => setViewMode("grid")}><LayoutGrid size={15} /> Grid</button><button className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")}><List size={15} /> List</button></div>
       </section>
 
@@ -965,7 +972,7 @@ export default function PropertiesPage() {
         ))}
       </section>
       <section className="re-pagination-row"><span>Showing {properties.length ? currentOffset + 1 : 0}–{Math.min(currentOffset + properties.length, total)} of {total} properties</span><div className="re-pagination-controls"><select value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}><option value={8}>8 per page</option><option value={12}>12 per page</option><option value={24}>24 per page</option></select><button disabled={page <= 1} onClick={() => setPage((prev) => Math.max(1, prev - 1))}>‹</button>{Array.from({ length: Math.min(5, totalPages) }, (_, i) => i + 1).map((pageNumber) => <button key={pageNumber} className={page === pageNumber ? "active" : ""} onClick={() => setPage(pageNumber)}>{pageNumber}</button>)}{totalPages > 5 && <span>… {totalPages}</span>}<button disabled={page >= totalPages} onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}>›</button></div></section>
-      <section className="re-bottom-grid re-desktop-only">
+      <section className="re-bottom-grid re-desktop-only re-reference-property-analytics">
         <article className="re-bottom-card re-inventory-card"><h3>Inventory Health</h3><div className="re-inventory-body"><div className="re-donut" style={{ background: `conic-gradient(#22c55e 0 ${getPercent(healthActive, healthTotal)}%, #f59e0b ${getPercent(healthActive, healthTotal)}% ${getPercent(healthActive, healthTotal) + getPercent(healthUnderReview, healthTotal)}%, #3b82f6 ${getPercent(healthActive, healthTotal) + getPercent(healthUnderReview, healthTotal)}% ${getPercent(healthActive, healthTotal) + getPercent(healthUnderReview, healthTotal) + getPercent(healthDraft, healthTotal)}%, #ef4444 ${getPercent(healthActive, healthTotal) + getPercent(healthUnderReview, healthTotal) + getPercent(healthDraft, healthTotal)}% 100%)` }}><div><strong>{healthTotal}</strong><span>Total</span></div></div><div className="re-health-legend"><span><i className="active"/>Active <b>{healthActive}</b></span><span><i className="pending"/>Pending <b>{healthUnderReview}</b></span><span><i className="sold"/>Draft <b>{healthDraft}</b></span><span><i className="off"/>Inactive <b>{healthInactive}</b></span></div></div></article>
         <article className="re-bottom-card"><h3>Top Performing Agents</h3><div className="re-ranking-list">{topAgents.length ? topAgents.map((agent,index)=><div key={agent.name}><b>{index+1}</b><span className="avatar">{initials(agent.name)}</span><strong>{agent.name}</strong><span>{agent.deals} Deals</span><em>{money(agent.value)}</em></div>) : <p className="re-panel-empty">No agent data yet.</p>}</div></article>
         <article className="re-bottom-card"><h3>Recent Showings</h3><div className="re-showings-list">{workspaceData.showings.slice(0,3).map((showing)=><div key={showing.id}><span>{showing.scheduledAt ? new Date(showing.scheduledAt).toLocaleDateString() : "—"}</span><strong>{showing.propertyTitle || "Property"}</strong><em>{showing.agentName || "—"}</em></div>)}{!workspaceData.showings.length && <p className="re-panel-empty">No recent showings.</p>}</div></article>
@@ -1217,19 +1224,42 @@ export default function PropertiesPage() {
   };
 
 
+  const desktopDate = value => value ? new Date(value).toLocaleDateString() : "—";
+  const desktopStatus = value => value ? <span className={`re-status-pill tone-${statusTone(value)}`}>{niceStatus(value)}</span> : "—";
+  const desktopTable = (headers, rows, empty) => <div className="re-reference-table"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell ?? "—"}</td>)}</tr>)}</tbody></table>{!rows.length && <div className="re-reference-empty"><FileText size={34}/><span>{workspaceLoading ? "Loading..." : empty}</span></div>}</div>;
+  const renderDesktopOverview = () => <section className="re-reference-overview"><div className="re-reference-kpis">{overviewCards.filter(x=>["total","active","value","matched"].includes(x.key)).map(x=><button type="button" key={x.key} onClick={()=>switchWorkspaceTab(x.go)}><span>{x.icon}{x.title}</span><strong>{x.value}</strong></button>)}</div><div className="re-reference-panels"><article><h2><Calendar/> Recent Showings</h2>{desktopTable(["Date","Property","Buyer","Agent","Status"],workspaceData.showings.slice(0,3).map(x=>[desktopDate(x.scheduledAt),x.propertyTitle,x.buyerName,x.agentName,desktopStatus(x.status)]),"No recent showings.")}<button className="re-reference-link" onClick={()=>switchWorkspaceTab("showings")}>View Showings</button></article><article><h2><Sparkles/> AI Insights</h2>{properties.length ? aiInsightItems.map(x=><p key={x.label}>{x.label} <button className="re-reference-link" onClick={()=>setAnalysisOpen(true)}>{x.action}</button></p>):<div className="re-reference-empty">No insights yet.</div>}</article></div></section>;
+  const renderDesktopRecords = () => {
+    const tab=activeWorkspaceTab;
+    const configs={
+      buyers: ["Search buyers by name, email, or phone...",["Buyer","Contact","Status"],x=>[x.name||x.fullName||x.buyerName,x.email||x.phone,desktopStatus(getBuyerStatus(x))],buyerStatusFilter,setBuyerStatusFilter,["all","active","just_looking","offer_made"],getBuyerStatus,"No buyers found."],
+      sellers: ["Search sellers by name, email, or phone",["Seller","Contact","Property","Status"],x=>[x.name||x.fullName||x.sellerName,x.email||x.phone,x.propertyTitle,desktopStatus(getSellerStatus(x))],sellerStatusFilter,setSellerStatusFilter,["all","active","listing_live","closed"],getSellerStatus,"No sellers found."],
+      showings: ["Search by property, buyer, or agent",["Date & Time","Property","Buyer","Agent","Status"],x=>[x.scheduledAt?new Date(x.scheduledAt).toLocaleString():"—",x.propertyTitle,x.buyerName,x.agentName,desktopStatus(x.status)],showingStatusFilter,setShowingStatusFilter,["upcoming","completed"],x=>normalizeStatus(x.status)==="completed"?"completed":"upcoming","No showings scheduled."],
+      offers: ["Search offers",["Property","Buyer","Offer Amount","Date","Status"],x=>[x.propertyTitle,x.buyerName,money(x.amount),desktopDate(x.offerDate),desktopStatus(x.status)],offerStatusFilter,setOfferStatusFilter,["all","pending","accepted","rejected","withdrawn"],x=>normalizeStatus(x.status),"No offers yet."],
+      transactions: ["Search transactions",["Property","Buyer","Seller","Closing Date","Status"],x=>[x.propertyTitle,x.buyerName,x.sellerName,desktopDate(x.closingDate),desktopStatus(x.status)],transactionStatusFilter,setTransactionStatusFilter,["all","active","pending","closed"],x=>["closed","pending"].includes(normalizeStatus(x.status))?normalizeStatus(x.status):"active","No transactions yet."],
+      documents: ["Search documents",["Document","Property","Updated","Signature Status"],x=>[x.title,x.propertyTitle,desktopDate(x.updatedAt),desktopStatus(x.status)],documentFilter,setDocumentFilter,["all",...new Set(workspaceData.documents.map(x=>normalizeStatus(x.status)).filter(Boolean))],x=>normalizeStatus(x.status),"No documents yet."],
+      commissions: ["Search by transaction, agent, or commission",["Transaction","Agent","Commission","Payout Status"],x=>[x.transactionId||x.propertyTitle,x.agentName,money(x.totalCommission),desktopStatus(x.status)],commissionStatusFilter,setCommissionStatusFilter,["all","pending","paid","cancelled"],x=>normalizeStatus(x.status),"No commissions yet."]
+    };
+    const [placeholder,headers,project,filter,setFilter,options,statusOf,empty]=configs[tab];
+    const records=workspaceData[tab].filter(x=>(filter==="all"||statusOf(x)===filter)&&Object.values(x).some(v=>String(v??"").toLowerCase().includes(desktopQuery.toLowerCase())));
+    const exportRows=()=>{const keys=[...new Set(records.flatMap(Object.keys))].filter(k=>records.every(x=>x[k]==null||typeof x[k]!=="object"));const quote=v=>'"'+String(v??"").replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"';const csv=[keys.map(quote).join(","),...records.map(x=>keys.map(k=>quote(x[k])).join(","))].join("\n");const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=tab+".csv";a.click();URL.revokeObjectURL(url);};
+    return <section className="re-reference-records"><div className="re-reference-toolbar"><div className="re-reference-search"><Search size={20}/><input value={desktopQuery} onChange={e=>setDesktopQuery(e.target.value)} placeholder={placeholder}/></div>{tab==="showings"&&<div className="re-reference-segments">{options.map(x=><button key={x} className={filter===x?"active":""} onClick={()=>setFilter(x)}>{niceStatus(x)}</button>)}</div>}<div className="re-reference-filter"><button aria-expanded={desktopFilters} onClick={()=>setDesktopFilters(v=>!v)}><Filter size={18}/> Filters <ChevronDown size={15}/></button>{desktopFilters&&<div className="re-reference-popover"><label>Status<select value={filter} onChange={e=>setFilter(e.target.value)}>{options.map(x=><option key={x} value={x}>{niceStatus(x)}</option>)}</select></label><button onClick={()=>setDesktopFilters(false)}>Apply</button></div>}</div>{["sellers","commissions"].includes(tab)&&<button onClick={exportRows}><Download size={18}/> Export</button>}</div>{tab==="commissions"&&<div className="re-reference-summary">{commissionSummaryItems().map(x=><div key={x.label}><span>{x.label}</span><strong>{money(x.value)}</strong></div>)}</div>}{desktopTable(headers,records.map(project),empty)}</section>;
+  };
+
   return (
-    <div className="properties-page real-estate-workspace">
+    <div className="properties-page real-estate-workspace re-reference-layout">
       <section className="re-workspace-header">
-        <div className="re-title-wrap"><div className="re-title-icon"><Home size={22}/></div><div><h1>{t("properties.workspaceTitle", "Real Estate Workspace")}</h1><p>{activeHeader.subtitle}</p></div></div>
-        <div className="re-header-actions"><div className="re-actions-menu-wrap re-desktop-only"><button type="button" className="re-actions-btn" onClick={() => setHeaderActionsOpen((prev) => !prev)}><MoreVertical size={15}/> Actions <ChevronDown size={14}/></button>{headerActionsOpen && <div className="re-header-actions-menu"><button onClick={() => {setAnalysisOpen(true);setHeaderActionsOpen(false);}}><Sparkles size={14}/> {t("properties.analyzeProperties")}</button><button onClick={() => {printPropertyReport();setHeaderActionsOpen(false);}}><Download size={14}/> {t("properties.exportPropertyReport")}</button></div>}</div>{activeWorkspaceTab === "overview" && <div className="re-mobile-tablet-only re-header-range"><Calendar size={16}/><select value={dateRange} onChange={(e)=>setDateRange(e.target.value)}><option value="this_month">This Month</option><option value="last_30_days">Last 30 Days</option><option value="all">All Time</option></select></div>}<button className="re-add-property" onClick={activeHeader.onAction}><Plus size={18}/> {activeHeader.action}</button></div>
+        <div className="re-title-wrap"><div className="re-title-icon"><Home size={22}/></div><div><h1>{t("properties.realEstate", "Real Estate")}</h1><p>{activeHeader.subtitle}</p></div></div>
+        <div className="re-header-actions"><div className="re-actions-menu-wrap re-desktop-only"><button type="button" className="re-actions-btn" onClick={() => setHeaderActionsOpen((prev) => !prev)}><MoreVertical size={15}/> Actions <ChevronDown size={14}/></button>{headerActionsOpen && <div className="re-header-actions-menu"><button onClick={() => {setAnalysisOpen(true);setHeaderActionsOpen(false);}}><Sparkles size={14}/> {t("properties.analyzeProperties")}</button><button onClick={() => {printPropertyReport();setHeaderActionsOpen(false);}}><Download size={14}/> {t("properties.exportPropertyReport")}</button></div>}</div>{activeWorkspaceTab === "overview" && <div className="re-header-range"><Calendar size={16}/><select value={dateRange} onChange={(e)=>setDateRange(e.target.value)}><option value="this_month">This Month</option><option value="last_30_days">Last 30 Days</option><option value="all">All Time</option></select></div>}<button className="re-add-property" onClick={activeHeader.onAction}><Plus size={18}/> {{buyers:"Add Buyer",sellers:"Add Seller",showings:"Add Showing",offers:"Add Offer"}[activeWorkspaceTab] || activeHeader.action}</button></div>
       </section>
 
       <nav className="re-tabs re-tabs-desktop re-desktop-only">{workspaceTabs.map((tab)=><button key={tab.key} type="button" className={activeWorkspaceTab===tab.key?"active":""} onClick={()=>switchWorkspaceTab(tab.key)}>{tab.label}</button>)}</nav>
       <div className="re-tabs-mobile-wrap re-mobile-tablet-only"><nav className="re-tabs re-tabs-mobile">{mobileVisibleTabs.map((tab)=><button key={tab.key} type="button" className={activeWorkspaceTab===tab.key?"active":""} onClick={()=>switchWorkspaceTab(tab.key)}>{tab.label}</button>)}<button type="button" className={`re-mobile-more-tab ${mobileMoreOpen?"more-open":""}`} aria-expanded={mobileMoreOpen} onClick={()=>setMobileMoreOpen((open)=>!open)}>{t("properties.tabs.more","More")}<ChevronDown size={14} className={mobileMoreOpen?"rotate":""}/></button></nav>{mobileMoreOpen && <div className="sales-ws-tabs-mobile-more-menu re-tabs-mobile-more-menu">{workspaceTabs.slice(6).map((tab)=><button key={tab.key} type="button" className={activeWorkspaceTab===tab.key?"active":""} onClick={()=>switchWorkspaceTab(tab.key)}>{tab.label}</button>)}</div>}</div>
 
       {workspaceError && <div className="re-workspace-error">{workspaceError}</div>}
-      {activeWorkspaceTab === "overview" && renderOverview()}
+      <div className="re-reference-desktop">{activeWorkspaceTab === "overview" ? renderDesktopOverview() : activeWorkspaceTab !== "properties" ? renderDesktopRecords() : null}</div>
+      {activeWorkspaceTab === "overview" && <div className="re-reference-legacy">{renderOverview()}</div>}
       {activeWorkspaceTab === "properties" && renderPropertySection()}
+      <div className="re-reference-legacy">
       {activeWorkspaceTab === "buyers" && (
         <div className="re-ws-stack re-buyers-sellers-hub">
           {renderBuyersSellers("buyers")}
@@ -1267,6 +1297,7 @@ export default function PropertiesPage() {
       )}
       {activeWorkspaceTab === "documents" && renderDocuments()}
       {activeWorkspaceTab === "commissions" && renderCommissions()}
+      </div>
 
       {drawerOpen && (
         <div className="property-drawer-backdrop" onClick={closePropertyDrawer}>

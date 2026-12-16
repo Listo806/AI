@@ -17,6 +17,7 @@ const TONES = ["#2563eb", "#7c3aed", "#059669", "#0891b2", "#d97706", "#db2777",
 
 export default function FinancialReportsSection() {
   const { t } = useTranslation();
+  const [reportIndex, setReportIndex] = useState(0);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -86,7 +87,7 @@ export default function FinancialReportsSection() {
           <p>{t("financialWorkspace.reports.subtitle")}</p>
         </div>
         <button className="fsw-reset" onClick={load} title={t("financialWorkspace.actions.refresh")}>
-          <RefreshCw size={16} />
+          <RefreshCw size={16} /> {t("financialWorkspace.actions.refresh")}
         </button>
       </div>
 
@@ -100,7 +101,10 @@ export default function FinancialReportsSection() {
         <Tile label={t("financialWorkspace.reports.netFlow")} value={money(txn.netFlow)} note={t("financialWorkspace.reports.contributionsMinusWithdrawals")} />
       </div>
 
-      <div className="fsw-report-mobile-grid" style={ST.cols}>
+      <select className="fsw-report-selector" value={reportIndex} onChange={e => setReportIndex(Number(e.target.value))} aria-label="Report">
+        {['portfolioAllocation','aumByAccountType','clientsByStatus','clientsByRisk','applicationsByStatus','transactionsCompleted','commissionsRevenue'].map((key,i)=><option key={key} value={i}>{t(`financialWorkspace.reports.${key}`)}</option>)}
+      </select>
+      <div className="fsw-report-mobile-grid" data-report={reportIndex} style={ST.cols}>
         {/* Portfolio allocation */}
         <Card title={t("financialWorkspace.reports.portfolioAllocation")}>
           {portfolio.length === 0 ? (
@@ -236,7 +240,7 @@ function BarRow({ label, right, pct, color }) {
         <span className="fsw-report-mobile-bar-right" style={ST.barRight}>{right}</span>
       </div>
       <div className="fsw-report-mobile-bar-track" style={ST.barTrack}>
-        <div style={{ ...ST.barFill, width: `${Math.max(2, Math.min(100, pct))}%`, background: color }} />
+        <div style={{ ...ST.barFill, width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} />
       </div>
     </div>
   );
@@ -263,7 +267,7 @@ function Line({ label, value, strong }) {
 }
 
 function Empty({ text }) {
-  return <p style={{ color: "#94a3b8", fontSize: 13, margin: "8px 0" }}>{text}</p>;
+  return <p className="fsw-report-empty" style={{ color: "#94a3b8", fontSize: 13, margin: "8px 0" }}>{text}</p>;
 }
 
 const ST = {
