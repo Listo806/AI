@@ -1141,6 +1141,8 @@ export default function Sidebar({
       feature: "calendar",
     },
 
+    { path: "/dashboard/analytics", icon: "bar-chart-3", labelKey: "nav.analytics", label: "Analytics" },
+
     {
       path: "/dashboard/integrations",
       icon: "plug",
@@ -1254,7 +1256,7 @@ export default function Sidebar({
             <SidebarIcon name="home" className="crm-nav-icon" />
             {!isCollapsed && <span className="crm-nav-label">Dashboard</span>}
           </NavLink>
-          {navItems.filter((item) => !["/dashboard/home", "/dashboard/analytics", "/dashboard/ai-cortexa-setup"].includes(item.path)).map((item, index) => (
+          {navItems.filter((item) => !["/dashboard/home", "/dashboard/ai-cortexa-setup"].includes(item.path)).map((item, index) => (
             <span key={`${item.path}-${index}`} style={{ display: "contents" }}>
               <NavLink
                 to={item.path}

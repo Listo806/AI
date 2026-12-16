@@ -72,6 +72,84 @@ export class AnalyticsService {
 
   constructor(private readonly db: DatabaseService) {}
 
+  // Billing is team-level, not a workspace-specific sales ledger. Fail closed.
+  async getBillingOverview(userId: string, teamId: string, days: number, source: string, workspaceId?: string) {
+    const access = await this.db.query(`SELECT owner_id FROM teams t WHERE id=$1 AND (owner_id=$2 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active' AND lower(m.role::text)='admin' AND m.workspace_billing_allowed=true))`, [teamId,userId]);
+    if (!access.rows.length) throw new ForbiddenException('Billing analytics requires billing permission');
+    const owner = access.rows[0].owner_id;
+    const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE team_id=$1 AND ( $2=$3 OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=$1 AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2)) ORDER BY id`,[teamId,userId,owner])).rows;
+    if (workspaceId && !workspaces.some(w=>w.id===workspaceId)) throw new ForbiddenException('Workspace not accessible');
+    const q = async (sql: string, args: any[]) => (await this.db.query(sql,args)).rows;
+    const [baseSubscriptions, allTransfers, refunds, allRenewals, customers, contracts, checkoutEvents, spend, cancellations] = await Promise.all([
+      q(`SELECT s.id,s.status,s.current_period_end AS date,s.bank_recurring_cents AS cents,s.bank_billing_period AS interval,u.first_touch_source AS source FROM subscriptions s JOIN teams t ON t.id=s.team_id JOIN users u ON u.id=t.owner_id WHERE s.team_id=$1 AND s.provider='ecuador_bank'`,[teamId]),
+      q(`SELECT b.id,b.user_id,b.reference,b.status,b.offer_type,b.amount_cents AS cents,b.created_at,b.reviewed_at AS date,b.subscription_id,b.entitlement_period_end,u.first_touch_source AS source,
+      COALESCE((SELECT o.workspace_instance_id FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1 LIMIT 1),(SELECT c.workspace_instance_id FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND c.team_id=$1 LIMIT 1)) AS workspace_id FROM cortexa_ec_bank_transfers b JOIN users u ON u.id=b.user_id WHERE b.currency='USD' AND (EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND s.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id WHERE r.bank_transfer_id=b.id AND c.team_id=$1))`,[teamId]),
+      q(`SELECT r.id,r.transfer_id,r.amount_cents AS cents,r.created_at AS date FROM crm_bank_refunds r JOIN cortexa_ec_bank_transfers b ON b.id=r.transfer_id WHERE EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND s.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND c.team_id=$1)`,[teamId]),
+      q(`SELECT r.id,r.period_start AS date,r.status,c.workspace_type,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id JOIN users u ON u.id=c.requested_by WHERE c.team_id=$1 AND c.provider='ecuador_bank' AND EXISTS (SELECT 1 FROM workspace_recurring_cycles prior WHERE prior.contract_id=c.id AND prior.period_start<r.period_start)`,[teamId]),
+      q(`SELECT id,created_at AS date,first_touch_source AS source FROM users WHERE id=$1`,[owner]),
+      q(`SELECT c.id,c.status,c.next_billing_at AS date,c.monthly_cents AS cents,'monthly' AS interval,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_contracts c JOIN users u ON u.id=c.requested_by WHERE c.team_id=$1 AND c.provider='ecuador_bank'`,[teamId]),
+      q(`SELECT e.user_id,e.started_at AS date,u.first_touch_source AS source FROM analytics_checkout_starts e JOIN users u ON u.id=e.user_id WHERE e.user_id=$1`,[owner]),
+      q(`SELECT source,spend_date::text AS day,cents FROM analytics_ad_spend_daily WHERE team_id=$1`,[teamId]),
+      q(`SELECT h.subscription_id,h.period_end FROM analytics_subscription_cancellations h JOIN subscriptions s ON s.id=h.subscription_id WHERE s.team_id=$1`,[teamId]),
+    ]);
+    const scopeMatch=(r:any)=>!workspaceId || r.workspace_id===workspaceId;
+    const subscriptions=[...baseSubscriptions,...contracts].filter(scopeMatch);
+    const transfers=allTransfers.filter(scopeMatch);
+    const renewals=allRenewals.filter(scopeMatch);
+    const normalize = (v: any) => String(v || 'Unknown').trim().toLowerCase() || 'unknown';
+    const sources = Array.from(new Set([...subscriptions,...transfers,...renewals,...customers,...(workspaceId?[]:spend)].map(r=>normalize(r.source)))).sort();
+    const match = (r: any) => source==='all' || normalize(r.source)===source;
+    const end=Date.now(), start=end-days*86400000;
+    const within=(v:any)=>v!=null && new Date(v).getTime()>=start && new Date(v).getTime()<=end;
+    const active=subscriptions.filter(r=>match(r)&&r.status==='active'&&new Date(r.date).getTime()>end&&Number(r.cents)>0);
+    const paid=transfers.filter(r=>r.status==='verified'&&r.date&&Number(r.cents)>0);
+    const cash=paid.filter(r=>match(r)&&within(r.date)).map(r=>({...r,kind:'Payment',amount:Number(r.cents)/100}));
+    const byId=new Map(transfers.map(r=>[r.id,r]));
+    const returned=refunds.filter(r=>within(r.date)&&byId.has(r.transfer_id)&&match(byId.get(r.transfer_id))).map(r=>({...r,source:byId.get(r.transfer_id)?.source,kind:'Refund',amount:-Number(r.cents)/100}));
+    const first=new Map<string,any>();
+    for(const r of allTransfers.filter(r=>r.status==='verified'&&r.date&&Number(r.cents)>0&&r.offer_type==='regular').sort((a,b)=>new Date(a.date).getTime()-new Date(b.date).getTime())) if(!first.has(r.user_id)) first.set(r.user_id,r);
+    const firstPaid=Array.from(first.values()).filter(r=>scopeMatch(r)&&match(r)&&within(r.date));
+    const started=new Map<string,any>();
+    for(const r of transfers.filter(r=>['regular','trial'].includes(r.offer_type)).sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime())) if(!started.has(r.user_id)) started.set(r.user_id,{...r,date:r.created_at});
+    if(!workspaceId) for(const e of checkoutEvents){const prior=started.get(e.user_id);if(!prior||new Date(e.date)<new Date(prior.date))started.set(e.user_id,{...e,id:`checkout:${e.user_id}`,status:"started"});}
+    const checkout=Array.from(started.values()).filter(r=>match(r)&&within(r.date));
+    const registered=workspaceId?[]:customers.filter(r=>match(r)&&within(r.date));
+    const cohortIds=new Set(registered.map(r=>r.id));
+    const cohortCheckout=checkout.filter(r=>cohortIds.has(r.user_id)&&registered.some(u=>u.id===r.user_id&&new Date(u.date)<=new Date(r.date)));
+    const cohortPaid=firstPaid.filter(r=>cohortCheckout.some(c=>c.user_id===r.user_id&&new Date(c.date)<=new Date(r.date)));
+    const incomplete=cohortCheckout.filter(r=>!cohortPaid.some(p=>p.user_id===r.user_id));
+    // Historical main-plan renewal opportunities derive from verified entitlement periods.
+    // A subsequent verified regular payment is evidence of renewal; no inferred cancellation.
+    if(!workspaceId){
+      const history=allTransfers.filter(r=>r.status==='verified'&&r.offer_type==='regular'&&r.entitlement_period_end&&r.subscription_id);
+      const periods=new Map<string,any>();
+      for(const r of history){const key=r.subscription_id+':'+new Date(r.entitlement_period_end).toISOString();periods.set(key,r);}
+      for(const r of periods.values()){
+        const date=r.entitlement_period_end;
+        if(!within(date))continue;
+        const next=history.find(n=>n.subscription_id===r.subscription_id&&new Date(n.entitlement_period_end)>new Date(date)&&new Date(n.date)<=new Date(end));
+        renewals.push({...r,id:'main:'+r.id,date,status:next?'paid':cancellations.some(c=>c.subscription_id===r.subscription_id&&new Date(c.period_end).getTime()===new Date(date).getTime())?'void':'pending'});
+      }
+    }
+    const attention=transfers.filter(r=>match(r)&&['pending_review','awaiting_transfer','rejected'].includes(r.status));
+    const due=renewals.filter(r=>match(r)&&within(r.date));
+    const records={subscriptions:active,cash:[...cash,...returned],attention,registered,checkout:cohortCheckout,cohortPaid,incomplete,firstPaid,renewed:due.filter(r=>r.status==='paid'),awaiting:due.filter(r=>['pending','failed'].includes(r.status)),canceled:due.filter(r=>r.status==='void')};
+    const mrr=active.reduce((n,r)=>n+Number(r.cents)/(r.interval==='annual'?1200:100),0);
+    const acquisition=sources.filter(s=>source==='all'||source===s).map(s=>{
+      const count=firstPaid.filter(r=>normalize(r.source)===s).length;
+      // Daily spend is only comparable for complete UTC days; use matching full-day range.
+      const daysExpected=new Set<string>();
+      for(let t=Math.ceil(start/86400000)*86400000;t+86400000<=end;t+=86400000)daysExpected.add(new Date(t).toISOString().slice(0,10));
+      const entries=spend.filter(r=>normalize(r.source)===s&&daysExpected.has(r.day));
+      const complete=!workspaceId&&daysExpected.size>0&&entries.length===daysExpected.size;
+      const adSpend=complete?entries.reduce((n,r)=>n+Number(r.cents)/100,0):null;
+      const comparablePaid=firstPaid.filter(r=>normalize(r.source)===s&&daysExpected.has(new Date(r.date).toISOString().slice(0,10))).length;
+      return {source:s,firstPaid:count,adSpend,cpa:adSpend!==null&&comparablePaid>0?adSpend/comparablePaid:null};
+    });
+    return {scope:workspaceId?'Workspace billing · Bank transfers':'Team billing · Bank transfers',workspaces,workspaceId:workspaceId||null,funnelAvailable:!workspaceId,sources,records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:attention.reduce((n,r)=>n+Number(r.cents)/100,0),acquisition,start:new Date(start).toISOString(),end:new Date(end).toISOString()};
+  }
+
+
   /** Command Center uses the same team-scoped persisted tables as Analytics V2.
    * Missing sources are null, not invented zeros. No workspace membership bypass.
    */

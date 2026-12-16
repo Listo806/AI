@@ -1,3 +1,5 @@
+import SeatBankCheckout from "../team/components/SeatBankCheckout";
+import workspaceApi from "../../api/workspaceApi";
 import DatafastAutoRenewal from "./DatafastAutoRenewal";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
@@ -63,6 +65,9 @@ export default function Billing() {
   const [loading, setLoading] = useState(true);
   const [teamId, setTeamId] = useState(null);
   const [teamResolved, setTeamResolved] = useState(false);
+  const [seatBillingAllowed,setSeatBillingAllowed]=useState(false);
+  const [seatCheckout,setSeatCheckout]=useState(false);
+  useEffect(()=>{let live=true;setSeatBillingAllowed(false);setSeatCheckout(false);if(teamId)workspaceApi.getBillingPermissions().then(p=>{if(live)setSeatBillingAllowed(String(p?.teamId)===String(teamId)&&(p?.canManage===true||p?.admins?.some(a=>String(a.userId)===String(user?.id)&&a.allowed===true)));}).catch(()=>{});return()=>{live=false;};},[teamId,user?.id]);
 
   useEffect(() => {
     const fromUser = user?.teamId ?? user?.team_id ?? null;
@@ -358,6 +363,7 @@ export default function Billing() {
                 <><WorkspaceBankBilling key={teamId} teamId={teamId} /><DatafastAutoRenewal key={`df-${teamId}`} teamId={teamId} /></>
               </div>
 
+              {seatBillingAllowed && <section style={{padding:16}}><h4>Manage Seats</h4>{seatCheckout?<SeatBankCheckout teamId={teamId} onClose={()=>setSeatCheckout(false)}/>:<button type="button" onClick={()=>setSeatCheckout(true)}>Add seat via bank transfer</button>}</section>}
               <button
                 type="button"
                 className="manage-users-footer-menu"

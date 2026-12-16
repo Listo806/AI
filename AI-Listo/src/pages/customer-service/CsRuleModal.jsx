@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import "./CsTicketModal.css";
 import InsuranceWorkModal from "../insurance/InsuranceWorkModal";
 
 // Generic config-rule modal for SLA policies, escalation rules and automation rules.
@@ -103,7 +104,7 @@ export default function CsRuleModal({ open, mode: initialMode, recordId, onClose
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle="" onClose={onClose} footer={footer}>
+    <InsuranceWorkModal open={open} title={title} subtitle="" className={isForm ? `cs-reference-modal${entity.toLowerCase() === "survey" ? " cs-survey-modal" : ""}` : ""} onClose={onClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : (
@@ -112,7 +113,7 @@ export default function CsRuleModal({ open, mode: initialMode, recordId, onClose
           <div className="iw-form">
             {fields.map((fld) => (
               <div className={`iw-field ${fld.full ? "full" : ""}`} key={fld.key}>
-                <label>{fld.label}</label>
+                {fld.type !== "checkbox" && <label>{fld.label}</label>}
                 {!isForm ? (
                   <div style={{ fontSize: 14, color: "#334155", padding: "4px 0" }}>
                     {fld.type === "checkbox" ? (form[fld.key] ? "Yes" : "No") : (form[fld.key] || "-")}

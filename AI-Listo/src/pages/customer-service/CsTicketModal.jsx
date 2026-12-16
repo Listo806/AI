@@ -205,11 +205,11 @@ export default function CsTicketModal({ open, mode: initialMode, recordId, onClo
         <>
           {error && <p className="iw-error">{error}</p>}
           <div className="iw-form">
-            <div className="iw-field full">
+            <div className="iw-field cs-ticket-half">
               <label>Subject</label>
               <input value={form.subject} onChange={setField("subject")} placeholder="Short summary of the issue" />
             </div>
-            <div className="iw-field">
+            <div className="iw-field cs-ticket-half">
               <label>Customer</label>
               <CsContactPicker
                 value={form.contactId ? { id: form.contactId, name: form.customerName } : null}
@@ -264,12 +264,12 @@ export default function CsTicketModal({ open, mode: initialMode, recordId, onClo
               />
             </div>
             <div className="iw-field">
-              <label>Tags (comma separated)</label>
-              <input value={form.tags} onChange={setField("tags")} placeholder="e.g. urgent, vip" />
-            </div>
-            <div className="iw-field">
               <label>Ticket number</label>
               <input value={form.ticketNumber} onChange={setField("ticketNumber")} placeholder="Auto-generated if blank" />
+            </div>
+            <div className="iw-field full">
+              <label>Tags (comma separated)</label>
+              <input value={form.tags} onChange={setField("tags")} placeholder="e.g. urgent, vip" />
             </div>
             <div className="iw-field full">
               <label>Description</label>

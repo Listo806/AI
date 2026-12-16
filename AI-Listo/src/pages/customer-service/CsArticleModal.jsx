@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import "./CsTicketModal.css";
 import InsuranceWorkModal from "../insurance/InsuranceWorkModal";
 import customerServiceApi from "../../api/customerServiceApi";
 import { formatDate } from "../sales/salesFormat";
@@ -120,7 +121,7 @@ export default function CsArticleModal({ open, mode: initialMode, recordId, onCl
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={onClose} footer={footer}>
+    <InsuranceWorkModal open={open} title={title} subtitle={isForm ? undefined : subtitle} className={isForm ? "cs-reference-modal cs-article-modal" : ""} onClose={onClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
@@ -154,7 +155,7 @@ export default function CsArticleModal({ open, mode: initialMode, recordId, onCl
             </div>
             <div className="iw-field full">
               <label>Body</label>
-              <textarea value={form.body} onChange={setField("body")} rows={10} placeholder="Article content" />
+              <textarea value={form.body} onChange={setField("body")} rows={5} placeholder="Article content" />
             </div>
           </div>
         </>

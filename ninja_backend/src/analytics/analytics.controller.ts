@@ -20,6 +20,13 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 export class AnalyticsController {
   constructor(private readonly analyticsService: AnalyticsService) {}
 
+  @Get('billing-overview')
+  async billingOverview(@CurrentUser() user: any, @Query('days') days = '30', @Query('source') source = 'all', @Query('workspaceId') workspaceId?: string) {
+    if (![7, 30, 90].includes(Number(days)) || source.length > 120 || !user.teamId) throw new BadRequestException('Invalid analytics filters');
+    if (workspaceId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId)) throw new BadRequestException('Invalid workspace ID');
+    return this.analyticsService.getBillingOverview(user.id, user.teamId, Number(days), source, workspaceId);
+  }
+
   @Get('command-center')
   @ApiOperation({ summary: 'Verified Dashboard command center data for the authenticated team' })
   async getCommandCenter(@CurrentUser() user: any, @Query('days') days = '30') {

@@ -241,6 +241,16 @@ export default function CheckoutPage() {
   // until the payment config has answered (or failed) so the fee is the real
   // one, and never again when the fee value settles or when the page reloads
   // on the way back from a 3D Secure challenge (?threeds=return).
+  useEffect(() => {
+    if (!user?.id || !planIsValid || !isEcuadorFlow) return;
+    let stopped=false, timer;
+    const record=async(attempt=0)=>{
+      try { await apiClient.request('/analytics/checkout-events/start',{method:'POST'}); }
+      catch { if(!stopped&&attempt<2)timer=setTimeout(()=>record(attempt+1),2000*(attempt+1)); }
+    };
+    record();
+    return ()=>{stopped=true;clearTimeout(timer);};
+  },[user?.id,planIsValid,isEcuadorFlow]);
   const checkoutTrackedRef = useRef(false);
   useEffect(() => {
     if (!planIsValid || checkoutTrackedRef.current) return;

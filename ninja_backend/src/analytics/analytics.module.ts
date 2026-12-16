@@ -1,3 +1,4 @@
+import { CheckoutEventsController } from './checkout-events.controller';
 import { Module } from '@nestjs/common';
 import { AnalyticsService } from './analytics.service';
 import { AnalyticsController } from './analytics.controller';
@@ -10,7 +11,7 @@ import { PlansModule } from '../plans/plans.module';
 
 @Module({
   imports: [DatabaseModule, PlansModule],
-  controllers: [AnalyticsController, ReportsController],
+  controllers: [AnalyticsController, ReportsController, CheckoutEventsController],
   providers: [AnalyticsService, EventLoggerService, ReportGeneratorService, PaymentGuard],
   exports: [EventLoggerService, AnalyticsService, ReportGeneratorService],
 })

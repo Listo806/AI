@@ -215,7 +215,6 @@ export default function TeamWorkspace() {
   const [addingSeat, setAddingSeat] = useState(false);
   const [addSeatConfirmOpen, setAddSeatConfirmOpen] = useState(false);
   const [addSeatError, setAddSeatError] = useState("");
-  const [noSeatsOpen, setNoSeatsOpen] = useState(false);
   const [keepRemoveSeatOpen, setKeepRemoveSeatOpen] = useState(false);
   const [seatBusy, setSeatBusy] = useState(false);
 
@@ -2356,6 +2355,7 @@ export default function TeamWorkspace() {
     LOADING
   ===================================================== */
 
+  useEffect(() => { const refresh=()=>{reloadDashboard();reloadMembers();}; window.addEventListener("cortexa:team-invited",refresh);return ()=>window.removeEventListener("cortexa:team-invited",refresh); }, [selectedTeamId]);
   if (loading) {
     return <div className="team-page-loading">Loading team workspace...</div>;
   }
@@ -2455,15 +2455,8 @@ export default function TeamWorkspace() {
     setAddSeatConfirmOpen(true);
   };
 
-  // Invite only when a seat is free; otherwise prompt to add one first.
-  const handleOpenInvite = () => {
-    const available = Number(seatInfo?.available ?? 0);
-    if (available <= 0) {
-      setNoSeatsOpen(true);
-      return;
-    }
-    setInviteModalOpen(true);
-  };
+  const handleOpenInvite = () => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId}}));
+
 
   const handleKeepSeat = () => setKeepRemoveSeatOpen(false);
 
@@ -2779,7 +2772,7 @@ export default function TeamWorkspace() {
               <div className="tw-mobile-title"><CalendarDays size={25}/><div><h2>Calendar</h2><p>Tasks and project deadlines in one schedule.</p></div></div>
               <div className="tw-mobile-head-actions"><button type="button" onClick={()=>changeCalendarMonth(-1)}><ChevronLeft size={17}/></button><button type="button" onClick={goCalendarToday}>Today</button><button type="button" onClick={()=>changeCalendarMonth(1)}><ChevronRight size={17}/></button></div>
             </header>
-            <div className="tw-mobile-more-summary"><div><CalendarDays/><span><small>Current month</small><strong>{calendarMonthLabel}</strong></span></div><b>{calendarEvents.length}<small>Events</small></b></div>
+            <button type="button" className="tw-mobile-wide-new" onClick={openNewWorkspaceTask}><Plus size={18}/> New Task</button><div className="tw-mobile-more-summary"><div><CalendarDays/><span><small>Current month</small><strong>{calendarMonthLabel}</strong></span></div><b>{calendarEvents.length}<small>Events</small></b></div>
             <div className="tw-mobile-calendar-week">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(day=><span key={day}>{day}</span>)}</div>
             <div className="tw-mobile-calendar-grid">{calendarDays.map(day=><button type="button" key={day.dateKey} className={`${day.currentMonth?"":"muted"} ${calendarSelectedDay===day.dateKey?"active":""}`} onClick={()=>setCalendarSelectedDay(day.dateKey)}><b>{day.date.getDate()}</b>{day.events.length>0&&<i>{day.events.length}</i>}</button>)}</div>
             <div className="tw-mobile-more-list">{calendarEvents.filter(event=>!calendarSelectedDay||event.dateKey===calendarSelectedDay).slice(0,6).map((event,index)=><button type="button" className={`tw-mobile-more-row tone-${mobileProjectTone(index)}`} key={event.id} onClick={()=>openCalendarEvent(event)}><span className="tw-mobile-more-row-icon"><CalendarDays/></span><span className="tw-mobile-more-row-copy"><strong>{event.title}</strong><small>{event.project} · {formatDate(event.dateKey)}</small></span><span className="tw-mobile-more-row-value">{formatTaskStatus(event.status)}</span><ChevronRight/></button>)}</div>
@@ -6432,7 +6425,7 @@ export default function TeamWorkspace() {
           style={SEAT_OVERLAY}
           onClick={() => !taskSaving && setTaskModalOpen(false)}
         >
-          <form className="form-cxc-select"
+          <form className="form-cxc-select tw-reference-modal tw-task-modal"
             style={{
               ...SEAT_CARD,
               width: "min(760px, 96vw)",
@@ -6442,9 +6435,7 @@ export default function TeamWorkspace() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={saveWorkspaceTask}
           >
-            <h3 style={SEAT_TITLE}>
-              {editingWorkspaceTask ? "Edit Task" : "New Task"}
-            </h3>
+            <div className="tw-reference-head"><h3 style={SEAT_TITLE}>{editingWorkspaceTask ? "Edit Task" : "New Task"}</h3><button type="button" aria-label="Close" disabled={taskSaving} onClick={()=>setTaskModalOpen(false)}><X size={18}/></button></div>
 
             <div
               style={{
@@ -6641,21 +6632,17 @@ export default function TeamWorkspace() {
           }}
         >
           <form
-            className="tw-project-modal"
+            className="tw-project-modal tw-reference-modal"
             style={{ ...SEAT_CARD, width: "min(720px, 96vw)" }}
             onClick={(e) => e.stopPropagation()}
             onSubmit={saveWorkspaceProject}
           >
-            <div className="tw-project-modal-head">
+            <div className="tw-project-modal-head tw-reference-head">
               <div>
                 <h3 style={SEAT_TITLE}>
                   {editingWorkspaceProject ? "Edit Project" : "New Project"}
                 </h3>
-                <p>
-                  {editingWorkspaceProject
-                    ? "Update project delivery, ownership, dates, and progress."
-                    : "Create a project and connect tasks, files, and tracked time."}
-                </p>
+
               </div>
 
               <button
@@ -7172,38 +7159,7 @@ export default function TeamWorkspace() {
           }}
         >
           <div style={SEAT_CARD} onClick={(e) => e.stopPropagation()}>
-            <SeatBankCheckout teamId={selectedTeamId} onClose={()=>setAddSeatConfirmOpen(false)} onSubmitted={()=>{setNoSeatsOpen(false);reloadDashboard();}} />
-          </div>
-        </div>
-      )}
-
-      {noSeatsOpen && (
-        <div style={SEAT_OVERLAY} onClick={() => setNoSeatsOpen(false)}>
-          <div style={SEAT_CARD} onClick={(e) => e.stopPropagation()}>
-            <h3 style={SEAT_TITLE}>No seats available</h3>
-            <p style={SEAT_TEXT}>
-              Please add a seat before inviting another team member.
-            </p>
-            <div style={SEAT_ROW}>
-              <button
-                type="button"
-                style={SEAT_BTN_SECONDARY}
-                onClick={() => setNoSeatsOpen(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                style={SEAT_BTN_PRIMARY}
-                onClick={() => {
-                  setAddSeatError("");
-                  setNoSeatsOpen(false);
-                  setAddSeatConfirmOpen(true);
-                }}
-              >
-                Add Seat
-              </button>
-            </div>
+            <SeatBankCheckout teamId={selectedTeamId} onClose={()=>setAddSeatConfirmOpen(false)} onSubmitted={()=>{reloadDashboard();}} />
           </div>
         </div>
       )}

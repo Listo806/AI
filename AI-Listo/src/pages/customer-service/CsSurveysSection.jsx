@@ -9,8 +9,8 @@ const STATUS_OPTS = ["Sent", "Responded", "Expired"];
 const FIELDS = [
   { key: "customerName", label: "Customer name", type: "text", full: true },
   { key: "rating", label: "Rating (1-5)", type: "select", options: ["1", "2", "3", "4", "5"], placeholder: "No rating yet" },
+  { key: "status", label: "Status", type: "select", options: STATUS_OPTS, placeholder: "Select status" },
   { key: "comment", label: "Comment", type: "textarea", full: true },
-  { key: "status", label: "Status", type: "select", options: STATUS_OPTS },
 ];
 
 const api = {

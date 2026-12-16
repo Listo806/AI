@@ -86,6 +86,7 @@ export default function TeamMembersPage() {
   ===================================================== */
 
   const [seatUsage, setSeatUsage] = useState(null);
+  useEffect(()=>{const refresh=()=>{reloadMembers();reloadDashboard();};window.addEventListener("cortexa:team-invited",refresh);return()=>window.removeEventListener("cortexa:team-invited",refresh);},[selectedTeamId]);
 
   useEffect(() => {
     let active = true;
@@ -352,9 +353,7 @@ export default function TeamMembersPage() {
         <button
           type="button"
           className="team-primary-btn"
-          onClick={() => setShowInviteModal(true)}
-          disabled={seatsFull}
-          title={seatsFull ? t("team.seatLimitReachedTitle") : undefined}
+          onClick={() => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId}}))}
         >
           <Plus size={16} />
           {t("team.inviteMember")}
