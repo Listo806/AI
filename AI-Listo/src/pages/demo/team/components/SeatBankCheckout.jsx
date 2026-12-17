@@ -1,0 +1,1 @@
+export default function SeatBankCheckout({onClose}) {return <div><p>Seat purchases are unavailable in this sample demo. No payment is requested.</p><button onClick={onClose}>Close</button></div>}

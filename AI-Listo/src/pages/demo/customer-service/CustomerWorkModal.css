@@ -1,0 +1,305 @@
+/* Reusable Insurance Work Modal — generic clean V1. Self-contained so it does
+   not depend on or alter the workspace styles. */
+.demo-v25-customer .iw-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+}
+
+.demo-v25-customer .iw-modal {
+  background: #ffffff;
+  color: #0f172a;
+  width: 100%;
+  max-width: 720px;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(2, 6, 23, 0.35);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 80px);
+  overflow: hidden;
+}
+
+.demo-v25-customer .iw-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.demo-v25-customer .iw-modal-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.demo-v25-customer .iw-modal-head p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+.demo-v25-customer .iw-modal-close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+}
+.demo-v25-customer .iw-modal-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.demo-v25-customer .iw-modal-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+.demo-v25-customer .iw-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+/* Buttons */
+.demo-v25-customer .iw-btn {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.demo-v25-customer .iw-btn:hover {
+  background: #f8fafc;
+}
+.demo-v25-customer .iw-btn.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+.demo-v25-customer .iw-btn.primary:hover {
+  background: #1d4ed8;
+}
+.demo-v25-customer .iw-btn.danger {
+  color: #dc2626;
+  border-color: #fecaca;
+}
+.demo-v25-customer .iw-btn.danger:hover {
+  background: #fef2f2;
+}
+.demo-v25-customer .iw-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.demo-v25-customer .iw-btn-spacer {
+  margin-right: auto;
+}
+
+/* Form */
+.demo-v25-customer .iw-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.demo-v25-customer .iw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.demo-v25-customer .iw-field.full {
+  grid-column: 1 / -1;
+}
+.demo-v25-customer .iw-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.demo-v25-customer .iw-field input,
+.demo-v25-customer .iw-field select,
+.demo-v25-customer .iw-field textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 14px;
+  color: #0f172a;
+  background: #ffffff;
+  font-family: inherit;
+}
+.demo-v25-customer .iw-field input:focus,
+.demo-v25-customer .iw-field select:focus,
+.demo-v25-customer .iw-field textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.demo-v25-customer .iw-field textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+
+.demo-v25-customer .iw-error {
+  color: #dc2626;
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.demo-v25-customer .iw-notice {
+  color: #14804a;
+  background: #e6f6ec;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  margin: 0 0 12px;
+}
+.demo-v25-customer .iw-hint {
+  color: #64748b;
+  font-size: 12.5px;
+  margin: 14px 0 0;
+}
+
+/* Read-only detail */
+.demo-v25-customer .iw-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+  margin: 0;
+}
+.demo-v25-customer .iw-detail > div.full {
+  grid-column: 1 / -1;
+}
+.demo-v25-customer .iw-detail dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin: 0 0 2px;
+}
+.demo-v25-customer .iw-detail dd {
+  margin: 0;
+  font-size: 14px;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.demo-v25-customer .iw-loading {
+  padding: 24px 0;
+  color: #64748b;
+  text-align: center;
+}
+
+/* Contact picker (link an existing customer) */
+.demo-v25-customer .iw-contact-picker {
+  position: relative;
+}
+.demo-v25-customer .iw-contact-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  color: #64748b;
+}
+.demo-v25-customer .iw-contact-input input {
+  border: none;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #0f172a;
+  background: transparent;
+  padding: 0;
+}
+.demo-v25-customer .iw-contact-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(2, 6, 23, 0.15);
+  max-height: 220px;
+  overflow-y: auto;
+}
+.demo-v25-customer .iw-contact-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.demo-v25-customer .iw-contact-option:hover {
+  background: #f1f5f9;
+}
+.demo-v25-customer .iw-contact-option strong {
+  font-size: 14px;
+  color: #0f172a;
+  font-weight: 600;
+}
+.demo-v25-customer .iw-contact-option small {
+  font-size: 12px;
+  color: #64748b;
+}
+.demo-v25-customer .iw-contact-empty {
+  padding: 12px;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+.demo-v25-customer .iw-contact-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 14px;
+  color: #0f172a;
+}
+.demo-v25-customer .iw-contact-selected button {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+}
+.demo-v25-customer .iw-contact-selected button:hover {
+  color: #dc2626;
+}
+
+@media (max-width: 640px) {
+  .demo-v25-customer .iw-modal-overlay {
+    padding: 0;
+  }
+  .demo-v25-customer .iw-modal {
+    max-width: 100%;
+    min-height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+  .demo-v25-customer .iw-form,
+  .demo-v25-customer .iw-detail {
+    grid-template-columns: 1fr;
+  }
+}
+
+.demo-root .demo-v25-customer .iw-modal-overlay{z-index:10030;align-items:center;padding:16px;box-sizing:border-box}.demo-root .demo-v25-customer .iw-modal{min-height:0;max-height:calc(100dvh - 32px);border-radius:14px}.demo-root .demo-v25-customer .iw-modal-body{min-height:0;overflow:auto}.demo-root .demo-v25-customer .iw-modal-head,.demo-root .demo-v25-customer .iw-modal-foot{flex-shrink:0}.demo-root .demo-v25-customer .iw-modal table{min-width:0}.demo-root .demo-v25-customer .iw-modal :is(td,th){white-space:normal;padding:8px}.demo-root .demo-v25-customer .iw-modal :is(input,select,textarea,button){font-size:13px}

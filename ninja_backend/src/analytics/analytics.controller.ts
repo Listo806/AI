@@ -22,7 +22,7 @@ export class AnalyticsController {
 
   @Get('billing-overview')
   async billingOverview(@CurrentUser() user: any, @Query('days') days = '30', @Query('source') source = 'all', @Query('workspaceId') workspaceId?: string) {
-    if (![7, 30, 90].includes(Number(days)) || source.length > 120) throw new BadRequestException('Invalid analytics filters');
+    if (![7, 30, 90].includes(Number(days)) || !['all','taboola','google_ads'].includes(source)) throw new BadRequestException('Invalid analytics filters');
     if (workspaceId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId)) throw new BadRequestException('Invalid workspace ID');
     return this.analyticsService.getBillingOverview(user.id, user.teamId, Number(days), source, workspaceId);
   }

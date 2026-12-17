@@ -1,0 +1,8 @@
+export function sampleAnalytics(days,source){
+ const end=new Date();end.setUTCHours(23,59,59,999);const start=new Date(end);start.setUTCHours(0,0,0,0);start.setUTCDate(start.getUTCDate()-days+1);
+ const channels=['taboola','google_ads','unknown'];const records={cash:[],firstPaid:[],subscriptions:[],attention:[],renewed:[],awaiting:[],canceled:[],registered:[],checkout:[],cohortPaid:[],incomplete:[]};
+ const add=(k,i,src,date,amount)=>{const r={id:`${k}-${i}`,reference:`Sample ${k} ${i+1}`,source:src,date,amount};records[k].push(r);return r};
+ for(let i=0;i<120;i++){const src=channels[i%3],date=new Date(Date.UTC(end.getUTCFullYear(),end.getUTCMonth(),end.getUTCDate()-(i*7)%30)).toISOString();if(new Date(date)<start||(source!=='all'&&src!==source))continue;add('registered',i,src,date);if(i<30){add('checkout',i,src,date);if(i<12){add('cohortPaid',i,src,date);add('firstPaid',i,src,date);add('cash',i,src,date,127+(i%3)*170)}else add('incomplete',i,src,date)}}
+ for(let i=0;i<30;i++){const src=channels[i%3];if(source!=='all'&&src!==source)continue;add('subscriptions',i,src,end.toISOString(),157);if(i<20)add(i<15?'renewed':i<18?'awaiting':'canceled',i,src,end.toISOString());if(i>=15&&i<18)add('attention',i,src,end.toISOString(),157)}
+ const acquisition=channels.slice(0,2).map(src=>{const firstPaid=records.firstPaid.filter(r=>r.source===src).length,adSpend=days*20;return {source:src,firstPaid,adSpend,cpa:firstPaid?adSpend/firstPaid:null}});const mrr=records.subscriptions.reduce((n,r)=>n+r.amount,0);return {start:start.toISOString(),end:end.toISOString(),records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:records.attention.reduce((n,r)=>n+r.amount,0),funnelAvailable:true,acquisition};
+}

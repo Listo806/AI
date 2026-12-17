@@ -1,0 +1,1 @@
+import React,{createContext,useContext} from "react"; export const DemoTeamNavigation=createContext(()=>{}); export const useNavigate=()=>useContext(DemoTeamNavigation); export const useSearchParams=()=>[new URLSearchParams(),()=>{}];

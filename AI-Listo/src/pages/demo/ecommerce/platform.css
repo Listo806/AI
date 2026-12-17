@@ -1,0 +1,32 @@
+.demo-v22-commerce .platform-page {
+  max-width: 900px;
+}
+
+.demo-v22-commerce .platform-header {
+  margin-bottom: 24px;
+}
+
+.demo-v22-commerce .platform-header h1 {
+  margin: 0 0 8px 0;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.demo-v22-commerce .platform-subtitle {
+  margin: 0 0 16px 0;
+  color: var(--property-text-muted, rgba(255, 255, 255, 0.7));
+  font-size: 14px;
+}
+
+.demo-v22-commerce .platform-form {
+  background: var(--property-card-bg, #1e293b);
+  border: 1px solid var(--property-card-border, #334155);
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.demo-v22-commerce .platform-form h3 {
+  margin: 0 0 16px 0;
+  font-size: 18px;
+}
