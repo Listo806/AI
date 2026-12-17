@@ -72,25 +72,32 @@ export class AnalyticsService {
 
   constructor(private readonly db: DatabaseService) {}
 
-  // Billing is team-level, not a workspace-specific sales ledger. Fail closed.
-  async getBillingOverview(userId: string, teamId: string, days: number, source: string, workspaceId?: string) {
-    const access = await this.db.query(`SELECT owner_id FROM teams t WHERE id=$1 AND (owner_id=$2 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active' AND lower(m.role::text)='admin' AND m.workspace_billing_allowed=true))`, [teamId,userId]);
-    if (!access.rows.length) throw new ForbiddenException('Billing analytics requires billing permission');
-    const owner = access.rows[0].owner_id;
-    const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE team_id=$1 AND ( $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=$1 AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2::uuid)) ORDER BY id`,[teamId,userId,owner])).rows;
+  // Internal admins use the platform billing scope; customers remain team-scoped.
+  async getBillingOverview(userId: string, teamId: string | null, days: number, source: string, workspaceId?: string) {
+    const internal = await this.db.query(`SELECT 1 FROM internal_user_access WHERE user_id=$1 AND status='active' AND internal_role IN ('admin','super_admin')`, [userId]);
+    const platform = internal.rows.length > 0;
+    if (platform) teamId = null;
+    let owner: string | null = null;
+    if (!platform) {
+      if (!teamId) throw new ForbiddenException('Active billing team required');
+      const access = await this.db.query(`SELECT owner_id FROM teams t WHERE id=$1 AND (owner_id=$2 OR EXISTS (SELECT 1 FROM team_members m WHERE m.team_id=t.id AND m.user_id=$2 AND lower(m.status::text)='active' AND lower(m.role::text)='admin' AND m.workspace_billing_allowed=true))`, [teamId,userId]);
+      if (!access.rows.length) throw new ForbiddenException('Billing analytics requires billing permission');
+      owner = access.rows[0].owner_id;
+    }
+    const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE ($1::uuid IS NULL OR team_id=$1) AND ($4::boolean OR $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=workspace_entitlements.team_id AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2::uuid)) ORDER BY id`,[teamId,userId,owner,platform])).rows;
     if (workspaceId && !workspaces.some(w=>w.id===workspaceId)) throw new ForbiddenException('Workspace not accessible');
     const q = async (sql: string, args: any[]) => (await this.db.query(sql,args)).rows;
     const [baseSubscriptions, allTransfers, refunds, allRenewals, customers, contracts, checkoutEvents, spend, cancellations] = await Promise.all([
-      q(`SELECT s.id,s.status,s.current_period_end AS date,s.bank_recurring_cents AS cents,s.bank_billing_period AS interval,u.first_touch_source AS source FROM subscriptions s JOIN teams t ON t.id=s.team_id JOIN users u ON u.id=t.owner_id WHERE s.team_id=$1 AND s.provider='ecuador_bank'`,[teamId]),
+      q(`SELECT s.id,s.status,s.current_period_end AS date,s.bank_recurring_cents AS cents,s.bank_billing_period AS interval,u.first_touch_source AS source FROM subscriptions s JOIN teams t ON t.id=s.team_id JOIN users u ON u.id=t.owner_id WHERE ($1::uuid IS NULL OR s.team_id=$1) AND s.provider='ecuador_bank'`,[teamId]),
       q(`SELECT b.id,b.user_id,b.reference,b.status,b.offer_type,b.amount_cents AS cents,b.created_at,b.reviewed_at AS date,b.subscription_id,b.entitlement_period_end,u.first_touch_source AS source,
-      COALESCE((SELECT o.workspace_instance_id FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1 LIMIT 1),(SELECT c.workspace_instance_id FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND c.team_id=$1 LIMIT 1)) AS workspace_id FROM cortexa_ec_bank_transfers b JOIN users u ON u.id=b.user_id WHERE b.currency='USD' AND (EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND s.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id WHERE r.bank_transfer_id=b.id AND c.team_id=$1))`,[teamId]),
-      q(`SELECT r.id,r.transfer_id,r.amount_cents AS cents,r.created_at AS date FROM crm_bank_refunds r JOIN cortexa_ec_bank_transfers b ON b.id=r.transfer_id WHERE EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND s.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND o.team_id=$1) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND c.team_id=$1)`,[teamId]),
-      q(`SELECT r.id,r.period_start AS date,r.status,c.workspace_type,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id JOIN users u ON u.id=c.requested_by WHERE c.team_id=$1 AND c.provider='ecuador_bank' AND EXISTS (SELECT 1 FROM workspace_recurring_cycles prior WHERE prior.contract_id=c.id AND prior.period_start<r.period_start)`,[teamId]),
-      q(`SELECT id,created_at AS date,first_touch_source AS source FROM users WHERE id=$1`,[owner]),
-      q(`SELECT c.id,c.status,c.next_billing_at AS date,c.monthly_cents AS cents,'monthly' AS interval,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_contracts c JOIN users u ON u.id=c.requested_by WHERE c.team_id=$1 AND c.provider='ecuador_bank'`,[teamId]),
-      q(`SELECT e.user_id,e.started_at AS date,u.first_touch_source AS source FROM analytics_checkout_starts e JOIN users u ON u.id=e.user_id WHERE e.user_id=$1`,[owner]),
-      q(`SELECT source,spend_date::text AS day,cents FROM analytics_ad_spend_daily WHERE team_id=$1`,[teamId]),
-      q(`SELECT h.subscription_id,h.period_end FROM analytics_subscription_cancellations h JOIN subscriptions s ON s.id=h.subscription_id WHERE s.team_id=$1`,[teamId]),
+      COALESCE((SELECT o.workspace_instance_id FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND ($1::uuid IS NULL OR o.team_id=$1) LIMIT 1),(SELECT c.workspace_instance_id FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND ($1::uuid IS NULL OR c.team_id=$1) LIMIT 1)) AS workspace_id FROM cortexa_ec_bank_transfers b JOIN users u ON u.id=b.user_id WHERE b.currency='USD' AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND ($1::uuid IS NULL OR s.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND ($1::uuid IS NULL OR o.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id WHERE r.bank_transfer_id=b.id AND ($1::uuid IS NULL OR c.team_id=$1)))`,[teamId]),
+      q(`SELECT r.id,r.transfer_id,r.amount_cents AS cents,r.created_at AS date FROM crm_bank_refunds r JOIN cortexa_ec_bank_transfers b ON b.id=r.transfer_id WHERE EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND ($1::uuid IS NULL OR s.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND ($1::uuid IS NULL OR o.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND ($1::uuid IS NULL OR c.team_id=$1))`,[teamId]),
+      q(`SELECT r.id,r.period_start AS date,r.status,c.workspace_type,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id JOIN users u ON u.id=c.requested_by WHERE ($1::uuid IS NULL OR c.team_id=$1) AND c.provider='ecuador_bank' AND EXISTS (SELECT 1 FROM workspace_recurring_cycles prior WHERE prior.contract_id=c.id AND prior.period_start<r.period_start)`,[teamId]),
+      q(`SELECT id,created_at AS date,first_touch_source AS source FROM users WHERE ($1::uuid IS NULL OR id=$1) AND NOT EXISTS (SELECT 1 FROM internal_user_access ia WHERE ia.user_id=users.id AND ia.status='active')`,[owner]),
+      q(`SELECT c.id,c.status,c.next_billing_at AS date,c.monthly_cents AS cents,'monthly' AS interval,c.workspace_instance_id AS workspace_id,u.first_touch_source AS source FROM workspace_recurring_contracts c JOIN users u ON u.id=c.requested_by WHERE ($1::uuid IS NULL OR c.team_id=$1) AND c.provider='ecuador_bank'`,[teamId]),
+      q(`SELECT e.user_id,e.started_at AS date,u.first_touch_source AS source FROM analytics_checkout_starts e JOIN users u ON u.id=e.user_id WHERE ($1::uuid IS NULL OR e.user_id=$1) AND NOT EXISTS (SELECT 1 FROM internal_user_access ia WHERE ia.user_id=u.id AND ia.status='active')`,[owner]),
+      q(`SELECT source,spend_date::text AS day,cents FROM analytics_ad_spend_daily WHERE ($1::uuid IS NULL OR team_id=$1)`,[teamId]),
+      q(`SELECT h.subscription_id,h.period_end FROM analytics_subscription_cancellations h JOIN subscriptions s ON s.id=h.subscription_id WHERE ($1::uuid IS NULL OR s.team_id=$1)`,[teamId]),
     ]);
     const scopeMatch=(r:any)=>!workspaceId || r.workspace_id===workspaceId;
     const subscriptions=[...baseSubscriptions,...contracts].filter(scopeMatch);
@@ -141,12 +148,12 @@ export class AnalyticsService {
       const daysExpected=new Set<string>();
       for(let t=Math.ceil(start/86400000)*86400000;t+86400000<=end;t+=86400000)daysExpected.add(new Date(t).toISOString().slice(0,10));
       const entries=spend.filter(r=>normalize(r.source)===s&&daysExpected.has(r.day));
-      const complete=!workspaceId&&daysExpected.size>0&&entries.length===daysExpected.size;
+      const complete=!platform&&!workspaceId&&daysExpected.size>0&&entries.length===daysExpected.size;
       const adSpend=complete?entries.reduce((n,r)=>n+Number(r.cents)/100,0):null;
       const comparablePaid=firstPaid.filter(r=>normalize(r.source)===s&&daysExpected.has(new Date(r.date).toISOString().slice(0,10))).length;
       return {source:s,firstPaid:count,adSpend,cpa:adSpend!==null&&comparablePaid>0?adSpend/comparablePaid:null};
     });
-    return {scope:workspaceId?'Workspace billing · Bank transfers':'Team billing · Bank transfers',workspaces,workspaceId:workspaceId||null,funnelAvailable:!workspaceId,sources,records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:attention.reduce((n,r)=>n+Number(r.cents)/100,0),acquisition,start:new Date(start).toISOString(),end:new Date(end).toISOString()};
+    return {scope:workspaceId?'Workspace billing · Bank transfers':platform?'All teams · Bank transfers':'Team billing · Bank transfers',platform,workspaces,workspaceId:workspaceId||null,funnelAvailable:!workspaceId,sources,records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:attention.reduce((n,r)=>n+Number(r.cents)/100,0),acquisition,start:new Date(start).toISOString(),end:new Date(end).toISOString()};
   }
 
 

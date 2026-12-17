@@ -12,7 +12,7 @@ const PROPERTY_TYPE_OPTIONS = ['house', 'apartment', 'land', 'commercial', 'vill
 import { useApiErrorHandler } from '../../utils/useApiErrorHandler';
 import { useNotification } from '../../context/NotificationContext';
 
-export default function PropertyForm() {
+export default function PropertyForm({embedded=false,onCancel,onSaved}={}) {
   const { id } = useParams();
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -26,6 +26,7 @@ export default function PropertyForm() {
   const [teams, setTeams] = useState([]);
   const [media, setMedia] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [pendingPhotos,setPendingPhotos]=useState([]);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -134,7 +135,7 @@ export default function PropertyForm() {
         type: formData.type,
         listingType: 'marketplace',
         propertyType: formData.propertyType || null,
-        status: formData.status,
+        status: embedded ? (e.nativeEvent?.submitter?.value || 'draft') : formData.status,
         bedrooms: formData.bedrooms ? parseInt(formData.bedrooms) : null,
         bathrooms: formData.bathrooms ? parseInt(formData.bathrooms) : null,
         squareFeet: formData.squareFeet ? parseFloat(formData.squareFeet) : null,
@@ -152,13 +153,18 @@ export default function PropertyForm() {
         });
         showSuccess(t('properties.propertyUpdated'));
       } else {
-        await apiClient.request('/properties', {
+        const created = await apiClient.request('/properties', {
           method: 'POST',
           body: JSON.stringify(submitData),
         });
+        if (embedded && pendingPhotos.length) {
+          const propertyId=created?.id ?? created?.data?.id;
+          try { if (!propertyId) throw new Error('Missing listing ID'); for (const file of pendingPhotos) await uploadPropertyImage(propertyId,file); } catch (uploadError) { showError('Listing saved, but some photos could not be uploaded. Open the saved listing to retry. '+uploadError.message); onSaved?.(); return; }
+        }
         showSuccess(t('properties.propertyCreated'));
       }
 
+      if (embedded) { onSaved?.(); return; }
       // Small delay to show success message before navigation
       setTimeout(() => {
         navigate('/dashboard/properties');
@@ -204,11 +210,31 @@ export default function PropertyForm() {
     return null;
   }
 
+  if (embedded) {
+    const field = (name, label, type='text', extra={}) => <label className="apr-list-field"><span>{label}</span><input name={name} type={type} value={formData[name]} onChange={handleChange} disabled={loading} {...extra}/></label>;
+    const select = (name,label,options) => <label className="apr-list-field"><span>{label}</span><select name={name} value={formData[name]} onChange={handleChange} disabled={loading}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>;
+    return <form className="apr-new-listing" onSubmit={handleSubmit}><div className="apr-list-body">
+      {error && <div role="alert" className="crm-error">{error}</div>}
+      <div className="apr-list-columns"><section><h3>Property details</h3><div className="apr-list-fields">
+      {field('title','Listing title','text',{required:true,placeholder:'Enter a clear and descriptive title...'})}
+      <div className="apr-list-pair">{select('propertyType','Property type',[['','Select property type...'],...PROPERTY_TYPE_OPTIONS.map(v=>[v,t(`properties.propertyType_${v}`)])])}{select('type','For Sale / Rent',[['sale','For Sale'],['rent','For Rent']])}</div>
+      {field('price','Price (USD)','number',{min:0,step:'0.01',placeholder:'Enter price in USD...'})}
+      <label className="apr-list-field"><span>Description</span><textarea name="description" rows={3} value={formData.description} onChange={handleChange} disabled={loading} placeholder="Enter a detailed description of the property..."/></label>
+      </div></section><section><h3>Location &amp; features</h3><div className="apr-list-fields">
+      <div className="apr-list-pair">{field('city','City')}{field('state','State / Province')}</div>{field('address','Street address','text',{placeholder:'Enter the full street address...'})}
+      <div className="apr-list-triple">{field('squareFeet','Size (ft²)','number',{min:0,step:'any'})}{field('bedrooms','Bedrooms','number',{min:0})}{field('bathrooms','Bathrooms','number',{min:0,step:'0.5'})}</div>
+      {select('teamId','Team',[['','Use current team'],...teams.map(team=>[team.id,team.name||team.id])])}
+      <details><summary>Additional property information</summary><div className="apr-list-triple">{field('zipCode','ZIP Code')}{field('lotSize','Lot Size','number',{min:0,step:'any'})}{field('yearBuilt','Year Built','number',{min:1800,max:new Date().getFullYear()})}{field('latitude','Latitude','number',{step:'any'})}{field('longitude','Longitude','number',{step:'any'})}</div></details>
+      </div></section></div>
+      <section className="apr-list-photos"><h3>Photos</h3><div className="apr-list-fields"><PropertyImageUpload onUpload={async files=>setPendingPhotos(prev=>[...prev,...files].slice(0,MAX_IMAGES_PER_PROPERTY))} onError={showError} disabled={loading} uploading={false} maxFiles={MAX_IMAGES_PER_PROPERTY} currentCount={pendingPhotos.length}/><small>Photos are uploaded after the listing is saved.</small>{pendingPhotos.map((file,i)=><div key={i} className="apr-photo-name">{file.name}<button type="button" disabled={loading} onClick={()=>setPendingPhotos(prev=>prev.filter((_,j)=>i!==j))}>Remove</button></div>)}</div></section>
+      </div><footer><button type="button" className="crm-btn crm-btn-secondary" disabled={loading} onClick={onCancel}>Cancel</button><button type="submit" value="draft" className="crm-btn crm-btn-secondary" disabled={loading}>Save Draft</button><button type="submit" value="pending_review" className="crm-btn crm-btn-primary" disabled={loading}>{loading?'Saving…':'Submit for Review'}</button></footer></form>;
+  }
+
   return (
-    <div style={{ maxWidth: '800px' }}>
-      <h1 style={{ marginBottom: '24px', fontSize: '28px', fontWeight: 600 }}>
+    <div className={embedded ? "apr-property-form" : undefined} style={{ maxWidth: embedded ? 'none' : '800px' }}>
+      {!embedded && <h1 style={{ marginBottom: '24px', fontSize: '28px', fontWeight: 600 }}>
         {isEdit ? t('properties.editProperty') : t('properties.newProperty')}
-      </h1>
+      </h1>}
       {error && (
         <div className="crm-error" style={{ marginBottom: '24px' }}>
           {error}
@@ -553,18 +579,20 @@ export default function PropertyForm() {
           <div className="crm-form-actions">
             <button
               type="button"
-              onClick={() => navigate('/dashboard/properties')}
+              onClick={() => embedded ? onCancel?.() : navigate('/dashboard/properties')}
               className="crm-btn crm-btn-secondary"
               disabled={loading}
             >
               {t('common.cancel')}
             </button>
+            {embedded && <button type="submit" value="draft" className="crm-btn crm-btn-secondary" disabled={loading}>Save Draft</button>}
             <button
+              value={embedded ? "pending_review" : undefined}
               type="submit"
               className="crm-btn crm-btn-primary"
               disabled={loading}
             >
-              {loading ? t('properties.saving') : isEdit ? t('properties.updateProperty') : t('properties.createProperty')}
+              {loading ? t('properties.saving') : embedded ? 'Submit for Review' : isEdit ? t('properties.updateProperty') : t('properties.createProperty')}
             </button>
           </div>
         </form>

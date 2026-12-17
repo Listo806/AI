@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
@@ -36,6 +37,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useTranslation } from 'react-i18next';
 import '../platform/platform.css';
 import './admin.css';
+import './admin-reference.css';
 
 const ROLE_OPTIONS = ['super_admin', 'admin', 'developer', 'support'];
 const STATUS_OPTIONS = ['active', 'inactive'];
@@ -85,7 +87,7 @@ function formatLastActive(value) {
 }
 
 function ModalShell({ title, subtitle, icon: Icon = ShieldCheck, onClose, children, className = '' }) {
-  return (
+  return createPortal(
     <div className="admin-reject-modal-overlay iau-modal-overlay" onMouseDown={onClose}>
       <div className={`admin-reject-modal iau-modal ${className}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="iau-modal-head">
@@ -98,7 +100,7 @@ function ModalShell({ title, subtitle, icon: Icon = ShieldCheck, onClose, childr
         </div>
         {children}
       </div>
-    </div>
+    </div>, document.body
   );
 }
 
@@ -160,10 +162,11 @@ function InternalUserForm({ initial, mode, onClose, onSaved }) {
   return (
     <ModalShell
       title={mode === 'create' ? 'Add Internal User' : 'Edit Access'}
-      subtitle={mode === 'create' ? 'Grant Cortexa internal platform access.' : initial?.email}
+      subtitle={mode === 'create' ? undefined : initial?.email}
+      className="iau-access-dialog"
       onClose={onClose}
     >
-      <form className="iau-access-form" onSubmit={submit}>
+      <form className="iau-access-form" onSubmit={submit}><div className="iau-access-body">
         <div className="iau-form-grid">
           <label>
             <span>Name</span>
@@ -210,9 +213,10 @@ function InternalUserForm({ initial, mode, onClose, onSaved }) {
                     type="button"
                     key={permission}
                     className={`iau-permission-chip ${active ? 'is-selected' : ''}`}
+                    aria-pressed={active}
                     onClick={() => togglePermission(permission)}
                   >
-                    {active ? <Check size={14} /> : null}{permission}
+                    <span className="apr-check">{active && <Check size={14} />}</span>{permission}
                   </button>
                 );
               })}
@@ -226,7 +230,7 @@ function InternalUserForm({ initial, mode, onClose, onSaved }) {
           </div>
         ) : null}
 
-        <div className="iau-modal-actions">
+        </div><div className="iau-modal-actions">
           <button type="button" className="crm-btn crm-btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="crm-btn crm-btn-primary" disabled={submitting}>
             {submitting ? 'Saving…' : mode === 'create' ? 'Add Internal User' : 'Save Changes'}
@@ -529,7 +533,7 @@ export default function AdminUsers() {
         )}
       </section>
 
-      <aside className="iau-info-card"><div className="iau-info-main"><Info size={20} /><div><strong>About Internal Users</strong><p>These users have access to the Cortexa platform for administrative, development, or support purposes. Customers and their team members are managed from the Customers section.</p></div></div><button type="button" className="iau-learn-link">Learn more about roles & permissions <ExternalLink size={15} /></button></aside>
+      <aside className="iau-info-card"><div className="iau-info-main"><Info size={20} /><div><strong>Manage customer team access in Customers.</strong></div></div><button type="button" className="iau-learn-link">Roles & permissions <ExternalLink size={15} /></button></aside>
 
       {showCreate ? <InternalUserForm mode="create" onClose={() => setShowCreate(false)} onSaved={loadUsers} /> : null}
       {editUser ? <InternalUserForm mode="edit" initial={editUser} onClose={() => setEditUser(null)} onSaved={loadUsers} /> : null}

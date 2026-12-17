@@ -97,10 +97,12 @@ class ApiClient {
     if (!response.ok) {
       let errorMessage = `API Error: ${response.status}`;
       let isSubscriptionError = false;
+      let serverMessage;
       
       try {
         const data = await response.json();
-        errorMessage = data.message || errorMessage;
+        errorMessage = Array.isArray(data.message) ? data.message.join("; ") : (typeof data.message === "string" ? data.message : errorMessage);
+        serverMessage = errorMessage;
         
         // Check if this is a subscription-related error
         // Backend returns messages like:
@@ -146,6 +148,7 @@ class ApiClient {
 
         error.isSubscriptionError = isSubscriptionError;
         error.status = response.status;
+        error.serverMessage = serverMessage;
 
         error.response = {
           status: response.status,

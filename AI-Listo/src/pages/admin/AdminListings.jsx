@@ -1,3 +1,6 @@
+import { createPortal } from "react-dom";
+import PropertyForm from '../properties/PropertyForm';
+import './admin-reference.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -148,7 +151,8 @@ export default function AdminListings() {
   const [rejectionReason, setRejectionReason] = useState('');
   const [rejectModalId, setRejectModalId] = useState(null);
 
-  const [viewMode, setViewMode] = useState('grid');
+  const [viewMode, setViewMode] = useState('list');
+  const [createOpen, setCreateOpen] = useState(false);
   const [showMoreFilters, setShowMoreFilters] = useState(true);
   const [openActionId, setOpenActionId] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -391,6 +395,7 @@ export default function AdminListings() {
 
   return (
     <div className="platform-page alx-page">
+      {createOpen && createPortal(<div className="apr-listing-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setCreateOpen(false);}}><div className="apr-listing-modal" role="dialog" aria-modal="true" aria-label="New Listing"><header><Home size={24}/><h2>New Listing</h2><button type="button" aria-label="Close" onClick={()=>setCreateOpen(false)}>×</button></header><PropertyForm embedded onCancel={()=>setCreateOpen(false)} onSaved={()=>{setCreateOpen(false);loadListings();}}/></div></div>, document.body)}
       <header className="alx-header">
         <div className="alx-header-main">
           <div className="alx-header-icon"><Home size={25} /></div>
@@ -399,9 +404,7 @@ export default function AdminListings() {
             <p>Manage every property across the Cortexa marketplace.</p>
           </div>
         </div>
-        <Link to="/dashboard/properties" className="alx-add-btn">
-          <Plus size={18} /> Add Listing
-        </Link>
+        <button type="button" onClick={() => setCreateOpen(true)} className="alx-add-btn"><Plus size={18} /> Add Listing</button>
       </header>
 
       <section className="alx-metrics" aria-label="Listing statistics">

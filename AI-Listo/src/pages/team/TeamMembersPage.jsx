@@ -353,7 +353,7 @@ export default function TeamMembersPage() {
         <button
           type="button"
           className="team-primary-btn"
-          onClick={() => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId}}))}
+          onClick={() => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId,source:"workspace"}}))}
         >
           <Plus size={16} />
           {t("team.inviteMember")}

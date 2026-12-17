@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import apiClient from '../../api/apiClient';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +25,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import './admin.css';
+import './admin-reference.css';
 
 const defaultForm = {
   name: '',
@@ -47,7 +49,7 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
   const { t } = useTranslation();
   const { showSuccess, showError } = useNotification();
   const [submitting, setSubmitting] = useState(false);
-  const [activeTab, setActiveTab] = useState('general');
+  
 
   const [form, setForm] = useState(() => ({
     ...defaultForm,
@@ -201,30 +203,6 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
             />
           </label>
 
-          <div className="admin-plan-modal-field">
-            <span>{t('admin.plans.planIconColor')}</span>
-
-            <div className="admin-plan-icon-color-row">
-              <div
-                className={`admin-plan-modal-icon-preview admin-plan-icon-${visual.type}`}
-              >
-                <ModalPlanIcon size={19} />
-              </div>
-
-              <label className="admin-plan-color-picker">
-                <span
-                  className="admin-plan-color-dot"
-                  style={{ background: form.iconColor }}
-                />
-                <input
-                  type="text"
-                  value={form.iconColor}
-                  onChange={(e) => setField('iconColor', e.target.value)}
-                />
-                <span className="admin-plan-color-chevron"><ChevronDown size={14} /></span>
-              </label>
-            </div>
-          </div>
         </section>
 
         <section className="admin-plan-modal-section">
@@ -463,7 +441,7 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
     <section className="admin-plan-tab-panel-simple">
       <div className="admin-plan-status-toggle-card">
         <div>
-          <strong>{t('admin.plans.planStatus')}</strong>
+          <strong>{'Available to customers'}</strong>
           <p>{t('admin.plans.planStatusHelp')}</p>
         </div>
 
@@ -479,13 +457,13 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
     </section>
   );
 
-  return (
+  return createPortal(
     <div
       className="admin-plan-modal-overlay"
       onMouseDown={onClose}
     >
       <div
-        className="admin-plan-modal"
+        className="admin-plan-modal admin-plan-reference"
         onMouseDown={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -507,30 +485,38 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
           </button>
         </div>
 
-        <nav className="admin-plan-modal-tabs">
-          {tabs.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              className={activeTab === id ? 'active' : ''}
-              onClick={() => setActiveTab(id)}
-            >
-              <Icon size={16} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
-
         <form onSubmit={handleSubmit}>
           <div className="admin-plan-modal-body">
-            {activeTab === 'general' && renderGeneralTab()}
-            {activeTab === 'limits' && renderLimitsTab()}
-            {activeTab === 'features' && renderFeaturesTab()}
-            {activeTab === 'addons' && renderAddonsTab()}
-            {activeTab === 'status' && renderStatusTab()}
+            {renderGeneralTab()}
+            <div className="apr-features"><strong>Feature access</strong>{renderFeaturesTab()}</div>
+            <details className="apr-addons"><summary>Add-ons & appearance</summary>          <div className="admin-plan-modal-field">
+            <span>{t('admin.plans.planIconColor')}</span>
+
+            <div className="admin-plan-icon-color-row">
+              <div
+                className={`admin-plan-modal-icon-preview admin-plan-icon-${visual.type}`}
+              >
+                <ModalPlanIcon size={19} />
+              </div>
+
+              <label className="admin-plan-color-picker">
+                <span
+                  className="admin-plan-color-dot"
+                  style={{ background: form.iconColor }}
+                />
+                <input
+                  type="text"
+                  value={form.iconColor}
+                  onChange={(e) => setField('iconColor', e.target.value)}
+                />
+                <span className="admin-plan-color-chevron"><ChevronDown size={14} /></span>
+              </label>
+            </div>
+          </div>
+{renderAddonsTab()}</details>
           </div>
 
-          <div className="admin-plan-modal-footer">
+          <div className="admin-plan-modal-footer">{renderStatusTab()}
             <button
               type="button"
               className="admin-plan-modal-cancel"
@@ -553,7 +539,7 @@ function PlanFormModal({ plan, onClose, onSuccess }) {
           </div>
         </form>
       </div>
-    </div>
+    </div>, document.body
   );
 }
 

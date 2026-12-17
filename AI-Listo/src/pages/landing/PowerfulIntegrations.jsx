@@ -14,7 +14,21 @@ export default function PowerfulIntegrations({lang, href, trackCta}) {
   <div className="cx-powerful-inner">
    <h2 id="cx-powerful-title">{title}</h2>
    <p>{subtitle}</p>
-   <ul className="cx-powerful-grid">{apps.map(([key,name]) => <li key={key}><img src={logos[`./assets/integration-logos/${key}.webp`]} alt="" width="104" height="88" loading="lazy" decoding="async"/><span>{name}</span></li>)}</ul>
+   <div className="cx-powerful-rows">
+    {[apps.slice(0, 8), apps.slice(8)].map((row, index) => (
+     <div className="cx-powerful-row" key={index}>
+      <div className="cx-powerful-rail">
+       {[false, true].map((duplicate) => (
+        <ul className="cx-powerful-grid" key={String(duplicate)} aria-hidden={duplicate ? true : undefined}>
+         {row.map(([key, name]) => (
+          <li key={key}><img src={logos[`./assets/integration-logos/${key}.webp`]} alt="" width="104" height="88" loading="eager" decoding="async"/><span>{name}</span></li>
+         ))}
+        </ul>
+       ))}
+      </div>
+     </div>
+    ))}
+   </div>
    <a className="cx-powerful-cta" href={href} onClick={trackCta?.("powerful_integrations",cta)}>{cta}<ArrowRight size={22} aria-hidden="true"/></a>
   </div>
  </section>;

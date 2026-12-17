@@ -2455,7 +2455,7 @@ export default function TeamWorkspace() {
     setAddSeatConfirmOpen(true);
   };
 
-  const handleOpenInvite = () => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId}}));
+  const handleOpenInvite = () => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId,source:"workspace"}}));
 
 
   const handleKeepSeat = () => setKeepRemoveSeatOpen(false);
