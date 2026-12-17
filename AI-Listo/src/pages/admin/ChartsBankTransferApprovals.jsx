@@ -7,7 +7,7 @@ import './charts-payments.css';
 const rowsOf=data=>Array.isArray(data)?data:Array.isArray(data?.data)?data.data:[];
 const currency=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(cents||0)/100);
 const date=value=>value?new Date(value).toLocaleString():'—';
-export default function ChartsBankTransferApprovals(){
+export default function ChartsBankTransferApprovals({renderHeader} = {}){
  const {isDark}=useTheme();
  const [orders,setOrders]=useState([]),[status,setStatus]=useState('pending_review'),[search,setSearch]=useState('');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[loading,setLoading]=useState(true);
@@ -21,7 +21,7 @@ export default function ChartsBankTransferApprovals(){
  async function submit(approve){if(!reviewing||!note.trim()||(approve&&!verified))return;if(!window.confirm(approve?'Confirm verified funds and activate this Charts subscription?':'Reject this payment proof?'))return;setBusy(true);setError('');try{await apiClient.request(`/charts/admin/orders/${reviewing.id}/review`,{method:'POST',body:JSON.stringify({approve,note:note.trim()})});setNotice(approve?'Payment approved and subscription updated.':'Payment rejected.');setReviewing(null);await load();}catch(err){setError(err?.message||'Review failed');}finally{setBusy(false);}}
  const open=o=>{setReviewing(o);setNote('');setVerified(false);setNotice('');};
  return <section className={`charts-admin-payments ${isDark?'is-dark':''}`}>
-  <div className="charts-payments-heading"><div><div className="charts-payments-eyebrow"><Landmark size={15}/> CORTEXA CHARTS</div><h1>Bank Transfer Approvals</h1><p>Review receipts and verify funds independently before activating subscriptions.</p></div><button className="charts-btn" onClick={load} disabled={loading}><RefreshCw size={16}/> Refresh</button></div>
+  {renderHeader ? renderHeader(<button className="charts-btn" onClick={load} disabled={loading}><RefreshCw size={16}/> Refresh</button>) : (<div className="charts-payments-heading"><div><div className="charts-payments-eyebrow"><Landmark size={15}/> CORTEXA CHARTS</div><h1>Bank Transfer Approvals</h1><p>Review receipts and verify funds independently before activating subscriptions.</p></div><button className="charts-btn" onClick={load} disabled={loading}><RefreshCw size={16}/> Refresh</button></div>)}
   <div className="charts-payments-stats"><div><span>Pending review</span><strong>{pending}</strong><small>Requires verification</small></div><div><span>Approved orders</span><strong>{approved.length}</strong><small>Recorded approvals</small></div><div><span>Approved amount</span><strong>{currency(approved.reduce((sum,o)=>sum+Number(o.amount_cents||0),0))}</strong><small>USD total</small></div></div>
   {error&&<div role="alert" className="charts-alert error">{error}</div>}{notice&&<div role="status" className="charts-alert success">{notice}</div>}
   <div className="charts-payments-panel"><div className="charts-payments-filters"><label><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search email, plan or reference" aria-label="Search payments"/></label><select aria-label="Filter payment status" value={status} onChange={e=>setStatus(e.target.value)}><option value="pending_review">Pending review</option><option value="">All statuses</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="pending_payment">Pending payment</option></select></div>

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import './admin.css';
 import './admin-reference.css';
+import './admin-header-update.css';
 
 const defaultForm = {
   name: '',
@@ -731,6 +732,13 @@ export default function AdminPlans() {
         </div>
 
         <div className="admin-plan-header-actions">
+      <div className="admin-plan-filter-row">
+        <select id="admin-plan-product-filter" aria-label={t('admin.plans.productCategory','Product')} value={productFilter} onChange={e=>setProductFilter(e.target.value)}>
+          <option value="all">{t('admin.plans.allProducts','All products')}</option>
+          {PRODUCT_CATEGORIES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+        </select>
+      </div>
+
           <span className="admin-plan-live-badge"><CheckCircle2 size={16} /> {t('admin.plans.livePricing', 'Live pricing')}</span>
           <button type="button" className="admin-plan-add-button" disabled={productFilter==='charts'} title={productFilter==='charts'?'Charts pricing is configured on the backend':undefined} onClick={() => setModal({plan:null})}>
             <Plus size={18}/>{t('admin.plans.addPlan','Add Plan')}
@@ -738,13 +746,6 @@ export default function AdminPlans() {
         </div>
       </div>
 
-      <div className="admin-plan-filter-row">
-        <label htmlFor="admin-plan-product-filter">{t('admin.plans.productCategory','Product')}</label>
-        <select id="admin-plan-product-filter" value={productFilter} onChange={e=>setProductFilter(e.target.value)}>
-          <option value="all">{t('admin.plans.allProducts','All products')}</option>
-          {PRODUCT_CATEGORIES.map(([value,label])=><option key={value} value={value}>{label}</option>)}
-        </select>
-      </div>
       {chartsError && <p role="status" style={{fontSize:12,color:'#b45309'}}>Charts catalog unavailable: {chartsError}</p>}
       {loading ? (
         <div className="admin-plan-state">

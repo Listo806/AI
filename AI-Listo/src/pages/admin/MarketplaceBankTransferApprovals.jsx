@@ -128,7 +128,7 @@ const planName = (key) => {
 };
 const formatDateOnly = (d) => d ? new Date(d).toISOString().slice(0,10) : '';
 const isThisMonth = (value) => {if(!value)return false; const d=new Date(value),now=new Date();return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();};
-export default function MarketplaceBankTransferApprovals() {
+export default function MarketplaceBankTransferApprovals({renderHeader} = {}) {
  const {isDark} = useTheme();
  const {i18n} = useTranslation();
  const lang = String(i18n.resolvedLanguage || i18n.language || 'en').slice(0,2);
@@ -190,26 +190,29 @@ export default function MarketplaceBankTransferApprovals() {
   {label:tr.approvedAmount,count:money(approvedTotal,'USD',locale),desc:period==='month'?tr.thisMonth:tr.allTime,Icon:DollarSign,color:'#1681ef',bg:'#e7f1ff'}
  ];
  return <div style={{maxWidth:1900,margin:'0 auto',color:colors.text}}>
-  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:16,marginBottom:24}}>
+  {renderHeader ? renderHeader(<div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
+    <label style={{...field,display:'flex',alignItems:'center',gap:9}}><CalendarDays size={18}/><select aria-label={tr.period} value={period} onChange={e=>setPeriod(e.target.value)} style={{background:'transparent',color:'inherit',border:0,font:'inherit'}}><option value="month" style={{color:'#14233d'}}>{tr.thisMonth}</option><option value="all" style={{color:'#14233d'}}>{tr.allTime}</option></select></label>
+    <button style={btn} disabled={busy} onClick={load}><RefreshCw size={17}/>{tr.refresh}</button>
+   </div>) : (<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:16,marginBottom:24}}>
    <div><h1 style={{fontSize:'26px',fontWeight:700}}>{tr.title}</h1><p style={{fontSize:'14px',margin:0,color:colors.muted}}>{tr.subtitle}</p></div>
    <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
     <label style={{...field,display:'flex',alignItems:'center',gap:9}}><CalendarDays size={18}/>{tr.period}: <select value={period} onChange={e=>setPeriod(e.target.value)} style={{background:'transparent',color:'inherit',border:0,font:'inherit'}}><option value="month" style={{color:'#14233d'}}>{tr.thisMonth}</option><option value="all" style={{color:'#14233d'}}>{tr.allTime}</option></select></label>
     <button style={btn} disabled={busy} onClick={load}><RefreshCw size={17}/>{tr.refresh}</button>
    </div>
-  </div>
+  </div>)}
   {error&&!reviewing&&<p role="alert" style={{color:'#dc3545'}}>{error}</p>}
   {message&&<p role="status" style={{color:'#16a34a'}}>{message}</p>}
-  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(215px,1fr))',gap:12,marginBottom:20}}>
+  <div className="transfer-market-metrics" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(215px,1fr))',gap:12,marginBottom:20}}>
    {statCards.map(({label,count,desc,Icon,color,bg})=><div key={label} style={{...panel,padding:'18px 10px',display:'flex',alignItems:'center',gap:10}}>
     <span style={{width:60,height:60,borderRadius:'50%',background:bg,color,display:'grid',placeItems:'center',flexShrink:0}}><Icon size={30}/></span><div><div style={{fontWeight:600,fontSize:17}}>{label}</div><div style={{fontSize:22,fontWeight:700,margin:'4px 0'}}>{count}</div><div style={{fontSize:14,color:colors.muted}}>{desc}</div></div>
    </div>)}
   </div>
-  <div style={{...panel,padding:18,display:'flex',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:20}}>
+  <div className="transfer-market-filters" style={{...panel,padding:18,display:'flex',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:20}}>
    <label style={{...field,display:'flex',alignItems:'center',gap:9,flex:'2 1 300px'}}><Search size={19} color={colors.muted}/><input aria-label={tr.search} placeholder={tr.search} value={search} onChange={e=>setSearch(e.target.value)} style={{border:0,outline:0,background:'transparent',color:'inherit',font:'inherit',width:'100%'}}/></label>
    <label style={{display:'flex',alignItems:'center',gap:8,flex:'1 1 210px'}}>{tr.status}<select style={{...field,flex:1}} value={status} onChange={e=>setStatus(e.target.value)}><option value="">{tr.all}</option><option value="pending_review">{tr.pending}</option><option value="approved">{tr.approved}</option><option value="rejected">{tr.rejected}</option></select></label>
    <div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}><span>{tr.dateFilter}</span><input aria-label={tr.start} title={tr.start} type="date" style={{...field,flex:'1 1 125px',width:125}} value={from} max={to||undefined} onChange={e=>setFrom(e.target.value)}/><span>–</span><input aria-label={tr.end} title={tr.end} type="date" style={{...field,flex:'1 1 125px',width:125}} value={to} min={from||undefined} onChange={e=>setTo(e.target.value)}/></div>
   </div>
-  <div style={{...panel,overflowX:'auto'}}>
+  <div className="transfer-market-table" style={{...panel,overflowX:'auto'}}>
    <table style={{width:'100%',borderCollapse:'collapse',minWidth:980,textAlign:'left',fontSize:12}}>
     <thead><tr style={{background:colors.sub}}>{[tr.submitted,tr.customer,tr.plan,`${tr.amount} (USD)`,tr.reference,tr.status,tr.reviewer,tr.actions].map((h,i)=><th key={i} style={{padding:'17px 14px',borderBottom:`1px solid ${colors.border}`,fontWeight:700}}>{i===0?<button style={{background:'none',border:0,color:'inherit',font:'inherit',fontWeight:700,cursor:'pointer'}} onClick={()=>setSortAsc(v=>!v)}>{h} {sortAsc?'▴':'▾'}</button>:h}</th>)}</tr></thead>
     <tbody>{filtered.map(r=><tr key={r.id} style={{borderBottom:`1px solid ${colors.border}`}}>

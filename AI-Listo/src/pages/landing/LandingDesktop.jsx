@@ -1,3 +1,4 @@
+import AffiliateProgram from "./AffiliateProgram";
 import {Workspaces, Setup, Reporting, Decisions, Deals, Connected} from "./ReplacementSections";
 import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
@@ -2218,6 +2219,7 @@ export default function Landing() {
                   <li>
                     <a href={lp("/setup-guide")}>{tr.setupGuide}</a>
                   </li>
+                  <li><AffiliateProgram locale={localePrefix}/></li>
                 </ul>
               </div>
 

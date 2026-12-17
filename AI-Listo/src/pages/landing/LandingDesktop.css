@@ -755,10 +755,6 @@ section img {
   color: #656c89;
 }
 
-.footer-col ul li:hover {
-  color: #000;
-}
-
 /* Logo */
 .logo {
   display: flex;

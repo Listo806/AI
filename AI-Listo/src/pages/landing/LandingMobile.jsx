@@ -1,3 +1,4 @@
+import AffiliateProgram from "./AffiliateProgram";
 import {Workspaces, Setup, Reporting, Decisions, Deals, Connected} from "./ReplacementSections";
 import BusinessGrowthSection from "./BusinessGrowthSection";
 import { useState, useEffect } from "react";
@@ -2312,6 +2313,7 @@ export default function LandingMobile() {
             <a href={lp("/trial?flow=free-access&plan=free")} onClick={trackCta("footer_get_started", tr.fStart)}>{tr.fStart}</a>
             <a href={lp("/sign-in")}>{tr.fLogin}</a>
             <a href={lp("/setup-guide")}>{tr.fSetup}</a>
+            <AffiliateProgram locale={localePrefix}/>
           </div>
 
           <div className="m-footer-column">
