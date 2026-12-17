@@ -1893,3 +1893,42 @@ body:not(.crm-dark) .crm-root .fsw-page{background:#F6F8FC!important;padding:0!i
 .fsw-page .fsw-report-mobile-card-body{flex:1;min-height:180px}
 .fsw-page .fsw-report-empty{text-align:center;font-size:16px!important;color:#64748b!important}
 }
+
+/* Financial Services final approved create/edit dialogs. Scoped to this workspace. */
+.fsw-page .fsw-header-actions { margin-left:auto; justify-content:flex-end; padding-right:0; }
+.fsw-page .fsw-global-search { max-width:100%; }
+.fsw-final-modal.iw-modal-overlay { align-items:center; padding:12px 16px; }
+.fsw-final-modal .iw-modal { max-width:820px; max-height:calc(100dvh - 24px); border-radius:14px; }
+.fsw-final-modal .iw-modal-head, .fsw-final-modal .iw-modal-foot { background:#fff; flex-shrink:0; padding:14px 24px !important; }
+.fsw-final-modal .iw-modal-head { align-items:center; }
+.fsw-final-modal .iw-modal-head h3 { font-size:23px; font-weight:700; color:#0f172a; }
+.fsw-final-modal .iw-modal-body { background:#eef1f7; padding:16px 24px !important; min-height:0; overflow-y:auto; }
+.fsw-final-modal .iw-form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 22px; }
+.fsw-final-modal .iw-field { min-width:0; gap:5px; }
+.fsw-final-modal .iw-field label { font-size:14px; line-height:18px; font-weight:600; color:#172033; }
+.fsw-final-modal .iw-field input, .fsw-final-modal .iw-field select, .fsw-final-modal .iw-field textarea { box-sizing:border-box; width:100%; min-width:0; background:#fff !important; color:#0f172a !important; border:1px solid #cbd0d9 !important; border-radius:8px; font-size:14px !important; }
+.fsw-final-modal .iw-field input, .fsw-final-modal .iw-field select { height:36px !important; min-height:0 !important; padding:6px 11px !important; }
+.fsw-final-modal .iw-field textarea { height:64px !important; min-height:48px !important; padding:8px 11px !important; }
+.fsw-final-account .iw-field textarea { height:38px !important; min-height:38px !important; }
+.fsw-final-modal .iw-contact-input, .fsw-final-modal .iw-contact-selected { box-sizing:border-box; height:36px; min-height:36px; background:#fff; border:1px solid #cbd0d9; border-radius:8px; padding:0 11px; }
+.fsw-final-modal .iw-contact-input input { flex:1; border:0 !important; background:transparent !important; height:32px !important; padding:0 6px !important; box-shadow:none; }
+.fsw-final-modal .iw-contact-menu { z-index:20; }
+.fsw-final-modal .iw-hint { margin:0 0 12px; font-size:13px; color:#475569; }
+.fsw-final-modal .fsw-field-note { font-size:12px; line-height:16px; color:#475569; }
+.fsw-final-investment .fsw-field-note { font-style:italic; }
+.fsw-final-modal .iw-btn { min-height:36px; padding:8px 16px; }
+.fsw-final-modal .iw-btn.primary { background:#0758ff; border-color:#0758ff; }
+@media (min-width:769px) and (max-height:760px) {
+ .fsw-final-modal .iw-modal-head,.fsw-final-modal .iw-modal-foot { padding:10px 20px !important; }
+ .fsw-final-modal .iw-modal-body { padding:12px 20px !important; }
+ .fsw-final-modal .iw-form { gap:8px 18px; }
+ .fsw-final-modal .iw-field { gap:3px; }
+ .fsw-final-modal .iw-field input,.fsw-final-modal .iw-field select,.fsw-final-modal .iw-contact-input,.fsw-final-modal .iw-contact-selected { height:32px !important; min-height:32px !important; }
+ .fsw-final-modal .iw-field textarea { height:48px !important; }
+ .fsw-final-modal .iw-contact-input input { height:28px !important; min-height:0 !important; }
+}
+@media (max-width:768px) {
+ .fsw-final-modal .iw-form { grid-template-columns:minmax(0,1fr); }
+ .fsw-final-modal .iw-modal-head,.fsw-final-modal .iw-modal-foot,.fsw-final-modal .iw-modal-body { padding:12px 16px !important; }
+ .fsw-final-modal .iw-modal-head h3 { font-size:19px; }
+}

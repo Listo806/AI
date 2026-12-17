@@ -306,9 +306,6 @@ export default function FinancialServicesWorkspace() {
             <input placeholder={t("financialWorkspace.searchGlobal")} />
             <kbd>⌘ K</kbd>
           </div>
-          <button className="fsw-new" onClick={() => openModal("create")}>
-            <Icon name="plus" /> {t("financialWorkspace.new")} <Icon name="chevron-down" size={14} />
-          </button>
         </div>
       </header>
 

@@ -140,7 +140,7 @@ export default function AccountModal({ open, mode: initialMode, recordId, onClos
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Account" : mode === "edit" ? "Edit Account" : record?.accountNumber || "Account";
-  const subtitle = mode === "view" ? record?.clientName || "" : "Account details (CRM record)";
+  const subtitle = mode === "view" ? record?.clientName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -158,13 +158,12 @@ export default function AccountModal({ open, mode: initialMode, recordId, onClos
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-account" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
         <>
           {error && <p className="iw-error">{error}</p>}
-          <p className="iw-hint">Balance is a recorded figure for tracking. This is not a bank or custodial account.</p>
           <div className="iw-form">
             <div className="iw-field full">
               <label>Client</label>
@@ -192,8 +191,9 @@ export default function AccountModal({ open, mode: initialMode, recordId, onClos
               </select>
             </div>
             <div className="iw-field">
-              <label>Balance (recorded)</label>
+              <label>Recorded balance</label>
               <input type="number" step="0.01" value={form.balance} onChange={setField("balance")} placeholder="0.00" />
+              <small className="fsw-field-note">For CRM tracking only. No bank or custodial account is created.</small>
             </div>
             <div className="iw-field">
               <label>Opened date</label>

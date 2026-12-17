@@ -159,7 +159,7 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Transaction" : mode === "edit" ? "Edit Transaction" : record?.transactionNumber || "Transaction";
-  const subtitle = mode === "view" ? record?.clientName || "" : "Transaction details (tracking record)";
+  const subtitle = mode === "view" ? record?.clientName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -177,22 +177,22 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-transaction" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
         <>
           {error && <p className="iw-error">{error}</p>}
-          <p className="iw-hint">This is a CRM record of money movement for tracking. Cortexa does not move, settle or hold any funds.</p>
+          <p className="iw-hint">For CRM tracking only. Cortexa does not move, settle, or hold funds.</p>
           <div className="iw-form">
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Client</label>
               <FinancialClientPicker
                 value={form.clientId ? { id: form.clientId, name: form.clientName } : null}
                 onChange={handleClientChange}
               />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Account</label>
               <FinancialAccountPicker
                 value={form.accountId ? { id: form.accountId, name: form.accountName } : null}
@@ -206,7 +206,7 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
               </select>
             </div>
             <div className="iw-field">
-              <label>Amount (recorded)</label>
+              <label>Recorded amount</label>
               <input type="number" step="0.01" value={form.amount} onChange={setField("amount")} placeholder="0.00" />
             </div>
             <div className="iw-field">
@@ -223,7 +223,7 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
               <label>Transaction number</label>
               <input value={form.transactionNumber} onChange={setField("transactionNumber")} placeholder="Auto-generated if blank" />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Description</label>
               <input value={form.description} onChange={setField("description")} placeholder="Short description" />
             </div>

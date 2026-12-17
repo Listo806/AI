@@ -154,7 +154,7 @@ export default function ClientModal({ open, mode: initialMode, recordId, onClose
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Client" : mode === "edit" ? "Edit Client" : record?.clientName || record?.clientNumber || "Client";
-  const subtitle = mode === "view" ? record?.clientNumber || "" : "Client details";
+  const subtitle = mode === "view" ? record?.clientNumber || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -180,7 +180,7 @@ export default function ClientModal({ open, mode: initialMode, recordId, onClose
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-client" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
@@ -188,7 +188,7 @@ export default function ClientModal({ open, mode: initialMode, recordId, onClose
           {error && <p className="iw-error">{error}</p>}
           <div className="iw-form">
             <div className="iw-field full">
-              <label>Contact (existing customer)</label>
+              <label>Link existing contact (optional)</label>
               <FinancialContactPicker
                 value={form.contactId ? { id: form.contactId, name: form.contactName } : null}
                 onChange={handleContactChange}

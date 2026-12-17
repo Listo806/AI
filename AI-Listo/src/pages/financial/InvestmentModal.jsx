@@ -168,7 +168,7 @@ export default function InvestmentModal({ open, mode: initialMode, recordId, onC
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Investment" : mode === "edit" ? "Edit Investment" : record?.name || "Investment";
-  const subtitle = mode === "view" ? record?.clientName || "" : "Holding details (recorded value)";
+  const subtitle = mode === "view" ? record?.clientName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -186,26 +186,25 @@ export default function InvestmentModal({ open, mode: initialMode, recordId, onC
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-investment" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
         <>
           {error && <p className="iw-error">{error}</p>}
-          <p className="iw-hint">Value is a recorded figure the advisor maintains. Cortexa never fetches live market prices.</p>
           <div className="iw-form">
             <div className="iw-field full">
               <label>Holding name</label>
               <input value={form.name} onChange={setField("name")} placeholder="e.g. S&P 500 Index Fund" />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Client</label>
               <FinancialClientPicker
                 value={form.clientId ? { id: form.clientId, name: form.clientName } : null}
                 onChange={handleClientChange}
               />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Account</label>
               <FinancialAccountPicker
                 value={form.accountId ? { id: form.accountId, name: form.accountName } : null}
@@ -225,16 +224,17 @@ export default function InvestmentModal({ open, mode: initialMode, recordId, onC
               </select>
             </div>
             <div className="iw-field">
-              <label>Value (recorded)</label>
+              <label>Recorded value</label>
               <input type="number" step="0.01" value={form.amount} onChange={setField("amount")} placeholder="0.00" />
-            </div>
-            <div className="iw-field">
-              <label>Units</label>
-              <input type="number" step="0.0001" value={form.units} onChange={setField("units")} placeholder="Optional" />
+              <small className="fsw-field-note">Entered by the advisor. No live market prices.</small>
             </div>
             <div className="iw-field">
               <label>As of date</label>
               <input type="date" value={form.asOfDate} onChange={setField("asOfDate")} />
+            </div>
+            <div className="iw-field">
+              <label>Units</label>
+              <input type="number" step="0.0001" value={form.units} onChange={setField("units")} placeholder="Optional" />
             </div>
             <div className="iw-field">
               <label>Investment number</label>

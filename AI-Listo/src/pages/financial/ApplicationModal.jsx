@@ -142,7 +142,7 @@ export default function ApplicationModal({ open, mode: initialMode, recordId, on
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Application" : mode === "edit" ? "Edit Application" : record?.applicationNumber || "Application";
-  const subtitle = mode === "view" ? record?.clientName || "" : "Application details";
+  const subtitle = mode === "view" ? record?.clientName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -160,7 +160,7 @@ export default function ApplicationModal({ open, mode: initialMode, recordId, on
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-application" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (

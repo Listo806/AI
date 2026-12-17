@@ -151,7 +151,7 @@ export default function CommissionModal({ open, mode: initialMode, recordId, onC
   const isForm = mode === "create" || mode === "edit";
   const title =
     mode === "create" ? "New Commission" : mode === "edit" ? "Edit Commission" : record?.commissionNumber || "Commission";
-  const subtitle = mode === "view" ? record?.clientName || record?.advisorName || "" : "Fee revenue record";
+  const subtitle = mode === "view" ? record?.clientName || record?.advisorName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
@@ -169,22 +169,22 @@ export default function CommissionModal({ open, mode: initialMode, recordId, onC
   );
 
   return (
-    <InsuranceWorkModal open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
+    <InsuranceWorkModal className={isForm ? "fsw-final-modal fsw-final-commission" : ""} open={open} title={title} subtitle={subtitle} onClose={requestClose} footer={footer}>
       {loading ? (
         <div className="iw-loading">Loading...</div>
       ) : isForm ? (
         <>
           {error && <p className="iw-error">{error}</p>}
-          <p className="iw-hint">Commission is recorded fee revenue. It is tracked separately from account balances and AUM.</p>
+          <p className="iw-hint">Commission revenue is tracked separately from account balances and AUM.</p>
           <div className="iw-form">
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Client</label>
               <FinancialClientPicker
                 value={form.clientId ? { id: form.clientId, name: form.clientName } : null}
                 onChange={handleClientChange}
               />
             </div>
-            <div className="iw-field full">
+            <div className="iw-field">
               <label>Account</label>
               <FinancialAccountPicker
                 value={form.accountId ? { id: form.accountId, name: form.accountName } : null}
@@ -196,18 +196,18 @@ export default function CommissionModal({ open, mode: initialMode, recordId, onC
               <input value={form.advisorName} onChange={setField("advisorName")} placeholder="Advisor name" />
             </div>
             <div className="iw-field">
+              <label>Status</label>
+              <select value={form.status} onChange={setField("status")}>
+                {STATUS_OPTIONS.map((s) => (<option key={s} value={s}>{s}</option>))}
+              </select>
+            </div>
+            <div className="iw-field">
               <label>Amount</label>
               <input type="number" step="0.01" value={form.amount} onChange={setField("amount")} placeholder="0.00" />
             </div>
             <div className="iw-field">
               <label>Rate (%)</label>
               <input type="number" step="0.001" value={form.rate} onChange={setField("rate")} placeholder="Optional" />
-            </div>
-            <div className="iw-field">
-              <label>Status</label>
-              <select value={form.status} onChange={setField("status")}>
-                {STATUS_OPTIONS.map((s) => (<option key={s} value={s}>{s}</option>))}
-              </select>
             </div>
             <div className="iw-field">
               <label>Commission date</label>
