@@ -26,6 +26,7 @@ import {
 
 export default function SupportHub() {
   const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState(false);
   const issueChips = [
     ["Login & Access", Lock, "#111827"],
     ["Billing Issues", CreditCard, "#111827"],
@@ -63,17 +64,13 @@ export default function SupportHub() {
   const handleSend = (e) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
-    console.log("AI câu hỏi của user:", query);
-    setQuery("");
+    setNotice(true);
   };
 
   return (
     <main className={styles.supportPage}>
       <section className={styles.supportHero}>
-        <div className={styles.supportBadge}>
-          <Bot size={18} />
-          24-7 AI Assist
-        </div>
+        <h1 className={styles.supportBadge}><Bot />24/7 AI Assist</h1>
         <div className={styles.supportAiBox}>
           <form className={styles.supportAskBox} onSubmit={handleSend}>
             <Search className={styles.aiChatIcon} size={20} />
@@ -87,10 +84,10 @@ export default function SupportHub() {
             />
 
             <div className={styles.supportAskActions}>
-              <button type="button" className={styles.actionIconButton}>
+              <button type="button" className={styles.actionIconButton} disabled title="Not available yet">
                 <Paperclip size={20} />
               </button>
-              <button type="button" className={styles.actionIconButton}>
+              <button type="button" className={styles.actionIconButton} disabled title="Not available yet">
                 <Mic size={20} />
               </button>
               <button type="submit" className={styles.sendButtonActive}>
@@ -98,13 +95,15 @@ export default function SupportHub() {
               </button>
             </div>
           </form>
+          {notice && <p role="status">AI chat is not connected yet. <a href="/contact">Contact support</a> or <a href="/help">browse guides</a>.</p>}
         </div>
       </section>
 
       <section className={styles.supportIssueSection}>
+        <h2>Common issues</h2>
         <div className={styles.supportChipGrid}>
           {issueChips.map(([label, Icon, color]) => (
-            <button key={label} className={styles.supportIssueChip}>
+            <button key={label} className={styles.supportIssueChip} onClick={() => { setQuery(label); setNotice(true); }}>
               <div className={styles.chipIconWrap} style={{ color: color }}>
                 <Icon size={18} />
               </div>
@@ -121,7 +120,7 @@ export default function SupportHub() {
             const Icon = card.icon;
 
             return (
-              <div key={card.title} className={styles.supportCard}>
+              <a href={card.title === "Troubleshoot a Problem" ? "/help" : "/contact"} key={card.title} className={styles.supportCard}>
                 <div className={styles.supportCardIcon}>
                   <Icon size={34} />
                 </div>
@@ -130,7 +129,7 @@ export default function SupportHub() {
                   <h3>{card.title}</h3>
                   <p>{card.text}</p>
                 </div>
-              </div>
+              </a>
             );
           })}
         </div>
@@ -166,7 +165,7 @@ export default function SupportHub() {
 
 function BottomActionSP({ icon, title, text }) {
   return (
-    <div className={styles.bottomAction}>
+    <a href={title === "Help Center" ? "/help" : title === "Email Support" ? "mailto:support@cortexaaicrm.com" : "/contact"} className={styles.bottomAction}>
       <div className={styles.bottomIcon}>{icon}</div>
 
       <div className={styles.bottomActionTextWrap}>
@@ -175,6 +174,6 @@ function BottomActionSP({ icon, title, text }) {
       </div>
 
       <ChevronRight size={24} className={styles.arrowRightIcon} />
-    </div>
+    </a>
   );
 }

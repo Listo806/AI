@@ -18,6 +18,7 @@ import {
   ArrowRight,
   ChevronRight,
   BookOpen,
+  Bot,
 } from "lucide-react";
 
 export default function HelpCenter() {
@@ -101,16 +102,13 @@ export default function HelpCenter() {
 
   const handleSearch = (e) => {
     if (e) e.preventDefault();
-    console.log("Searching for:", searchQuery);
+    setSearchQuery(searchQuery.trim());
   };
 
   return (
     <main className={styles.supportPage}>
       <section className={styles.supportHero}>
-        <div className={styles.supportBadge}>
-          <BookOpen size={16} />
-          CORTEXA HELP CENTER
-        </div>
+        <h1 className={styles.supportBadge}><Bot />Cortexa Help Center</h1>
         
         <div className={styles.supportAiBox}>
           <form className={styles.supportAskBox} onSubmit={handleSearch}>
@@ -122,6 +120,7 @@ export default function HelpCenter() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
+          {searchQuery && <button type="button" onClick={() => setSearchQuery("")}>Clear</button>}
           </form>
         </div>
       </section>
@@ -132,7 +131,7 @@ export default function HelpCenter() {
           {quickChips.map((chip, index) => {
             const Icon = chip.icon;
             return (
-              <button key={index} className={styles.supportIssueChip}>
+              <button key={index} className={styles.supportIssueChip} onClick={() => setSearchQuery(({"Import Leads":"Leads & Contacts", "Billing":"Billing & Plans", "Login Issues":"Getting Started"})[chip.label] || chip.label)}>
                 <div style={{ color: chip.color, display: "flex", alignItems: "center" }}>
                   <Icon size={18} />
                 </div>
@@ -146,7 +145,8 @@ export default function HelpCenter() {
       {/* Main Grid Section (8 Cards) */}
       <section className={styles.supportHelpSection}>
         <div className={styles.supportGridStyle}>
-          {helpCards.map((card, index) => {
+          {!helpCards.some(card => `${card.title} ${card.text}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) && <p>No matching topics. <a href="/contact">Contact support</a>.</p>}
+          {helpCards.filter(card => `${card.title} ${card.text}`.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((card, index) => {
             const Icon = card.icon;
             return (
               <div key={index} className={styles.helpCardItem}>
@@ -164,7 +164,7 @@ export default function HelpCenter() {
                 </div>
                 
                 <div className={styles.cardFooterBar}>
-                  <a href="#guides" className={styles.viewGuidesLink}>
+                  <a href="/setup-guide" className={styles.viewGuidesLink}>
                     View guides <ArrowRight size={14} />
                   </a>
                   <span className={styles.articleCountText}>{card.articles}</span>
@@ -219,7 +219,7 @@ function BottomAction({ icon, title, text, iconBg, iconColor, isAiLink }) {
       </div>
 
       {isAiLink ? (
-        <a href="#ai-support" className={styles.openAiSupportLink}>
+        <a href="/support" className={styles.openAiSupportLink}>
           Open AI Support <ArrowRight size={14} />
         </a>
       ) : (

@@ -142,30 +142,12 @@ export default function Contact() {
   return (
     <main className={styles.page}>
       <section className={styles.contactShell}>
-        <div className={styles.topSupportBar}>
-          <div className={styles.topSupportSpacer} />
-
-          <div className={styles.topSupportActions}>
-            <div className={styles.supportAvailability}>
-              <Headphones size={19} />
-              <span>24/7 Support</span>
-            </div>
-
-            <a href="/support" className={styles.aiSupportTopLink}>
-              <Bot size={18} />
-              <span>AI Support Assistant</span>
-              <ChevronRight size={18} />
-            </a>
-          </div>
-        </div>
-
         <section className={styles.hero}>
-          <h1 className={styles.title}>
-            We’re here to <span>help</span>
-          </h1>
-          <p className={styles.subtitle}>
-            Our team is available <strong>24/7</strong> to support your success.
-          </p>
+          <div className={styles.heroRow}>
+            <h1 className={styles.title}><Headphones />Contact Support</h1>
+            <a href="/support" className={styles.aiSupportTopLink}><Bot size={30}/><span><strong>AI Support Assistant</strong><small>Available 24/7</small></span><ChevronRight /></a>
+          </div>
+          <p className={styles.subtitle}>Our team is available <strong>24/7</strong> to support your success.</p>
         </section>
 
         <section className={styles.contactGrid}>
@@ -388,60 +370,7 @@ export default function Contact() {
           </aside>
         </section>
 
-        <section className={styles.bottomBar}>
-          <TrustItem
-            icon={<ShieldCheck size={30} />}
-            tone="blue"
-            title="Secure & Private"
-            text={
-              <>
-                Your data is protected with{" "}
-                <strong>enterprise-grade security.</strong>
-              </>
-            }
-          />
 
-          <TrustItem
-            icon={<Zap size={30} />}
-            tone="green"
-            title="Fast Response"
-            text={
-              <>
-                We typically respond <strong>within 24 hours.</strong>
-              </>
-            }
-          />
-
-          <TrustItem
-            icon={<Users size={30} />}
-            tone="purple"
-            title="Real People, Real Support"
-            text={
-              <>
-                Talk to our team.
-                <br />
-                No bots, just real humans.
-              </>
-            }
-          />
-
-          <a href="/support" className={styles.instantHelpCard}>
-            <div className={`${styles.trustIcon} ${styles.trustIconBlue}`}>
-              <Bot size={30} />
-            </div>
-
-            <div className={styles.instantHelpCopy}>
-              <h3>Need instant help?</h3>
-              <p>
-                Chat with our AI Support
-                <br />
-                available 24/7.
-              </p>
-            </div>
-
-            <ChevronRight size={22} />
-          </a>
-        </section>
       </section>
     </main>
   );

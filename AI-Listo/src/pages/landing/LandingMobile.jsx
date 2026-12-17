@@ -69,7 +69,7 @@ import headlogoImg from "../../assets/cortexa/headlogotran.png";
 import landingDashImg from "../../assets/cortexa/mobile/cortexa-agentic-crm-dashboard-mobile.webp";
 import dashboardMockupImg from "../../assets/cortexa/mobile/cortexa-mobile-dashboard.webp";
 import featurechart from "../../assets/cortexa/mobile/featurechart.png";
-import powerfulM from "../../assets/cortexa/mobile/powerfulM.png";
+import PowerfulIntegrations from "./PowerfulIntegrations";
 import workspaceImg from "../../assets/cortexa/mobile/cortexa-team-revenue-workspace-en.webp";
 import workspaceImgES from "../../assets/cortexa/mobile/cortexa-team-revenue-workspace-es.webp";
 import workspaceImgPT from "../../assets/cortexa/mobile/cortexa-team-revenue-workspace-pt.webp";
@@ -1656,28 +1656,7 @@ export default function LandingMobile() {
         </div>
       </section>
 
-      <section className="m-powerful">
-        <div className="cx-mp-wrapper">
-          <div className="cx-mp-badge-container">
-            <div className="cx-mp-badge-outline">
-              <div className="cx-mp-icon-circle">
-                <Link2 size={12} />
-              </div>
-              <span className="cx-mp-badge-text">{tr.powerbadge}</span>
-            </div>
-          </div>
-
-          <h2 className="cx-mp-heading">{tr.powertitle}</h2>
-          <img
-            src={powerfulM}
-            alt="Apps that connect with Cortexa, including WhatsApp, Gmail, Slack, HubSpot, Salesforce and Zapier"
-            width="448"
-            height="440"
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
-      </section>
+      <PowerfulIntegrations lang={lang} href={lp("/integrations")} trackCta={trackCta} />
 <Deals lang={lang} />
       {/* TESTIMONIALS SECTION */}
 

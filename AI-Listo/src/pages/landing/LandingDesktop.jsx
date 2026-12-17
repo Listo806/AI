@@ -104,7 +104,7 @@ import customerClinicManagerImg from "../../assets/cortexa/customer-clinic-manag
 import customerSalesDirectorImg from "../../assets/cortexa/customer-sales-director.jpg";
 import customerBusinessOwnerImg from "../../assets/cortexa/customer-business-owner.jpg";
 
-import powerfulImg from "../../assets/cortexa/cortexa-app-integrations.webp";
+import PowerfulIntegrations from "./PowerfulIntegrations";
 import workspaceImg from "../../assets/cortexa/workspace.png";
 import workspaceImgES from "../../assets/cortexa/workspaceES.png";
 import workspaceImgPT from "../../assets/cortexa/workspacePT.png";
@@ -1974,84 +1974,7 @@ export default function Landing() {
           <div className="cx-web-v3-bottom"><h3>{tr.webShowcaseV3.bottomLead} <strong>{tr.webShowcaseV3.bottomAccent}</strong></h3><a href={lp("/web-solutions")} onClick={trackCta("web_showcase_web_solutions", tr.webShowcaseV3.explore)}>{tr.webShowcaseV3.explore} <ArrowRight size={19}/></a><p>{tr.webShowcaseV3.note}</p></div>
         </div>
       </section>
-      <section className="powerful">
-        <div className="cx-pwr-container">
-          <div className="cx-pwr-badge-box">
-            <div className="cx-pwr-badge">
-              <Link2 size={14} />
-              <span>{tr.badge}</span>
-            </div>
-          </div>
-
-          <h2 className="cx-pwr-title">
-            {tr.titlePre}
-            <span>{tr.titleActive}</span>
-          </h2>
-
-          <p className="cx-pwr-subtitle">
-            {tr.subtitlePre}
-            <strong>{tr.subtitlePost}</strong>
-          </p>
-
-          <div className="cx-pwr-features-line">
-            <div className="cx-pwr-f-item">
-              <div className="cx-mini-tick">
-                <Check size={14} className="cx-pwr-check" />
-              </div>
-              <span>{tr.feature1}</span>
-            </div>
-            <div className="cx-pwr-f-divider"></div>
-            <div className="cx-pwr-f-item">
-              <div className="cx-mini-tick">
-                <Check size={14} className="cx-pwr-check" />
-              </div>
-              <span>{tr.feature2}</span>
-            </div>
-            <div className="cx-pwr-f-divider"></div>
-            <div className="cx-pwr-f-item">
-              <div className="cx-mini-tick">
-                <Check size={14} className="cx-pwr-check" />
-              </div>
-              <span>{tr.feature3}</span>
-            </div>
-            <div className="cx-pwr-f-divider"></div>
-            <div className="cx-pwr-f-item">
-              <div className="cx-mini-tick">
-                <Check size={14} className="cx-pwr-check" />
-              </div>
-              <span>{tr.feature4}</span>
-            </div>
-          </div>
-          <img
-            src={powerfulImg}
-            alt="Apps that connect with Cortexa, including WhatsApp, Gmail, Google Calendar, Slack, HubSpot, Salesforce and Zapier"
-            width="1177"
-            height="271"
-            loading="lazy"
-            decoding="async"
-          />
-
-          <div className="cx-pwr-footer-banner">
-            <div className="cx-pwr-footer-left">
-              <div className="cx-pwr-grid-icon-box">
-                <Grid size={20} />
-              </div>
-              <p className="cx-pwr-footer-text">
-                <strong>{tr.footerTextPre}</strong>
-                <br />
-                <span>{tr.footerTextPost}</span>
-              </p>
-            </div>
-            <button
-              className="cx-pwr-footer-btn"
-              onClick={() => navigate(lp("/integrations"))}
-            >
-              <span>{tr.btnText}</span>
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-      </section>
+      <PowerfulIntegrations lang={lang} href={lp("/integrations")} trackCta={trackCta} />
 
       <Deals lang={lang} />
 
