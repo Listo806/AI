@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
-  Bell,
   CalendarDays,
   CalendarRange,
   CalendarCheck2,
@@ -23,19 +22,16 @@ import {
   Bot,
   UserRound,
   MapPin,
-  Coffee,
-  BriefcaseBusiness,
   SlidersHorizontal,
-  MessageCircle,
-  Phone,
-  MoreHorizontal,
   ChevronDown, X
 } from "lucide-react";
 import "./CalendarPage.css";
 import "./CalendarReference.css";
+import { HOUR_HEIGHT, hourWindow, dayCards, compactRangeLabel } from "./calendarDesktopLayout.mjs";
 import { useAuth } from "../../context/AuthContext";
 import workspaceApi from "../../api/workspaceApi";
 import {
+  fetchCalendarContext,
   fetchAppointments,
   fetchAppointmentStats,
   createAppointment,
@@ -65,6 +61,7 @@ const TYPES = [
   { key: "other", label: "Other", color: "#64748b", bg: "#f1f5f9" },
 ];
 const typeInfo = (t) => TYPES.find((x) => x.key === t) || TYPES[4];
+const DESKTOP_COLORS = {showing:"#0ba34c",consultation:"#8525ec",call:"#e98a05",meeting:"#064bfa",other:"#6b7a97"};
 const STATUSES = ["pending", "confirmed", "completed", "canceled"];
 const REMINDERS = [
   { v: 0, l: "No reminder" },
@@ -77,9 +74,14 @@ const REMINDERS = [
 const VIEWS = ["day", "week", "month", "agenda"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const START_HOUR = 7;
-const END_HOUR = 21;
-const HOUR_H = 56;
+const HOUR_PRESETS = [[8, 17], [7, 21], [0, 24]];
+// Small labels for the new desktop controls; don't overwrite the project's
+// large locale JSON files just to add a few Calendar-only strings.
+const DESKTOP_COPY = {
+  en: { upcoming: "Upcoming appointments", viewAgenda: "View agenda", previous: "Previous", next: "Next", chooseDate: "Choose date", quickCreate: "Appointment type", hours: "Visible hours", business: "Business hours (8 AM–5 PM)", extended: "Extended hours (7 AM–9 PM)", full: "Full day (24 hours)", timeZone: "Time zone", reset: "Reset filters", allStatuses: "All statuses", loadError: "Could not load appointments.", retry: "Retry", loading: "Loading appointments…", moreHours: "Scroll to see additional hours" },
+  es: { upcoming: "Próximas citas", viewAgenda: "Ver agenda", previous: "Anterior", next: "Siguiente", chooseDate: "Elegir fecha", quickCreate: "Tipo de cita", hours: "Horas visibles", business: "Horario laboral (8 a. m.–5 p. m.)", extended: "Horario extendido (7 a. m.–9 p. m.)", full: "Todo el día (24 horas)", timeZone: "Zona horaria", reset: "Restablecer filtros", allStatuses: "Todos los estados", loadError: "No se pudieron cargar las citas.", retry: "Reintentar", loading: "Cargando citas…", moreHours: "Desplázate para ver más horas" },
+  pt: { upcoming: "Próximos compromissos", viewAgenda: "Ver agenda", previous: "Anterior", next: "Próximo", chooseDate: "Escolher data", quickCreate: "Tipo de compromisso", hours: "Horário visível", business: "Horário comercial (8h–17h)", extended: "Horário estendido (7h–21h)", full: "Dia inteiro (24 horas)", timeZone: "Fuso horário", reset: "Redefinir filtros", allStatuses: "Todos os status", loadError: "Não foi possível carregar os compromissos.", retry: "Tentar novamente", loading: "Carregando compromissos…", moreHours: "Role para ver mais horários" }
+};
 
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -89,7 +91,6 @@ const sameDay = (a, b) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const isToday = (d) => sameDay(d, new Date());
 const fmtTime = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-const fmtDayLabel = (d) => d.toLocaleDateString([], { weekday: "short", day: "numeric" });
 const fmtFull = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const formatHour = (h) => { const am = h < 12; const hr = h % 12 === 0 ? 12 : h % 12; return `${hr} ${am ? "AM" : "PM"}`; };
 const toLocalInput = (d) => {
@@ -109,7 +110,9 @@ export default function CalendarPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage || i18n.language || undefined;
+  const copy = DESKTOP_COPY[(locale || "en").split("-")[0]] || DESKTOP_COPY.en;
   const typeLabel = (key) => t(`calendar.type.${typeInfo(key).key}`);
   const weekdayShort = (i) => t(`calendar.weekdayShort.${i}`);
 
@@ -137,6 +140,36 @@ export default function CalendarPage() {
   const [desktopOnlyMine, setDesktopOnlyMine] = useState(true);
   const [desktopShowCanceled, setDesktopShowCanceled] = useState(false);
   const [desktopType, setDesktopType] = useState("all");
+  const [desktopStatus, setDesktopStatus] = useState("all");
+  const [desktopMenu, setDesktopMenu] = useState(null);
+  const [hoursPreset, setHoursPreset] = useState(0);
+  const [calendarLoading, setCalendarLoading] = useState(true);
+  const [calendarLoadError, setCalendarLoadError] = useState("");
+  const [calendarScope, setCalendarScope] = useState(null);
+  const [scopeSwitching,setScopeSwitching] = useState(false);
+  const scopeReady = calendarScope?.mode === "workspace" || calendarScope?.mode === "personal";
+  const isPersonal = calendarScope?.mode === "personal";
+  const scopeKey = isPersonal ? "personal" : calendarScope?.workspaceInstanceId || "";
+  const [formScopeKey,setFormScopeKey] = useState("");
+  const scopeText = ({
+    en:{personal:"Personal admin calendar · only your own appointments",selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."},
+    es:{personal:"Calendario personal de administrador · solo tus citas",selection:"Elegir un espacio de trabajo",unavailable:"El acceso al calendario no está disponible.",noPattern:"Aún sin patrón",noBusyDay:"Aún sin día ocupado",noCrm:"Calendario privado: sin enlaces CRM ni recordatorios del equipo.",changed:"Cambió el calendario. Cierra y vuelve a abrir la cita.",outdated:"Actualiza el backend de Calendar y verifica VITE_API_BASE_URL."},
+    pt:{personal:"Calendário pessoal do administrador · apenas seus compromissos",selection:"Escolher um espaço de trabalho",unavailable:"O acesso ao calendário não está disponível.",noPattern:"Sem padrão ainda",noBusyDay:"Sem dia ocupado ainda",noCrm:"Calendário privado: sem vínculos CRM nem lembretes da equipe.",changed:"O calendário mudou. Feche e reabra o compromisso.",outdated:"Atualize o backend do Calendar e verifique VITE_API_BASE_URL."}
+  })[(locale || "en").split("-")[0]] || {personal:"Personal admin calendar · only your own appointments",selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."};
+  const loadGeneration = useRef(0);
+
+  useEffect(() => {
+    if (!desktopMenu) return;
+    const clickOutside = e => { if (!e.target.closest?.("[data-calendar-menu]")) setDesktopMenu(null); };
+    const escape = e => { if (e.key === "Escape") setDesktopMenu(null); };
+    document.addEventListener("pointerdown", clickOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", clickOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [desktopMenu]);
+  const toggleDesktopMenu = name => setDesktopMenu(current => current === name ? null : name);
 
   // CRM picker state (type-ahead over leads + contacts).
   const [crmQuery, setCrmQuery] = useState("");
@@ -153,65 +186,87 @@ export default function CalendarPage() {
   }, [view, anchor]);
 
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current;
+    setCalendarLoading(true);
+    setCalendarLoadError("");
+    setItems([]);
+    setStats(null);
+    setMembers([]);
     try {
-      const [appts, s] = await Promise.all([
-        fetchAppointments(range.from.toISOString(), range.to.toISOString()),
-        fetchAppointmentStats(range.from.toISOString(), range.to.toISOString()),
+      // Resolve server-side access before making any calendar data requests.
+      // A team-less platform admin and an unselected customer instance are
+      // distinct cases, not permission to query another team's appointments.
+      let scope;
+      try { scope = await fetchCalendarContext(); }
+      catch (e) {
+        if (e?.status === 404) throw new Error(scopeText.outdated);
+        throw e;
+      }
+      if (generation !== loadGeneration.current) return;
+      if (!["workspace","personal","select_workspace","unavailable"].includes(scope?.mode)) throw new Error(scopeText.outdated);
+      setCalendarScope(scope);
+      if (scope.mode !== "workspace" && scope.mode !== "personal") return;
+      // Do not conceal a failed stats or member request as zero/empty data.
+      const named = (label, request) => request.catch(e => {
+        throw new Error(label + ": " + (e?.serverMessage || e?.message || copy.loadError));
+      });
+      const [appts, statsResult, memberResult] = await Promise.all([
+        named("Appointments", fetchAppointments(range.from.toISOString(), range.to.toISOString())),
+        named("Stats", fetchAppointmentStats(range.from.toISOString(), range.to.toISOString())),
+        named("Team members", fetchTeamMembers()),
       ]);
-      const list = (Array.isArray(appts) ? appts : appts?.data || []).map((a) => ({
-        ...a, start: new Date(a.startAt), end: new Date(a.endAt),
-      }));
+      if (generation !== loadGeneration.current) return;
+      const list = (Array.isArray(appts) ? appts : appts?.data || []).map(a=>({...a,start:new Date(a.startAt),end:new Date(a.endAt)}));
+      if (list.some(a => scope.mode === "personal" ? a.calendarScope !== "personal" : a.workspaceInstanceId !== scope.workspaceInstanceId)) throw new Error(scopeText.changed);
       setItems(list);
-      setStats(s || null);
-    } catch (e) {
-      console.error(e);
+      setStats(statsResult || null);
+      setMembers(Array.isArray(memberResult) ? memberResult : memberResult?.data || []);
+    } catch(e) {
+      if (generation !== loadGeneration.current) return;
+      setCalendarScope(null);
       setItems([]);
+      setStats(null);
+      setCalendarLoadError(e?.serverMessage || e?.message || copy.loadError);
+    } finally {
+      if (generation === loadGeneration.current) setCalendarLoading(false);
     }
-  }, [range]);
+  }, [range, user?.id, scopeText.outdated, scopeText.changed, copy.loadError]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => { ++loadGeneration.current; }; }, [load]);
 
-  // Load shared Calendar data once. Properties belong to the Real Estate
-  // workspace, so never call its protected API unless this account actually
-  // has that workspace entitlement. This keeps Calendar usable for Sales and
-  // the other CRM workspaces without generating an expected 403.
+  // The workspace switcher elsewhere in CRM dispatches this same event.
+  useEffect(() => {
+    const handleWorkspaceChange = () => { setModalOpen(false); setCalendarScope(null); load(); };
+    window.addEventListener("cortexa:workspace-ai-changed", handleWorkspaceChange);
+    return () => window.removeEventListener("cortexa:workspace-ai-changed", handleWorkspaceChange);
+  }, [load]);
+
+  const chooseWorkspace = async id => {
+    if (!id || scopeSwitching || !calendarScope?.choices?.some(w=>w.workspaceInstanceId===id)) return;
+    setScopeSwitching(true); setCalendarLoadError("");
+    try { await workspaceApi.selectInstance(id); }
+    catch(e) { setCalendarLoadError(e?.serverMessage || e?.message || scopeText.unavailable); }
+    finally { setScopeSwitching(false); }
+  };
+
+  // Fetch supporting fields only after server confirms the exact context.
+  // No Real Estate request at all for private internal Calendar.
   useEffect(() => {
     let alive = true;
-
+    setProperties([]);
+    if (!scopeReady || calendarScope?.mode!=="workspace" || calendarScope?.workspaceType!=="real-estate") return () => { alive=false; };
     (async () => {
       try {
-        const m = await fetchTeamMembers();
-        if (alive) setMembers(Array.isArray(m) ? m : m?.data || []);
-      } catch {
-        if (alive) setMembers([]);
-      }
-
-      try {
-        const access = await workspaceApi.getAccess();
-        const realEstate = Array.isArray(access?.workspaces)
-          ? access.workspaces.find((w) => w?.id === "real-estate")
-          : null;
-
-        if (!realEstate?.entitled && !realEstate?.accessible) {
-          if (alive) setProperties([]);
-          return;
-        }
-
-        const p = await fetchProperties();
-        if (alive) setProperties(Array.isArray(p) ? p : p?.data || []);
-      } catch {
-        if (alive) setProperties([]);
-      }
+        const p=await fetchProperties();
+        if (alive) setProperties(Array.isArray(p)?p:p?.data||[]);
+      } catch { if (alive) setProperties([]); }
     })();
-
-    return () => {
-      alive = false;
-    };
-  }, []);
+    return () => { alive=false; };
+  }, [scopeReady,scopeKey,calendarScope?.workspaceType,user?.id]);
 
   // Debounced CRM search while the picker is open.
   useEffect(() => {
-    if (!crmOpen) return;
+    if (!crmOpen || !scopeReady || isPersonal) return;
     if (crmTimer.current) clearTimeout(crmTimer.current);
     crmTimer.current = setTimeout(async () => {
       try {
@@ -220,21 +275,21 @@ export default function CalendarPage() {
       } catch { setCrmResults([]); }
     }, 250);
     return () => crmTimer.current && clearTimeout(crmTimer.current);
-  }, [crmQuery, crmOpen]);
+  }, [crmQuery, crmOpen, scopeReady, isPersonal]);
 
   const move = (dir) => {
     if (view === "day") setAnchor((d) => addDays(d, dir));
     else if (view === "week") setAnchor((d) => addDays(d, dir * 7));
-    else if (view === "month") setAnchor((d) => { const x = new Date(d); x.setMonth(x.getMonth() + dir); return x; });
+    else if (view === "month") setAnchor((d) => { return new Date(d.getFullYear(), d.getMonth() + dir, 1); });
     else setAnchor((d) => addDays(d, dir * 30));
   };
 
   const rangeLabel = useMemo(() => {
-    if (view === "day") return anchor.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-    if (view === "month") return anchor.toLocaleDateString([], { month: "long", year: "numeric" });
-    const s = startOfWeek(anchor); const e = addDays(s, 6);
-    return `${s.toLocaleDateString([], { month: "short", day: "numeric" })} - ${e.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`;
-  }, [view, anchor]);
+    if (view === "day") return anchor.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    if (view === "month") return anchor.toLocaleDateString(locale, { month: "long", year: "numeric" });
+    const s = view === "agenda" ? startOfDay(anchor) : startOfWeek(anchor);
+    return compactRangeLabel(s, addDays(s, view === "agenda" ? 29 : 6), locale);
+  }, [view, anchor, locale]);
 
   const blankForm = (preset = {}) => {
     const start = preset.at ? new Date(preset.at) : (() => { const x = new Date(anchor); x.setHours(9, 0, 0, 0); return x; })();
@@ -246,11 +301,13 @@ export default function CalendarPage() {
       // Default the agent to the current user, per the client's spec.
       assignedTo: user?.id || "",
       leadId: "", contactId: "", propertyId: "",
-      reminderMinutesBefore: 60,
+      reminderMinutesBefore: isPersonal ? 0 : 60,
     };
   };
 
   const openNew = (preset = {}) => {
+    if (!scopeReady || calendarLoading) return;
+    setFormScopeKey(scopeKey);
     setEditing(null);
     setError("");
     setForm(blankForm(preset));
@@ -261,15 +318,16 @@ export default function CalendarPage() {
 
   useEffect(() => {
     const client = location.state?.aestheticConsultation;
-    if (!client?.id || !user?.id) return;
+    if (!client?.id || !user?.id || !scopeReady || isPersonal || calendarLoading) return;
     openNew({type: "consultation"});
     setForm(f => ({...f, contactId: client.id, attendeeName: client.name || "", attendeeEmail: client.email || "", title: `Consultation - ${client.name || "Client"}`}));
     setCrmQuery(`${client.name || "Client"} (${t("calendar.contact")})`);
     navigate(location.pathname + location.search, {replace:true, state:null});
-  }, [location.key, user?.id]);
+  }, [location.key, user?.id, scopeReady, isPersonal, calendarLoading]);
 
   // Clicking an appointment opens the read-only detail view first.
   const openView = async (a) => {
+    if (!scopeReady || calendarLoading || (a.calendarScope === "personal" ? "personal" : a.workspaceInstanceId) !== scopeKey) return;
     setEditing(a);
     setError("");
     setMode("view");
@@ -285,7 +343,8 @@ export default function CalendarPage() {
 
   const openEditFromView = () => {
     const a = editing;
-    if (!a) return;
+    if (!a || !scopeReady) return;
+    setFormScopeKey(a.calendarScope === "personal" ? "personal" : a.workspaceInstanceId || scopeKey);
     setForm({
       title: a.title || "", type: a.type || "other", status: a.status || "pending",
       startAt: toLocalInput(a.start), endAt: toLocalInput(a.end),
@@ -294,7 +353,7 @@ export default function CalendarPage() {
       assignedTo: a.assignedTo || "",
       leadId: a.leadId || "", contactId: a.contactId || "",
       propertyId: a.propertyId || "",
-      reminderMinutesBefore: a.reminderMinutesBefore ?? 60,
+      reminderMinutesBefore: isPersonal ? 0 : a.reminderMinutesBefore ?? 60,
     });
     setCrmQuery(crmLabelOf(a, t)); setCrmResults([]); setCrmOpen(false);
     setError("");
@@ -320,21 +379,24 @@ export default function CalendarPage() {
   };
 
   const save = async () => {
+    if (!scopeReady || calendarLoading || formScopeKey !== scopeKey) {setError(scopeText.changed);return;}
     if (!form.title.trim()) { setError(t("calendar.errTitleRequired")); return; }
     if (!form.startAt || !form.endAt) { setError(t("calendar.errTimesRequired")); return; }
     if (new Date(form.endAt) <= new Date(form.startAt)) { setError(t("calendar.errEndAfterStart")); return; }
     setSaving(true); setError("");
     const payload = {
+      calendarScope: isPersonal ? "personal" : "workspace",
+      workspaceInstanceId: isPersonal ? null : calendarScope.workspaceInstanceId,
       title: form.title.trim(), type: form.type, status: form.status,
       startAt: new Date(form.startAt).toISOString(), endAt: new Date(form.endAt).toISOString(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       location: form.location, attendeeName: form.attendeeName,
       attendeeEmail: form.attendeeEmail, notes: form.notes,
-      assignedTo: form.assignedTo || null,
-      leadId: form.leadId || null,
-      contactId: form.contactId || null,
-      propertyId: form.propertyId || null,
-      reminderMinutesBefore: Number(form.reminderMinutesBefore) || 0,
+      assignedTo: isPersonal ? user?.id : form.assignedTo || null,
+      leadId: isPersonal ? null : form.leadId || null,
+      contactId: isPersonal ? null : form.contactId || null,
+      propertyId: isPersonal ? null : form.propertyId || null,
+      reminderMinutesBefore: isPersonal ? 0 : Number(form.reminderMinutesBefore) || 0,
     };
     try {
       if (editing) await updateAppointment(editing.id, payload);
@@ -342,7 +404,7 @@ export default function CalendarPage() {
       setModalOpen(false);
       await load();
     } catch (e) {
-      setError(e.message || t("calendar.errSave"));
+      setError(e.serverMessage || e.message || t("calendar.errSave"));
     } finally {
       setSaving(false);
     }
@@ -350,10 +412,11 @@ export default function CalendarPage() {
 
   const remove = async () => {
     if (!editing) return;
+    if (!scopeReady || calendarLoading || (editing.calendarScope === "personal" ? "personal" : editing.workspaceInstanceId) !== scopeKey) {setError(scopeText.changed);return;}
     if (!confirm(t("calendar.confirmDelete"))) return;
     setSaving(true);
     try { await deleteAppointment(editing.id); setModalOpen(false); await load(); }
-    catch (e) { setError(e.message || t("calendar.errDelete")); }
+    catch (e) { setError(e.serverMessage || e.message || t("calendar.errDelete")); }
     finally { setSaving(false); }
   };
 
@@ -371,26 +434,7 @@ export default function CalendarPage() {
 
   const kpi = stats || { total: 0, confirmed: 0, pending: 0, completed: 0, canceled: 0 };
   const gridDays = view === "day" ? [startOfDay(anchor)] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i));
-  const hours = Array.from({ length: END_HOUR - START_HOUR }, (_, i) => START_HOUR + i);
   const monthCells = Array.from({ length: 42 }, (_, i) => addDays(startOfWeek(startOfMonth(anchor)), i));
-
-  const eventStyle = (a) => {
-    const startMin = a.start.getHours() * 60 + a.start.getMinutes();
-    const endMin = a.end.getHours() * 60 + a.end.getMinutes();
-    const top = Math.max(0, ((startMin - START_HOUR * 60) / 60) * HOUR_H);
-    const height = Math.max(22, ((endMin - startMin) / 60) * HOUR_H);
-    const info = typeInfo(a.type);
-    return { top, height, background: info.bg, borderLeftColor: info.color };
-  };
-
-  const agendaGroups = useMemo(() => {
-    const map = {};
-    items.slice().sort((a, b) => a.start - b.start).forEach((a) => {
-      const key = startOfDay(a.start).toDateString();
-      (map[key] = map[key] || []).push(a);
-    });
-    return Object.entries(map);
-  }, [items]);
 
   // Always let the current user assign to themselves, even if the team-members
   // list does not include them (e.g. an owner tracked outside team_members).
@@ -437,8 +481,9 @@ export default function CalendarPage() {
 
   const mobileFollowUps = mobileToday.filter((a) => a.type === "call").length;
 
+  const mobileText = (key, en, es, pt) => i18n.exists(`calendar.mobile.${key}`) ? t(`calendar.mobile.${key}`) : ({en,es,pt}[(locale||"en").split("-")[0]]||en);
   const mobilePeriodInsight = useMemo(() => {
-    if (!items.length) return { label: t("calendar.mobile.noPattern"), pct: 0 };
+    if (!items.length) return { label: scopeText.noPattern, pct: 0 };
     const buckets = { morning: 0, afternoon: 0, evening: 0 };
     items.forEach((a) => {
       const h = a.start.getHours();
@@ -450,21 +495,21 @@ export default function CalendarPage() {
     return {
       label:
         key === "morning"
-          ? t("calendar.mobile.morning")
+          ? mobileText("morning","Morning","Mañana","Manhã")
           : key === "afternoon"
-            ? t("calendar.mobile.afternoon")
-            : t("calendar.mobile.evening"),
+            ? mobileText("afternoon","Afternoon","Tarde","Tarde")
+            : mobileText("evening","Evening","Noche","Noite"),
       pct: Math.round((count / Math.max(1, items.length)) * 100),
     };
-  }, [items, t]);
+  }, [items, t, locale, scopeText.noPattern]);
 
   const mobileBusiestDay = useMemo(() => {
-    if (!items.length) return t("calendar.mobile.noBusyDay");
+    if (!items.length) return scopeText.noBusyDay;
     const counts = Array(7).fill(0);
     items.forEach((a) => { counts[a.start.getDay()] += 1; });
     const maxIndex = counts.indexOf(Math.max(...counts));
-    return new Date(2026, 0, 4 + maxIndex).toLocaleDateString([], { weekday: "long" });
-  }, [items, t]);
+    return new Date(2026, 0, 4 + maxIndex).toLocaleDateString(locale, { weekday: "long" });
+  }, [items, locale, scopeText.noBusyDay]);
 
   const mobileGapCount = useMemo(() => {
     const day = mobileToday.slice().sort((a, b) => a.start - b.start);
@@ -498,7 +543,8 @@ export default function CalendarPage() {
   const desktopItems = useMemo(() => {
     const q = desktopSearch.trim().toLowerCase();
     return items.filter((a) => {
-      if (desktopType !== "all" && a.type !== desktopType) return false;
+      if (desktopType !== "all" && typeInfo(a.type).key !== desktopType) return false;
+      if (desktopStatus !== "all" && a.status !== desktopStatus) return false;
       if (!desktopShowCanceled && a.status === "canceled") return false;
       if (desktopOnlyMine && user?.id && a.assignedTo && a.assignedTo !== user.id) return false;
       if (!q) return true;
@@ -517,6 +563,7 @@ export default function CalendarPage() {
   }, [
     items,
     desktopType,
+    desktopStatus,
     desktopShowCanceled,
     desktopOnlyMine,
     desktopSearch,
@@ -527,73 +574,57 @@ export default function CalendarPage() {
   const desktopUpcoming = useMemo(() => {
     const now = new Date();
     return desktopItems
-      .filter((a) => a.end >= now)
+      .filter((a) => a.end >= now && a.status !== "canceled")
       .sort((a, b) => a.start - b.start)
       .slice(0, 3);
   }, [desktopItems]);
 
-  const desktopInsights = useMemo(() => {
-    const now = new Date();
-    const future = desktopItems.filter((a) => a.end >= now);
-    const pending = future.filter((a) => a.status === "pending");
-    const followUps = future.filter((a) => a.type === "call");
-
-    // Use only real loaded calendar data. "Needs confirmation" maps to pending
-    // appointments; follow-up recommendations map to real follow-up calls.
-    const noResponse = future.filter(
-      (a) =>
-        a.status === "pending" &&
-        Boolean(a.attendeeName || a.attendeeEmail || a.leadName || a.contactName),
-    );
-
-    const hourBuckets = new Map();
-    future.forEach((a) => {
-      const key = `${a.start.getDay()}-${a.start.getHours()}`;
-      hourBuckets.set(key, (hourBuckets.get(key) || 0) + 1);
-    });
-    const busiest = [...hourBuckets.entries()].sort((a, b) => b[1] - a[1])[0];
-
-    return [
-      pending.length
-        ? {
-            tone: "purple",
-            icon: <CalendarCheck2 size={15} />,
-            title: t("calendar.desktop.needsConfirmation", { count: pending.length }),
-            sub: t("calendar.desktop.sendReminders"),
-          }
-        : null,
-      noResponse.length
-        ? {
-            tone: "blue",
-            icon: <MessageCircle size={15} />,
-            title: t("calendar.desktop.awaitingResponse", { count: noResponse.length }),
-            sub: t("calendar.desktop.followUpRecommended"),
-          }
-        : null,
-      busiest && busiest[1] > 1
-        ? {
-            tone: "green",
-            icon: <Clock3 size={15} />,
-            title: t("calendar.desktop.busyTimeSlot"),
-            sub: t("calendar.desktop.highDemandTime"),
-          }
-        : null,
-      followUps.length
-        ? {
-            tone: "orange",
-            icon: <Phone size={15} />,
-            title: t("calendar.desktop.followUpsScheduled", { count: followUps.length }),
-            sub: t("calendar.desktop.openFollowUps"),
-          }
-        : null,
-    ].filter(Boolean);
-  }, [desktopItems, t]);
-
   const desktopMonthCells = monthCells;
-  const desktopNow = new Date();
+  const displayWindow = hourWindow(gridDays, desktopItems, HOUR_PRESETS[hoursPreset]);
+  const hours = Array.from({ length: displayWindow.end - displayWindow.start }, (_, i) => displayWindow.start + i);
+  const desktopAgenda = useMemo(() => {
+    const groups = new Map();
+    [...desktopItems].sort((a,b) => a.start - b.start).forEach(a => {
+      const key = startOfDay(a.start).toDateString();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    });
+    return [...groups.entries()];
+  }, [desktopItems]);
+  const desktopTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const resetDesktopFilters = () => {
+    setDesktopType("all"); setDesktopStatus("all"); setDesktopSearch("");
+    setDesktopOnlyMine(true); setDesktopShowCanceled(false);
+  };
+  const selectAnchorDate = value => {
+    if (value) {
+      const [year, month, day] = value.split("-").map(Number);
+      setAnchor(new Date(year, month - 1, day, 12));
+    }
+  };
+  const viewUpcomingAgenda = () => {
+    setAnchor(desktopUpcoming.length ? new Date(desktopUpcoming[0].start) : new Date());
+    setView("agenda");
+  };
+
+  const renderCalendarAccess = () => (
+    <>
+      {isPersonal && <div className="cal-access-note"><UserRound size={15}/>{scopeText.personal}</div>}
+      {calendarScope?.mode === "select_workspace" && <div className="cal-access-picker">
+        <span>{calendarScope.message}</span>
+        <select aria-label={scopeText.selection} value="" disabled={scopeSwitching} onChange={e=>chooseWorkspace(e.target.value)}>
+          <option value="" disabled>{scopeText.selection}</option>
+          {(calendarScope.choices||[]).map(w=><option key={w.workspaceInstanceId} value={w.workspaceInstanceId}>{w.name}</option>)}
+        </select>
+      </div>}
+      {calendarScope?.mode === "unavailable" && <div className="cal-load-message is-error" role="alert">{calendarScope.message} <button type="button" onClick={load}>{copy.retry}</button></div>}
+      {calendarLoadError && <div className="cal-load-message is-error" role="alert">{calendarLoadError} <button type="button" onClick={load}>{copy.retry}</button></div>}
+      {calendarLoading && <div className="cal-load-message" role="status">{copy.loading}</div>}
+    </>
+  );
 
   return (
-    <div className="cal-page cal-reference-v2">
+    <div className="cal-page cal-reference-v2 cal-reference-v3">
       <section className="cal-mobile-shell">
         <div className="cal-mobile-top">
           <div className="cal-mobile-title">
@@ -603,6 +634,7 @@ export default function CalendarPage() {
 
         </div>
 
+        {renderCalendarAccess()}
         <div className="cal-mobile-primary-actions">
           <button type="button" className="cal-mobile-action is-ai" onClick={() => navigate("/dashboard/ai-cortexa")}>
             <Sparkles />
@@ -662,7 +694,7 @@ export default function CalendarPage() {
             </button>
           </div>
 
-          <button type="button" className="cal-mobile-new" onClick={() => openNew()}>
+          <button type="button" className="cal-mobile-new" disabled={!scopeReady || calendarLoading} onClick={() => openNew()}>
             <Plus />
             <span>{t("calendar.newAppointment").toUpperCase()}</span>
           </button>
@@ -886,528 +918,155 @@ export default function CalendarPage() {
       </section>
 
       <div className="cal-desktop-layout cal-desktop-reference">
-        <div className="cal-desktop-topline">
-          <div className="cal-header">
-            <h1>{t("calendar.title")}</h1>
-            <p className="cal-sub">{t("calendar.subtitle")}</p>
-          </div>
-
+        <header className="cal-desktop-topline">
+          <div className="cal-header"><h1>{t("calendar.title")}</h1></div>
           <div className="cal-desktop-head-actions">
-            <button
-              type="button"
-              className="cal-btn cal-ai-btn"
-              onClick={() => navigate("/dashboard/ai-cortexa")}
-            >
-              <Sparkles size={16} />
-              {t("calendar.desktop.aiAssistant")}
+            <button type="button" className="cal-btn cal-ai-btn" onClick={() => navigate("/dashboard/ai-cortexa")}>
+              <Sparkles size={19} />{t("calendar.desktop.aiAssistant")}
             </button>
-            <button type="button" className="cal-btn">
-              <Settings size={16} />
-              {t("calendar.desktop.settings")}
-            </button>
-            <button className="cal-btn cal-btn-primary cal-new-appointment" onClick={() => openNew()}>
-              <Plus size={16} />
-              {t("calendar.newAppointment")}
-              <ChevronDown size={15} className="cal-new-chevron" />
-            </button>
+            <div className="cal-menu-anchor" data-calendar-menu>
+              <button type="button" className="cal-btn" aria-expanded={desktopMenu === "settings"} onClick={() => toggleDesktopMenu("settings")}>
+                <Settings size={19} />{t("calendar.desktop.settings")}
+              </button>
+              {desktopMenu === "settings" && <div className="cal-popover cal-settings-popover">
+                <strong>{t("calendar.desktop.settings")}</strong>
+                <label>{copy.hours}<select value={hoursPreset} onChange={e => setHoursPreset(Number(e.target.value))}>
+                  <option value={0}>{copy.business}</option><option value={1}>{copy.extended}</option><option value={2}>{copy.full}</option>
+                </select></label>
+                <p>{copy.timeZone}: <b>{desktopTimeZone}</b></p>
+                <button className="cal-btn" type="button" onClick={() => setDesktopMenu(null)}>{t("calendar.close")}</button>
+              </div>}
+            </div>
+            <div className="cal-menu-anchor" data-calendar-menu>
+              <div className="cal-new-split">
+                <button type="button" className="cal-btn cal-btn-primary cal-new-appointment" disabled={!scopeReady || calendarLoading} onClick={() => { setDesktopMenu(null); openNew(); }}>
+                  <Plus size={19} />{t("calendar.newAppointment")}
+                </button>
+                <button type="button" className="cal-btn cal-btn-primary cal-new-menu-trigger" disabled={!scopeReady || calendarLoading} aria-label={copy.quickCreate} aria-expanded={desktopMenu === "new"} onClick={() => toggleDesktopMenu("new")}><ChevronDown size={17} /></button>
+              </div>
+              {desktopMenu === "new" && <div className="cal-popover cal-new-menu">
+                {TYPES.map(ty => <button type="button" key={ty.key} onClick={() => { setDesktopMenu(null); openNew({type:ty.key}); }}><span className="cal-type-dot" style={{background:DESKTOP_COLORS[ty.key]}} />{typeLabel(ty.key)}</button>)}
+              </div>}
+            </div>
           </div>
-        </div>
+        </header>
 
         <div className="cal-desktop-content-grid">
-          <main className="cal-desktop-main">
-        <div className="cal-desktop-navrow">
-          <div className="cal-desktop-navleft">
-            <button className="cal-btn" onClick={() => setAnchor(new Date())}>
-              {t("calendar.today")}
-            </button>
-            <button className="cal-btn cal-square-btn" onClick={() => move(-1)}>
-              <ChevronLeft size={16} />
-            </button>
-            <button className="cal-btn cal-square-btn" onClick={() => move(1)}>
-              <ChevronRight size={16} />
-            </button>
-            <div className="cal-range">
-              {rangeLabel}
-              <ChevronDown size={15} />
-            </div>
-          </div>
-
-          <div className="cal-desktop-navright">
-            <div className="cal-views">
-              {VIEWS.map((v) => (
-                <button
-                  key={v}
-                  className={view === v ? "active" : ""}
-                  onClick={() => setView(v)}
-                >
-                  {t(`calendar.view.${v}`)}
-                </button>
-              ))}
-            </div>
-
-
-          </div>
-        </div>
-
-        <div className="cal-kpis cal-kpis-reference">
-          {[
-            {
-              tone: "blue",
-              icon: <CalendarDays size={21} />,
-              value: kpi.total,
-              label: t("calendar.kpiTotal"),
-              sub: t("calendar.desktop.loadedRange"),
-            },
-            {
-              tone: "green",
-              icon: <CheckCircle2 size={21} />,
-              value: kpi.confirmed,
-              label: t("calendar.status.confirmed"),
-              sub: t("calendar.desktop.confirmedInRange"),
-            },
-            {
-              tone: "orange",
-              icon: <Clock3 size={21} />,
-              value: kpi.pending,
-              label: t("calendar.status.pending"),
-              sub: kpi.pending
-                ? t("calendar.desktop.needsAttention")
-                : t("calendar.desktop.nonePending"),
-            },
-            {
-              tone: "blue",
-              icon: <CalendarCheck2 size={21} />,
-              value: kpi.completed,
-              label: t("calendar.status.completed"),
-              sub: t("calendar.desktop.completedInRange"),
-            },
-            {
-              tone: "red",
-              icon: <XCircle size={21} />,
-              value: kpi.canceled,
-              label: t("calendar.status.canceled"),
-              sub: t("calendar.desktop.canceledInRange"),
-            },
-          ].map((card) => (
-            <div key={card.label} className={`cal-kpi cal-kpi-${card.tone}`}>
-              <div className="cal-kpi-icon">{card.icon}</div>
-              <div className="cal-kpi-copy">
-                <div className="n">{card.value}</div>
-                <div className="l">{card.label}</div>
-                <div className="s">{card.sub}</div>
+          <div className="cal-desktop-main">
+            <div className="cal-desktop-navrow">
+              <div className="cal-desktop-navleft">
+                <button type="button" className="cal-btn" onClick={() => setAnchor(new Date())}>{t("calendar.today")}</button>
+                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.previous} onClick={() => move(-1)}><ChevronLeft size={19} /></button>
+                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.next} onClick={() => move(1)}><ChevronRight size={19} /></button>
+                <div className="cal-menu-anchor" data-calendar-menu>
+                  <button type="button" className="cal-range" aria-label={copy.chooseDate + ": " + rangeLabel} aria-expanded={desktopMenu === "date"} onClick={() => toggleDesktopMenu("date")}>
+                    {rangeLabel}<ChevronDown size={17} />
+                  </button>
+                  {desktopMenu === "date" && <div className="cal-popover cal-date-popover">
+                    <label>{copy.chooseDate}<input type="date" value={toLocalInput(anchor).slice(0,10)} onChange={e => selectAnchorDate(e.target.value)} /></label>
+                    <button type="button" className="cal-btn" onClick={() => setDesktopMenu(null)}>{t("calendar.close")}</button>
+                  </div>}
+                </div>
+              </div>
+              <div className="cal-desktop-navright">
+                <div className="cal-views" role="group" aria-label={t("calendar.title")}>
+                  {VIEWS.map(v => <button type="button" key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => setView(v)}>{t(`calendar.view.${v}`)}</button>)}
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-
 
             <div className="cal-desktop-filterbar">
               <div className="cal-filter-left">
                 <label className="cal-type-select">
-                  <select value={desktopType} onChange={(e) => setDesktopType(e.target.value)}>
+                  <select aria-label={t("calendar.desktop.allTypes")} value={desktopType} onChange={e => setDesktopType(e.target.value)}>
                     <option value="all">{t("calendar.desktop.allTypes")}</option>
-                    {TYPES.map((ty) => (
-                      <option key={ty.key} value={ty.key}>
-                        {typeLabel(ty.key)}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={14} />
+                    {TYPES.map(ty => <option key={ty.key} value={ty.key}>{typeLabel(ty.key)}</option>)}
+                  </select><ChevronDown size={16} />
                 </label>
-
-                <label className="cal-check-control">
-                  <input
-                    type="checkbox"
-                    checked={desktopOnlyMine}
-                    onChange={(e) => setDesktopOnlyMine(e.target.checked)}
-                  />
-                  <span>{t("calendar.desktop.myAppointments")}</span>
-                </label>
-
-                <label className="cal-check-control">
-                  <input
-                    type="checkbox"
-                    checked={desktopShowCanceled}
-                    onChange={(e) => setDesktopShowCanceled(e.target.checked)}
-                  />
-                  <span>{t("calendar.desktop.showCanceled")}</span>
-                </label>
+                <label className="cal-check-control"><input type="checkbox" checked={desktopOnlyMine} onChange={e => setDesktopOnlyMine(e.target.checked)} /><span>{t("calendar.desktop.myAppointments")}</span></label>
+                <label className="cal-check-control"><input type="checkbox" checked={desktopShowCanceled} onChange={e => { setDesktopShowCanceled(e.target.checked); if (!e.target.checked && desktopStatus === "canceled") setDesktopStatus("all"); }} /><span>{t("calendar.desktop.showCanceled")}</span></label>
               </div>
-
               <div className="cal-filter-right">
-                <label className="cal-searchbox">
-                  <input
-                    value={desktopSearch}
-                    onChange={(e) => setDesktopSearch(e.target.value)}
-                    placeholder={t("calendar.desktop.searchPlaceholder")}
-                  />
-                  <Search size={16} />
-                </label>
-                <button className="cal-btn">
-                  <Filter size={15} />
-                  {t("calendar.desktop.filters")}
-                </button>
-                <button className="cal-btn cal-square-btn" aria-label={t("calendar.desktop.more")}>
-                  <MoreHorizontal size={17} />
-                </button>
+                <label className="cal-searchbox"><Search size={19} /><input aria-label={t("calendar.desktop.searchPlaceholder")} value={desktopSearch} onChange={e => setDesktopSearch(e.target.value)} placeholder={t("calendar.desktop.searchPlaceholder")} /></label>
+                <div className="cal-menu-anchor" data-calendar-menu>
+                  <button type="button" className={`cal-btn cal-filter-trigger ${desktopStatus !== "all" ? "is-active" : ""}`} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><Filter size={19} />{t("calendar.desktop.filters")}</button>
+                  {desktopMenu === "filters" && <div className="cal-popover cal-filter-popover">
+                    <strong>{t("calendar.desktop.filters")}</strong>
+                    <label>{t("calendar.field.status")}<select value={desktopStatus} onChange={e => { setDesktopStatus(e.target.value); if (e.target.value === "canceled") setDesktopShowCanceled(true); }}>
+                      <option value="all">{copy.allStatuses}</option>
+                      {STATUSES.map(status => <option key={status} value={status}>{t(`calendar.status.${status}`)}</option>)}
+                    </select></label>
+                    <button type="button" className="cal-btn" onClick={() => { resetDesktopFilters(); setDesktopMenu(null); }}>{copy.reset}</button>
+                  </div>}
+                </div>
               </div>
             </div>
 
-            <div className="cal-calendar-stage">
+            {renderCalendarAccess()}
+            <div className="cal-calendar-stage" aria-busy={calendarLoading}>
               {view === "agenda" ? (
                 <div className="cal-agenda">
-                  {agendaGroups.length === 0 && (
-                    <div className="cal-empty">{t("calendar.emptyRange")}</div>
-                  )}
-                  {agendaGroups.map(([key]) => {
-                    const evs = desktopItems
-                      .filter((a) => startOfDay(a.start).toDateString() === key)
-                      .sort((a, b) => a.start - b.start);
-                    if (!evs.length) return null;
-                    return (
-                      <div key={key} className="cal-agenda-day">
-                        <h4>
-                          {new Date(key).toLocaleDateString([], {
-                            weekday: "long",
-                            month: "long",
-                            day: "numeric",
-                          })}
-                        </h4>
-                        {evs.map((a) => (
-                          <div
-                            key={a.id}
-                            className="cal-agenda-item"
-                            style={{ borderLeftColor: typeInfo(a.type).color }}
-                            onClick={() => openView(a)}
-                          >
-                            <div className="time">
-                              {fmtTime(a.start)} - {fmtTime(a.end)}
-                            </div>
-                            <div>
-                              <strong>{a.title}</strong>
-                              {a.attendeeName ? ` · ${a.attendeeName}` : ""}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })}
+                  {scopeReady && !calendarLoading && !calendarLoadError && !desktopAgenda.length && <div className="cal-empty">{t("calendar.emptyRange")}</div>}
+                  {desktopAgenda.map(([key, evs]) => <div key={key} className="cal-agenda-day">
+                    <h4>{new Date(key).toLocaleDateString(locale, { weekday:"long", month:"long", day:"numeric" })}</h4>
+                    {evs.map(a => <button type="button" key={a.id} className="cal-agenda-item" style={{borderLeftColor:typeInfo(a.type).color}} onClick={() => openView(a)}>
+                      <span className="time">{fmtTime(a.start)} – {fmtTime(a.end)}</span><span><strong>{a.title}</strong>{a.attendeeName ? ` · ${a.attendeeName}` : ""}</span>
+                    </button>)}
+                  </div>)}
                 </div>
               ) : view === "month" ? (
                 <div className="cal-month">
-                  {WEEKDAYS.map((w, i) => (
-                    <div key={w} className="mh">{weekdayShort(i)}</div>
-                  ))}
-                  {desktopMonthCells.map((d, i) => {
-                    const dayEvents = desktopItems.filter((a) => sameDay(a.start, d));
-                    return (
-                      <div
-                        key={i}
-                        className={`cal-month-cell ${
-                          d.getMonth() === anchor.getMonth() ? "" : "muted"
-                        } ${isToday(d) ? "today" : ""}`}
-                      >
-                        <div className="dn">{d.getDate()}</div>
-                        {dayEvents.slice(0, 3).map((a) => {
-                          const info = typeInfo(a.type);
-                          return (
-                            <div
-                              key={a.id}
-                              className="cal-chip"
-                              style={{
-                                background: info.bg,
-                                borderLeftColor: info.color,
-                              }}
-                              onClick={() => openView(a)}
-                            >
-                              {fmtTime(a.start)} {a.title}
-                            </div>
-                          );
-                        })}
-                        {dayEvents.length > 3 && (
-                          <div
-                            className="cal-chip"
-                            style={{
-                              background: "#f1f5f9",
-                              borderLeftColor: "#94a3b8",
-                            }}
-                          >
-                            {t("calendar.moreCount", { count: dayEvents.length - 3 })}
-                          </div>
-                        )}
-                      </div>
-                    );
+                  {WEEKDAYS.map((w,i) => <div key={w} className="mh">{weekdayShort(i)}</div>)}
+                  {desktopMonthCells.map((d,i) => {
+                    const dayEvents = desktopItems.filter(a => sameDay(a.start,d));
+                    return <div key={i} className={`cal-month-cell ${d.getMonth() === anchor.getMonth() ? "" : "muted"} ${isToday(d) ? "today" : ""}`}>
+                      <button type="button" className="dn cal-month-date" onClick={() => { setAnchor(new Date(d)); setView("day"); }}>{d.getDate()}</button>
+                      {dayEvents.slice(0,3).map(a => <button type="button" key={a.id} className="cal-chip" style={{background:typeInfo(a.type).bg,borderLeftColor:typeInfo(a.type).color}} onClick={() => openView(a)}>{fmtTime(a.start)} {a.title}</button>)}
+                      {dayEvents.length > 3 && <button type="button" className="cal-chip cal-more-events" onClick={() => { setAnchor(new Date(d)); setView("day"); }}>{t("calendar.moreCount",{count:dayEvents.length-3})}</button>}
+                    </div>;
                   })}
                 </div>
               ) : (
-                <div className="cal-grid-wrap cal-grid-reference">
-                  <div className={`cal-grid ${view === "day" ? "day" : ""}`}>
-                    <div className="cal-corner">
-                      <span>{Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
+                <>
+                  <div className="cal-grid-wrap cal-grid-reference" style={{"--cal-hour-height":`${HOUR_HEIGHT}px`}}>
+                    <div className={`cal-grid ${view === "day" ? "day" : ""}`}>
+                      <div className="cal-corner" title={desktopTimeZone}><span>{desktopTimeZone}</span></div>
+                      {gridDays.map(d => <div key={d.toISOString()} className={`cal-daycol-head ${isToday(d) ? "today" : ""}`}><strong>{weekdayShort(d.getDay())}</strong><span>{d.getDate()}</span></div>)}
+                      <div className="cal-time-column">{hours.map(h => <div key={h} className="cal-hourlabel">{formatHour(h)}</div>)}</div>
+                      {gridDays.map(d => <div key={d.toISOString()} className={`cal-daycol ${isToday(d) ? "today" : ""}`}>
+                        {hours.map(h => <button type="button" key={h} className="cal-hourcell" disabled={!scopeReady || calendarLoading} aria-label={`${t("calendar.newAppointment")}: ${d.toLocaleDateString(locale)} ${formatHour(h)}`} onClick={() => { const at = new Date(d); at.setHours(h,0,0,0); openNew({at}); }} />)}
+                        {dayCards(d,desktopItems,displayWindow).map(({appointment:a,top,height,lane,lanes}) => {
+                          const info=typeInfo(a.type);
+                          const title=`${a.title} · ${fmtTime(a.start)} – ${fmtTime(a.end)}`;
+                          return <button type="button" key={a.id} title={title} aria-label={title} className={`cal-event cal-event-${info.key} ${a.status === "canceled" ? "is-canceled" : ""}`}
+                            style={{top,height,left:`calc(${lane/lanes*100}% + 1px)`,width:`calc(${100/lanes}% - 2px)`,"--event-color":DESKTOP_COLORS[info.key],"--event-bg":info.bg}}
+                            onClick={() => openView(a)}>
+                            <span className="cal-event-title"><span className="cal-type-dot" /><strong>{a.title}</strong></span>
+                            <span className="cal-event-time">{fmtTime(a.start)} – {fmtTime(a.end)}</span>
+                          </button>;
+                        })}
+                      </div>)}
                     </div>
-                    {gridDays.map((d, i) => (
-                      <div
-                        key={i}
-                        className={`cal-daycol-head ${isToday(d) ? "today" : ""}`}
-                      >
-                        <strong>{weekdayShort(d.getDay())}</strong>
-                        <span>{d.getDate()}</span>
-                      </div>
-                    ))}
-
-                    <div className="cal-time-column">
-                      {hours.map((h) => (
-                        <div key={h} className="cal-hourlabel">
-                          {formatHour(h)}
-                        </div>
-                      ))}
-                    </div>
-
-                    {gridDays.map((d, i) => (
-                      <div key={i} className="cal-daycol">
-                        {hours.map((h) => (
-                          <div
-                            key={h}
-                            className="cal-hourcell"
-                            onClick={() => {
-                              const at = new Date(d);
-                              at.setHours(h, 0, 0, 0);
-                              openNew({ at });
-                            }}
-                          />
-                        ))}
-
-                        {isToday(d) && desktopNow.getHours() >= START_HOUR && desktopNow.getHours() < END_HOUR && (
-                          <div
-                            className="cal-now-line"
-                            style={{
-                              top:
-                                ((desktopNow.getHours() * 60 +
-                                  desktopNow.getMinutes() -
-                                  START_HOUR * 60) /
-                                  60) *
-                                HOUR_H,
-                            }}
-                          >
-                            <span>{fmtTime(desktopNow)}</span>
-                          </div>
-                        )}
-
-                        {desktopItems
-                          .filter((a) => sameDay(a.start, d))
-                          .map((a) => {
-                            const info = typeInfo(a.type);
-                            return (
-                              <button
-                                type="button"
-                                key={a.id}
-                                className={`cal-event cal-event-${a.type}`}
-                                style={{
-                                  ...eventStyle(a),
-                                  "--event-color": info.color,
-                                  "--event-bg": info.bg,
-                                }}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openView(a);
-                                }}
-                              >
-                                <div className="cal-event-top">
-                                  <strong>{fmtTime(a.start)}</strong>
-                                  {a.status === "confirmed" && <CheckCircle2 size={12} />}
-                                  {a.status === "pending" && <Clock3 size={12} />}
-                                </div>
-                                <div className="t">{a.title}</div>
-                                {a.location && <div className="m">{a.location}</div>}
-                                <div className="cal-event-person">
-                                  <UserRound size={11} />
-                                  {a.attendeeName ||
-                                    a.assignedToName ||
-                                    memberName(a.assignedTo) ||
-                                    typeLabel(a.type)}
-                                </div>
-                              </button>
-                            );
-                          })}
-                      </div>
-                    ))}
                   </div>
-                </div>
+                  {hours.length > 9 && <p className="cal-scroll-hint">{copy.moreHours}</p>}
+                </>
               )}
-
               <div className="cal-legend cal-reference-legend">
-                {TYPES.map((ty) => (
-                  <span key={ty.key}>
-                    <span className="dot" style={{ background: ty.color }} />
-                    {typeLabel(ty.key)}
-                  </span>
-                ))}
+                {TYPES.map(ty => <span key={ty.key}><span className="dot" style={{background:DESKTOP_COLORS[ty.key]}} />{typeLabel(ty.key)}</span>)}
               </div>
             </div>
-          </main>
 
-          <aside className="cal-desktop-sidebar">
-
-
-            <section className="cal-side-card cal-mini-card">
-              <div className="cal-mini-month-head">
-                <button type="button" onClick={() => setAnchor((date) => new Date(date.getFullYear(), date.getMonth() + (-1), 1))}>
-                  <ChevronLeft size={14} />
-                </button>
-                <strong>
-                  {anchor.toLocaleDateString([], {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </strong>
-                <button type="button" onClick={() => setAnchor((date) => new Date(date.getFullYear(), date.getMonth() + (1), 1))}>
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-              <div className="cal-mini cal-mini-reference">
-                {WEEKDAYS.map((w, i) => (
-                  <div key={w} className="cell head">{weekdayShort(i)[0]}</div>
-                ))}
-                {desktopMonthCells.map((d, i) => {
-                  const hasEvents = desktopItems.some((a) => sameDay(a.start, d));
-                  return (
-                    <button
-                      type="button"
-                      key={i}
-                      className={`cell ${
-                        d.getMonth() !== anchor.getMonth() ? "muted" : ""
-                      } ${isToday(d) ? "today" : ""} ${hasEvents ? "has-events" : ""}`}
-                      onClick={() => {
-                        setAnchor(new Date(d));
-                        setView("day");
-                      }}
-                    >
-                      {d.getDate()}
-                    </button>
-                  );
-                })}
+            <section className="cal-upcoming-wide">
+              <div className="cal-upcoming-head"><h2>{copy.upcoming}</h2><button type="button" className="cal-agenda-link" onClick={viewUpcomingAgenda}>{copy.viewAgenda}<ChevronRight size={19} /></button></div>
+              <div className="cal-upcoming-rows">
+                {!calendarLoading && !calendarLoadError && desktopUpcoming.length ? desktopUpcoming.map(a => <button type="button" key={a.id} className="cal-upcoming-line" onClick={() => openView(a)}>
+                  <span className="cal-upcoming-date"><CalendarDays size={20} /><strong>{a.start.toLocaleDateString(locale,{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</strong></span>
+                  <span className="cal-upcoming-time"><Clock3 size={20} /><span>{fmtTime(a.start)} – {fmtTime(a.end)}</span></span>
+                  <span className="cal-upcoming-name"><span className="cal-type-dot" style={{background:DESKTOP_COLORS[typeInfo(a.type).key]}} /><span>{a.title}</span></span>
+                </button>) : <p className="cal-upcoming-empty">{calendarLoading ? copy.loading : calendarLoadError ? calendarLoadError : !scopeReady ? scopeText.unavailable : t("calendar.nothingUpcoming")}</p>}
               </div>
             </section>
-
-            <section className="cal-side-card cal-upcoming-card">
-              <div className="cal-side-title">
-                <span>
-                  {t("calendar.desktop.upcomingCount", {
-                    count: desktopUpcoming.length,
-                  })}
-                </span>
-              </div>
-
-              <div className="cal-side-upcoming">
-                {desktopUpcoming.length ? (
-                  desktopUpcoming.map((a) => (
-                    <button
-                      type="button"
-                      key={a.id}
-                      className="cal-side-upcoming-row"
-                      onClick={() => openView(a)}
-                    >
-                      <span className="cal-side-upcoming-date">
-                        {sameDay(a.start, new Date())
-                          ? t("calendar.today")
-                          : a.start.toLocaleDateString([], {
-                              weekday: "short",
-                              month: "short",
-                              day: "numeric",
-                            })}
-                        <small>{fmtTime(a.start)}</small>
-                      </span>
-                      <span className="cal-side-upcoming-title">{a.title}</span>
-                      <span
-                        className="cal-side-upcoming-dot"
-                        style={{ background: typeInfo(a.type).color }}
-                      />
-                      <span className="cal-side-upcoming-person">
-                        {a.attendeeName ||
-                          a.assignedToName ||
-                          memberName(a.assignedTo) ||
-                          typeLabel(a.type)}
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="cal-side-empty">
-                    {t("calendar.nothingUpcoming")}
-                  </div>
-                )}
-              </div>
-
-              <button type="button" className="cal-side-link" onClick={() => setView("agenda")}>
-                {t("calendar.desktop.viewAllUpcoming")}
-                <ChevronRight size={14} />
-              </button>
-            </section>
-
-            <section className="cal-side-card cal-insights-card">
-              <div className="cal-side-title">
-                <span>
-                  <Sparkles size={16} />
-                  {t("calendar.desktop.aiInsights")}
-                </span>
-                <Sparkles size={14} />
-              </div>
-
-              <div className="cal-insight-list">
-                {desktopInsights.length ? (
-                  desktopInsights.map((insight, index) => (
-                    <button
-                      type="button"
-                      key={`${insight.tone}-${index}`}
-                      className={`cal-insight-row ${insight.tone}`}
-                    >
-                      <span className="cal-insight-icon">{insight.icon}</span>
-                      <span>
-                        <strong>{insight.title}</strong>
-                        <small>{insight.sub}</small>
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="cal-side-empty">
-                    {t("calendar.desktop.noInsights")}
-                  </div>
-                )}
-              </div>
-
-              <button type="button" className="cal-side-link">
-                {t("calendar.desktop.viewAllInsights")}
-                <ChevronRight size={14} />
-              </button>
-            </section>
-
-            <section className="cal-side-card cal-quick-create-card">
-              <div className="cal-side-title">
-                <span>{t("calendar.desktop.quickCreate")}</span>
-              </div>
-              <div className="cal-quick-create-grid">
-                {[
-                  ["showing", <MapPin size={16} />, "green"],
-                  ["consultation", <Users size={16} />, "purple"],
-                  ["call", <Phone size={16} />, "orange"],
-                  ["meeting", <Users size={16} />, "blue"],
-                ].map(([type, icon, tone]) => (
-                  <button
-                    key={type}
-                    type="button"
-                    className={tone}
-                    onClick={() => openNew({ type })}
-                  >
-                    <span>{icon}</span>
-                    <small>{typeLabel(type)}</small>
-                  </button>
-                ))}
-                <button type="button" className="gray" onClick={() => openNew()}>
-                  <span><Plus size={16} /></span>
-                  <small>{t("calendar.desktop.custom")}</small>
-                </button>
-              </div>
-            </section>
-          </aside>
+          </div>
         </div>
       </div>
 
@@ -1485,6 +1144,7 @@ export default function CalendarPage() {
           <div className="cal-modal cal-appointment-form" role="dialog" aria-modal="true" aria-labelledby="cal-appointment-title">
             <div className="cal-form-heading"><span className="cal-form-icon"><CalendarDays size={24} /></span><h2 id="cal-appointment-title">{editing ? t("calendar.editAppointment") : t("calendar.newAppointment")}</h2><button type="button" className="cal-form-close" aria-label={t("calendar.close")} onClick={() => setModalOpen(false)} disabled={saving}><X size={20} /></button></div>
             {error && <div className="cal-err">{error}</div>}
+            {isPersonal && <p className="cal-personal-form-note">{scopeText.noCrm}</p>}
             <div className="cal-form-columns"><section className="cal-form-schedule"><h3>{t("calendar.formSchedule", { defaultValue: "Schedule" })}</h3><div className="cal-field">
               <label>{t("calendar.field.title")}</label>
               <input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t("calendar.placeholderTitle")} />
@@ -1517,7 +1177,7 @@ export default function CalendarPage() {
             <div className="cal-row2">
               <div className="cal-field">
                 <label>{t("calendar.field.assignedAgent")}</label>
-                <select value={form.assignedTo || ""} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
+                <select disabled={isPersonal} value={form.assignedTo || ""} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
                   <option value="">{t("calendar.unassigned")}</option>
                   {agentOptions.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1528,7 +1188,7 @@ export default function CalendarPage() {
               </div>
               <div className="cal-field">
                 <label>{t("calendar.field.reminder")}</label>
-                <select value={form.reminderMinutesBefore} onChange={(e) => setForm({ ...form, reminderMinutesBefore: Number(e.target.value) })}>
+                <select disabled={isPersonal} value={form.reminderMinutesBefore} onChange={(e) => setForm({ ...form, reminderMinutesBefore: Number(e.target.value) })}>
                   {REMINDERS.map((r) => <option key={r.v} value={r.v}>{t(`calendar.reminder.${r.v}`)}</option>)}
                 </select>
               </div>
@@ -1539,6 +1199,7 @@ export default function CalendarPage() {
               <div className="cal-crm-input cal-form-search"><Search size={17} aria-hidden="true" />
                 <input
                   value={crmQuery}
+                  disabled={isPersonal}
                   placeholder={t("calendar.placeholderCrm")}
                   onChange={(e) => { setCrmQuery(e.target.value); setCrmOpen(true); if (form.leadId || form.contactId) setForm((f) => ({ ...f, leadId: "", contactId: "" })); }}
                   onFocus={() => setCrmOpen(true)}
@@ -1573,7 +1234,7 @@ export default function CalendarPage() {
             </div>
             <div className="cal-field">
               <label>{t("calendar.field.propertyOptional")}</label>
-              <select value={form.propertyId || ""} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
+              <select disabled={isPersonal} value={form.propertyId || ""} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
                 <option value="">{t("calendar.noProperty")}</option>
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>{p.title || p.address || t("calendar.untitledProperty")}</option>

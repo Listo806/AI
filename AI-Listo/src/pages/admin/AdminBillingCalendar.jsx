@@ -31,6 +31,14 @@ import billingCalendarApi from "../../api/billingCalendarApi";
 import { nuveiRefund, nuveiRefundTransactions } from "../../api/nuveiApi";
 import "./AdminBillingCalendar.css";
 
+// The calendar data contract prevents an older backend from silently
+// rendering misleading zeros after a frontend-only deployment.
+const BILLING_DATA_VERSION = "46.1";
+const checkBillingData = (value, valid) => {
+  if (value?.apiVersion !== BILLING_DATA_VERSION) throw new Error("Billing Calendar backend version mismatch. Deploy backend v46.1 and check VITE_API_BASE_URL.");
+  if (!valid(value) || !value.readAt) throw new Error("Invalid Billing Calendar response.");
+  return value;
+};
 const STATUS_META = {
   scheduled: { labelKey: "scheduled", color: "#2563eb" },
   paid: { labelKey: "paid", color: "#10b981" },
@@ -67,11 +75,23 @@ const money = (v, c = "USD", locale) =>
   new Intl.NumberFormat(locale, { style: "currency", currency: c, maximumFractionDigits: 2 }).format(Number(v || 0));
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const dayTitle = (d, locale) => new Intl.DateTimeFormat(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(d);
+const entryKey = (row) => row?.entryId || row?.id || row?.subscriptionId;
+const utcToday = () => new Date(new Date().toISOString().slice(0,10) + "T12:00:00");
+const totalLabel = (row, locale) => {
+  if (!row) return "—";
+  if (row.amounts && (Object.keys(row.amounts).length > 1 || row.unknownAmountCount)) {
+    const values = Object.entries(row.amounts).map(([currency, amount]) => money(amount,currency,locale));
+    return [...values, ...(row.unknownAmountCount ? ["—"] : [])].join(" + ") || "—";
+  }
+  const value = row.expectedAmount ?? row.amount;
+  return value == null ? "—" : money(value,row.currency || "USD",locale);
+};
+const expectedAmount = (row) => row?.expectedAmount ?? row?.dueToday ?? row?.amount ?? null;
 const asDate = (value) => value ? new Date(value) : null;
 const dateTimeLabel = (value, locale) => {
   const d = asDate(value);
   if (!d || Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(d);
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(d);
 };
 
 function monthDays(month) {
@@ -116,9 +136,20 @@ export default function AdminBillingCalendar() {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language || undefined;
   const quickRef = useRef(null);
+  const monthRequest = useRef(0), dayRequest = useRef(0), actionLock = useRef(false);
+  const [reminder, setReminder] = useState(null);
+  const [modalError, setModalError] = useState("");
+  const [dayLoading, setDayLoading] = useState(true);
+  const [monthLoaded, setMonthLoaded] = useState(false);
+  const [overviewLoaded, setOverviewLoaded] = useState(false);
+  const [dayLoaded, setDayLoaded] = useState(false);
+  const [monthError, setMonthError] = useState("");
+  const [dayError, setDayError] = useState("");
+  const [nearby, setNearby] = useState({});
+  const [lastReadAt, setLastReadAt] = useState(null);
 
-  const [month, setMonth] = useState(() => new Date());
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [month, setMonth] = useState(utcToday);
+  const [selectedDate, setSelectedDate] = useState(utcToday);
   const [view, setView] = useState("month");
   const [dayPanelOpen, setDayPanelOpen] = useState(true);
   const [calendar, setCalendar] = useState({});
@@ -155,10 +186,15 @@ export default function AdminBillingCalendar() {
   const [refundReason, setRefundReason] = useState("requested_by_admin");
   const [nuveiRefundRows, setNuveiRefundRows] = useState([]);
   const [refundSearch, setRefundSearch] = useState("");
+  const [refundTotal, setRefundTotal] = useState(0);
+  const [refundQuery, setRefundQuery] = useState({ offset: 0 });
+  const [refundLoaded, setRefundLoaded] = useState(false);
+  const refundRequest = useRef(0);
+  const refundPageSize = 25;
 
   const days = useMemo(() => monthDays(month), [month]);
   const currentWeek = useMemo(() => weekDays(selectedDate), [selectedDate]);
-  const selectedRows = useMemo(() => (day.customers || []).filter((r) => selectedIds.includes(r.subscriptionId || r.id)), [day.customers, selectedIds]);
+  const selectedRows = useMemo(() => dayLoaded && !dayLoading ? (day.customers || []).filter((r) => selectedIds.includes(entryKey(r))) : [], [day.customers, selectedIds, dayLoaded, dayLoading]);
 
   const showNotice = (message) => {
     setNotice(message);
@@ -166,46 +202,93 @@ export default function AdminBillingCalendar() {
   };
 
   const loadMonth = useCallback(async () => {
+    const request = ++monthRequest.current;
     try {
-      setError("");
       const mk = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
-      const [m, o, u, a, e] = await Promise.all([
+      const [m, o, u, a, e] = await Promise.allSettled([
         billingCalendarApi.month(mk),
         billingCalendarApi.overview(mk),
         billingCalendarApi.upcoming({ limit: 5 }),
         billingCalendarApi.activity({ limit: 5 }),
         billingCalendarApi.exceptions(),
       ]);
-      const map = {};
-      (m?.days || []).forEach((x) => { map[x.date] = x; });
-      setCalendar(map);
-      setOverview(o || {});
-      setUpcoming(u?.data || u || []);
-      setActivity(a?.data || a || []);
-      setExceptions(e || {});
-    } catch (e) {
-      setError(e?.message || t("adminBillingCalendar.errors.load", { defaultValue: "Unable to load billing calendar." }));
+      if (request !== monthRequest.current) return;
+      const errors = [];
+      let monthData, overviewData;
+      try {
+        if (m.status === "rejected") throw m.reason;
+        monthData = checkBillingData(m.value, v => Array.isArray(v.days));
+        const map = {};
+        monthData.days.forEach(x => { map[x.date] = x; });
+        setCalendar(map);
+        setNearby({ previous: monthData.previousBillingDate, next: monthData.nextBillingDate });
+        setMonthLoaded(true);
+      } catch (err) {
+        errors.push(err?.message || "Unable to load billing month.");
+        setCalendar({}); setNearby({}); setMonthLoaded(false);
+      }
+      try {
+        if (o.status === "rejected") throw o.reason;
+        overviewData = checkBillingData(o.value, v => ["monthlyRevenue","activeSubscriptions","mrrForecast","failedPayments","churnRate"].every(k => typeof v[k] === "number" && Number.isFinite(v[k])));
+        setOverview(overviewData); setOverviewLoaded(true);
+      } catch (err) {
+        errors.push(err?.message || "Unable to load billing overview.");
+        setOverview({}); setOverviewLoaded(false);
+      }
+      // Don't display auxiliary results from a legacy data contract.
+      const compatible = Boolean(monthData && overviewData);
+      setUpcoming(compatible && u.status === "fulfilled" ? (u.value?.data || u.value || []) : []);
+      setActivity(compatible && a.status === "fulfilled" ? (a.value?.data || a.value || []) : []);
+      setExceptions(compatible && e.status === "fulfilled" ? (e.value || {}) : {});
+      if (compatible) {
+        for (const [name, result] of [["Upcoming billing days",u],["Recent activity",a],["Billing exceptions",e]]) {
+          if (result.status === "rejected") errors.push(name + ": " + (result.reason?.message || "Unable to load."));
+        }
+      }
+      if (compatible && !errors.length) setLastReadAt(monthData.readAt);
+      setMonthError([...new Set(errors)].join(" · "));
+    } catch (err) {
+      if (request !== monthRequest.current) return;
+      setMonthLoaded(false); setOverviewLoaded(false); setCalendar({}); setNearby({});
+      setOverview({}); setUpcoming([]); setActivity([]); setExceptions({});
+      setMonthError(err?.message || "Unable to load billing calendar.");
     }
   }, [month, t]);
 
-  const loadDay = useCallback(async (page = 1) => {
+  const loadDay = useCallback(async (page = 1, background = false) => {
+    const request = ++dayRequest.current;
+    if (!background) { setDayLoading(true); setDayLoaded(false); }
     try {
       const r = await billingCalendarApi.day(ymd(selectedDate), {
         page, limit: 7, status: status === "all" ? undefined : status, search: search || undefined,
       });
-      setDay(r || { summary: {}, customers: [], total: 0, page: 1, totalPages: 1 });
+      if (request !== dayRequest.current) return;
+      const data = checkBillingData(r, v => Array.isArray(v.customers) && ["scheduled","paid","failed","past_due"].every(k => typeof v.summary?.[k]?.count === "number"));
+      setSelectedIds(ids => ids.filter(id => data.customers.some(row => entryKey(row) === id)));
+      setDay(data); setDayLoaded(true); setDayError("");
     } catch (e) {
-      setError(e?.message || t("adminBillingCalendar.errors.day", { defaultValue: "Unable to load billing day." }));
+      if (request !== dayRequest.current) return;
+      setDay({ summary: {}, customers: [], total: 0, page: 1, totalPages: 1 });
+      setDayLoaded(false); setSelectedIds([]); setDayError(e?.message || "Unable to load billing day.");
     }
+    finally { if (request === dayRequest.current) setDayLoading(false); }
   }, [selectedDate, status, search, t]);
 
-  useEffect(() => { loadMonth(); }, [loadMonth]);
-  useEffect(() => { loadDay(1); setSelectedIds([]); }, [loadDay]);
+  useEffect(() => { setCalendar({}); setMonthLoaded(false); setOverviewLoaded(false); setNearby({}); loadMonth(); return () => { ++monthRequest.current; }; }, [loadMonth]);
+  useEffect(() => { setDayLoaded(false); setDayError(""); setDay({ summary: {}, customers: [], total: 0, page: 1, totalPages: 1 }); loadDay(1); setSelectedIds([]); return () => { ++dayRequest.current; }; }, [loadDay]);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden && !busy && !actionLock.current) { loadMonth(); loadDay(day.page || 1, true); } };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, [loadMonth, loadDay, day.page, busy]);
 
   const refreshAll = async () => Promise.all([loadMonth(), loadDay(day.page || 1)]);
 
   const selectDate = (d) => {
-    setSelectedDate(d);
+    setDayLoading(true);
+    setSelectedIds([]);
+    setSelectedDate(new Date(d));
     setDayPanelOpen(true);
     setStatus("all");
     if (d.getMonth() !== month.getMonth() || d.getFullYear() !== month.getFullYear()) {
@@ -219,70 +302,61 @@ export default function AdminBillingCalendar() {
   const calendarMatches = (info) => calendarFilter === "all" || statusKeys(info).includes(calendarFilter);
 
   const doBulkReschedule = async () => {
-    if (!selectedIds.length || !quickDate) return;
+    if (!selectedRows.length || !quickDate || actionLock.current || selectedRows.some(r => !r.rescheduleEligible)) return;
     const time = quickTime || "12:00";
-    const localDate = new Date(`${quickDate}T${time}:00`);
+    const localDate = new Date(`${quickDate}T${time}:00Z`);
     if (Number.isNaN(localDate.getTime())) return setError(t("adminBillingCalendar.errors.invalidDate", { defaultValue: "Invalid billing date/time." }));
     const nextBilledAt = localDate.toISOString();
     if (!window.confirm(t("adminBillingCalendar.confirm.bulkReschedule", {
-      defaultValue: `Reschedule ${selectedIds.length} subscription(s) to ${quickDate} at ${time}? Paddle will be updated first.`,
+      defaultValue: `Reschedule ${selectedIds.length} subscription(s) to ${quickDate} at ${time}? The billing system must confirm the change.`,
       count: selectedIds.length, date: quickDate, time,
     }))) return;
-    setBusy(true); setError("");
+    actionLock.current = true; setBusy(true); setError("");
     try {
-      const result = await billingCalendarApi.bulkReschedule({ subscriptionIds: selectedIds, nextBilledAt });
+      const result = await billingCalendarApi.bulkReschedule({ subscriptionIds: selectedRows.map(r=>r.subscriptionId), entries:selectedRows.map(r=>({subscriptionId:r.subscriptionId,entryId:r.entryId,date:r.date,previousBilledAt:r.billingAt,previousAmount:expectedAmount(r)})), nextBilledAt });
       if (result?.failed) {
         setError(t("adminBillingCalendar.messages.reschedulePartial", { defaultValue: `${result.succeeded || 0} updated, ${result.failed} failed.`, succeeded: result.succeeded || 0, failed: result.failed }));
+      } else if (result?.success === true) {
+        showNotice("Billing schedule updated after confirmation.");
       } else {
-        showNotice(t("adminBillingCalendar.messages.rescheduled", { defaultValue: "Billing schedule updated after Paddle confirmation." }));
+        throw new Error("Billing change was not confirmed.");
       }
       setSelectedIds([]);
       setQuickDate(""); setQuickTime("");
-      selectDate(localDate);
-      await refreshAll();
+      selectDate(new Date(quickDate + "T12:00:00"));
+      await loadMonth();
     } catch (e) { setError(e?.message || "Reschedule failed."); }
-    finally { setBusy(false); }
+    finally { actionLock.current = false; setBusy(false); }
   };
 
-  const reminderMessage = (row, target) => {
-    const due = row?.billingAt ? dateTimeLabel(row.billingAt, locale) : dayTitle(selectedDate, locale);
-    const link = target?.updatePaymentMethodUrl;
-    return [
-      `Hello ${row?.customerName || target?.customerName || ""},`,
-      "",
-      `This is a reminder about your Cortexa subscription billing scheduled for ${due}.`,
-      link ? `You can securely review or update your payment method here: ${link}` : "Please review your Cortexa billing details and contact support if you need assistance.",
-      "",
-      "Thank you,",
-      "Cortexa",
-    ].join("\n");
+  const reminderRow = async (row) => {
+    setOpenMenu(null); setModalError(""); setReminder(null);
+    setModal({ type: "reminder" }); setModalLoading(true);
+    try {
+      const current = await billingCalendarApi.reminderPreview(row.entryId, row.date);
+      const email = current?.billingEmail;
+      const amount = expectedAmount(current);
+      if (!email || amount == null || !current.billingAt) throw new Error("Billing email, amount or due date is missing.");
+      const due = dateTimeLabel(current.billingAt, locale);
+      setReminder({ row:current, email, subject: `Payment reminder for ${current.date}`, message: `Hi ${current.customerName}, your expected payment of ${money(amount, current.currency || "USD", locale)} is due on ${due} UTC. Please contact us if you have any questions.` });
+    } catch (e) { setModalError(e.message || "Unable to load billing details."); }
+    finally { setModalLoading(false); }
   };
-
-  const sendReminderForRow = async (row, quiet = false) => {
-    const id = row.subscriptionId || row.id;
-    const target = await billingCalendarApi.reminderTarget(id);
-    const customerId = row.customerId || target?.customerId;
-    if (!customerId) throw new Error("Customer account could not be resolved for this subscription.");
-    await billingCalendarApi.sendCustomerEmail(customerId, {
-      subject: "Cortexa billing reminder",
-      message: reminderMessage(row, target),
-    });
-    if (!quiet) showNotice(t("adminBillingCalendar.messages.reminderSent", { defaultValue: "Billing reminder sent." }));
-    return target;
-  };
-
-  const bulkReminder = async () => {
-    if (!selectedRows.length) return;
-    if (!window.confirm(t("adminBillingCalendar.confirm.sendReminder", { defaultValue: `Send a billing reminder to ${selectedRows.length} selected customer(s)?`, count: selectedRows.length }))) return;
-    setBusy(true); setError("");
-    let ok = 0; const failures = [];
-    for (const row of selectedRows) {
-      try { await sendReminderForRow(row, true); ok += 1; }
-      catch (e) { failures.push(`${row.customerName}: ${e?.message || "failed"}`); }
-    }
-    setBusy(false);
-    if (failures.length) setError(`${ok} sent. ${failures.length} failed: ${failures.join("; ")}`);
-    else showNotice(t("adminBillingCalendar.messages.remindersSent", { defaultValue: `${ok} billing reminder(s) sent.`, count: ok }));
+  const bulkReminder = () => { if (selectedRows.length === 1 && selectedRows[0].reminderEligible) reminderRow(selectedRows[0]); };
+  const sendReminder = async () => {
+    if (!reminder || actionLock.current || !reminder.subject.trim() || !reminder.message.trim()) return;
+    actionLock.current = true; setBusy(true); setModalError("");
+    try {
+      const result = await billingCalendarApi.sendEntryReminder(reminder.row.entryId, {
+        date:reminder.row.date, billingAt:reminder.row.billingAt, email:reminder.email,
+        expectedAmount:expectedAmount(reminder.row), status:reminder.row.status,
+        subject:reminder.subject.trim(), message:reminder.message.trim(),
+      });
+      if (result?.sent !== true || result?.status !== "sent") throw new Error(result?.reason || result?.message || "Email provider did not accept the reminder.");
+      setModal(null); showNotice("Payment reminder sent successfully.");
+      await loadMonth();
+    } catch (e) { setModalError(e.message || "Reminder failed."); }
+    finally { actionLock.current = false; setBusy(false); }
   };
 
   const retryRow = async (row, quiet = false) => {
@@ -296,7 +370,7 @@ export default function AdminBillingCalendar() {
   };
 
   const bulkRetry = async () => {
-    const eligible = selectedRows.filter((r) => ["failed", "past_due"].includes(r.status));
+    const eligible = selectedRows.filter((r) => r.retryEligible);
     if (!eligible.length) return setError(t("adminBillingCalendar.messages.noRetryEligible", { defaultValue: "None of the selected rows are failed or past due." }));
     setBusy(true); setError("");
     const results = [];
@@ -359,28 +433,30 @@ export default function AdminBillingCalendar() {
   const openActivity = (item) => setModal({ type: "activity-detail", data: item });
 
   const openReschedule = (row) => {
-    const d = asDate(row.billingAt) || selectedDate;
+    if (!row.rescheduleEligible) return;
+    const d = asDate(row.billingAt);
+    setModalError("");
     setRescheduleRow(row);
-    setRescheduleDate(ymd(d));
-    setRescheduleTime(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+    setRescheduleDate(row.date);
+    setRescheduleTime(`${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`);
     setModal({ type: "reschedule" });
     setOpenMenu(null);
   };
 
   const saveSingleReschedule = async () => {
-    if (!rescheduleRow || !rescheduleDate) return;
-    const time = rescheduleTime || "12:00";
-    const next = new Date(`${rescheduleDate}T${time}:00`);
-    const current = rescheduleRow.billingAt ? dateTimeLabel(rescheduleRow.billingAt, locale) : "—";
-    if (!window.confirm(t("adminBillingCalendar.confirm.singleReschedule", { defaultValue: `Reschedule billing from ${current} to ${dateTimeLabel(next, locale)}? Paddle will be updated first.`, from: current, to: dateTimeLabel(next, locale) }))) return;
-    setBusy(true);
+    if (!rescheduleRow?.subscriptionId || !rescheduleDate || actionLock.current) return;
+    const next = new Date(`${rescheduleDate}T${rescheduleTime || "12:00"}:00Z`);
+    if (Number.isNaN(next.getTime()) || next <= new Date()) return setModalError("Choose a future billing date.");
+    actionLock.current = true; setBusy(true); setModalError("");
     try {
-      await billingCalendarApi.reschedule(rescheduleRow.subscriptionId, { nextBilledAt: next.toISOString() });
-      setModal(null); setRescheduleRow(null); selectDate(next);
-      showNotice(t("adminBillingCalendar.messages.rescheduled", { defaultValue: "Billing schedule updated after Paddle confirmation." }));
-      await refreshAll();
-    } catch (e) { setError(e?.message || "Reschedule failed."); }
-    finally { setBusy(false); }
+      const result = await billingCalendarApi.reschedule(rescheduleRow.subscriptionId, { entryId:rescheduleRow.entryId, date:rescheduleRow.date, previousBilledAt:rescheduleRow.billingAt, previousAmount:expectedAmount(rescheduleRow), nextBilledAt:next.toISOString() });
+      if (result?.success !== true || result?.confirmed !== true || !result?.nextBilledAt) throw new Error(result?.message || "Billing change not confirmed.");
+      setModal(null); setRescheduleRow(null); setSelectedIds([]);
+      selectDate(new Date(result.nextBilledAt.slice(0,10) + "T12:00:00"));
+      await loadMonth();
+      showNotice(result.manualCollectionOnly ? "Collection date updated. Paid-through access is unchanged." : "Billing schedule updated and confirmed.");
+    } catch (e) { setModalError(e.message || "Reschedule failed."); }
+    finally { actionLock.current = false; setBusy(false); }
   };
 
   const openChangePlan = (row) => {
@@ -411,13 +487,6 @@ export default function AdminBillingCalendar() {
     setBusy(true); try { await billingCalendarApi.cancelSubscription(row.subscriptionId, { immediately: false }); showNotice("Cancellation sent to Paddle and confirmed."); await refreshAll(); } catch (e) { setError(e?.message || "Cancel failed."); } finally { setBusy(false); }
   };
 
-  const reminderRow = async (row) => {
-    setOpenMenu(null); setBusy(true);
-    try { await sendReminderForRow(row); }
-    catch (e) { setError(e?.message || "Reminder failed."); }
-    finally { setBusy(false); }
-  };
-
   const retrySingle = async (row) => {
     setOpenMenu(null); setBusy(true);
     try {
@@ -430,60 +499,76 @@ export default function AdminBillingCalendar() {
   };
 
   const loadNuveiRefunds = async (params = {}) => {
-    setModalLoading(true);
+    const request = ++refundRequest.current;
+    const query = { ...params, offset: params.offset || 0 };
+    setRefundQuery(query); setRefundLoaded(false); setModalError("");
+    setNuveiRefundRows([]); setRefundTotal(0); setModalLoading(true);
     try {
-      const r = await nuveiRefundTransactions({ ...params, limit: 100 });
-      setNuveiRefundRows(r?.data || []);
-    } catch (e) { setError(e?.message || "Unable to load Nuvei payment history."); }
-    finally { setModalLoading(false); }
+      const r = await nuveiRefundTransactions({ ...query, limit: refundPageSize });
+      if (request !== refundRequest.current) return;
+      if (!Array.isArray(r?.data) || !Number.isFinite(Number(r?.total))) throw new Error("Invalid payment history response.");
+      // Older refund endpoints omit the server-confirmed eligibility flag.
+      if (r.data.some(row => typeof row.refundEligible !== "boolean")) throw new Error("Refund history backend is outdated. Deploy backend v46.1.");
+      setNuveiRefundRows(r.data); setRefundTotal(Number(r.total)); setRefundLoaded(true);
+    } catch (e) {
+      if (request === refundRequest.current) setModalError(e?.message || "Unable to load Nuvei payment history.");
+    } finally { if (request === refundRequest.current) setModalLoading(false); }
   };
 
   const openRefund = async (row) => {
-    setOpenMenu(null); setRefundRow(row); setRefundSearch("");
+    if (!row?.customerId) { setError("This payment has no confirmed customer identity. Use the global Refund Payment search."); return; }
+    setOpenMenu(null); setRefundRow(row); setRefundSearch(""); setModalError("");
     setModal({ type: "nuveiRefund" });
-    await loadNuveiRefunds({ userId: row?.customerId });
+    await loadNuveiRefunds({ userId: row.customerId });
   };
 
   const openRefundSearch = async () => {
-    setRefundRow(null); setRefundSearch(""); setModal({ type: "nuveiRefund" });
+    setRefundRow(null); setRefundSearch(""); setModalError(""); setError(""); setModal({ type: "nuveiRefund" });
     await loadNuveiRefunds();
   };
 
   const submitNuveiRefund = async (tx) => {
-    const remaining = Math.max(0, Number(tx?.amount || 0) - Number(tx?.refundedAmount || 0));
-    if (!tx?.transactionId || !window.confirm(`Refund ${money(remaining, tx.currency || "USD", locale)} for ${tx.transactionId}?\n\nThis action is sent to Nuvei and updates the Cortexa transaction record.`)) return;
-    setBusy(true);
+    const remaining = Number((Number(tx?.amount || 0) - Number(tx?.refundedAmount || 0)).toFixed(2));
+    if (actionLock.current || modalLoading || !tx?.transactionId || tx.refundEligible !== true || !(remaining > 0)) return;
+    if (!window.confirm(`Refund ${money(remaining, tx.currency || "USD", locale)} for ${tx.transactionId}?\n\nThis action is sent to Nuvei and updates the Cortexa transaction record.`)) return;
+    actionLock.current = true; setBusy(true); setModalError("");
     try {
-      const result = await nuveiRefund(tx.transactionId);
-      showNotice(`${result?.message || "Refund processed."} Transaction ${tx.transactionId}`);
-      await loadNuveiRefunds(refundRow?.customerId ? { userId: refundRow.customerId } : { search: refundSearch });
+      const result = await nuveiRefund(tx.transactionId, remaining);
+      if (result?.ok !== true) throw new Error(result?.message || "Nuvei did not confirm this refund. Verify the provider before retrying.");
+      showNotice(`${result.message || "Refund processed."} Transaction ${tx.transactionId}`);
+      await loadNuveiRefunds(refundQuery);
       await refreshAll();
-    } catch (e) { setError(e?.message || "Nuvei refund failed."); }
-    finally { setBusy(false); }
+    } catch (e) {
+      // Refresh the history even if the outcome is uncertain; do not keep a
+      // usable refund button for an outdated balance.
+      await loadNuveiRefunds(refundQuery);
+      setModalError(e?.message || "Nuvei refund failed. Verify the provider before retrying.");
+    } finally { actionLock.current = false; setBusy(false); }
   };
 
-  const s = day.summary || {};
+  const s = dayLoading || !dayLoaded ? {} : day.summary || {};
   const renderDateCell = (d) => {
     const key = ymd(d), info = calendar[key], outside = d.getMonth() !== month.getMonth(), active = key === ymd(selectedDate);
     const matched = !info || calendarMatches(info);
     return <button key={key} className={`abc-date ${outside ? "outside" : ""} ${active ? "active" : ""} ${matched ? "" : "filtered-out"}`} onClick={() => selectDate(d)}>
-      <div><span>{d.getDate()}</span>{info?.customerCount != null && <em>{info.customerCount}</em>}</div>
-      {info && <><strong>{money(info.expectedAmount, info.currency || "USD", locale)}</strong><p>{statusKeys(info).map((x) => <i key={x} style={{ background: STATUS_META[x]?.color || "#64748b" }} />)}</p></>}
+      <div><span>{d.getDate()}</span>{info?.customerCount != null && <em>{info.customerCount} payments</em>}</div>
+      {info && <><strong>{totalLabel(info,locale)}</strong><p>{statusKeys(info).map((x) => <i key={x} style={{ background: STATUS_META[x]?.color || "#64748b" }} />)}</p></>}
     </button>;
   };
 
   return <div className="abc-page">
-    <div className="abc-title"><h1>{t("adminBillingCalendar.title")}</h1><p>{t("adminBillingCalendar.subtitle")}</p></div>
+    <div className="abc-title"><h1>{t("adminBillingCalendar.title")}</h1><p>Manage billing schedules, subscriptions, and payment activity across payment providers.</p></div>
     {error && <div className="abc-error"><span>{error}</span><button onClick={() => setError("")}><X /></button></div>}
+    {(monthError || dayError) && <div role="alert" className="abc-error abc-data-error"><span>{[...new Set([monthError, dayError].filter(Boolean))].join(" · ")}</span><button onClick={refreshAll}>Retry</button></div>}
     {notice && <div className="abc-notice">{notice}</div>}
     {busy && <div className="abc-busy">{t("common.loading")}</div>}
 
     <section className="abc-kpis">
-      <div className="abc-kpi abc-kpi-purple"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.monthlyRevenue")}</span><strong>{money(overview.monthlyRevenue, "USD", locale)}</strong><small>{t("adminBillingCalendar.kpis.currentMonth")}</small></div><i className="abc-kpi-icon"><BadgeDollarSign /></i></div>
-      <div className="abc-kpi abc-kpi-green"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.activeSubscriptions")}</span><strong>{Number(overview.activeSubscriptions || 0).toLocaleString(locale)}</strong><small>{t("adminBillingCalendar.kpis.activeInPaddle")}</small></div><i className="abc-kpi-icon"><CreditCard /></i></div>
-      <div className="abc-kpi abc-kpi-blue"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.mrrForecast")}</span><strong>{money(overview.mrrForecast, "USD", locale)}</strong><small>{t("adminBillingCalendar.kpis.upcomingRenewals")}</small></div><i className="abc-kpi-icon"><TrendingUp /></i></div>
-      <div className="abc-kpi abc-kpi-orange"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.failedPayments")}</span><strong>{Number(overview.failedPayments || 0).toLocaleString(locale)}</strong><small>{t("adminBillingCalendar.kpis.needsAttention")}</small></div><i className="abc-kpi-icon"><AlertTriangle /></i></div>
-      <div className="abc-kpi abc-kpi-violet"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.churnRate")}</span><strong>{Number(overview.churnRate || 0).toFixed(2)}%</strong><small>{t("adminBillingCalendar.kpis.currentMonth")}</small></div><i className="abc-kpi-icon"><UserRoundX /></i></div>
+      <div className="abc-kpi abc-kpi-purple"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.monthlyRevenue")}</span><strong>{overviewLoaded ? money(overview.monthlyRevenue, "USD", locale) : "—"}</strong><small>{new Intl.DateTimeFormat(locale, {month:"long",year:"numeric"}).format(month)}</small></div><i className="abc-kpi-icon"><BadgeDollarSign /></i></div>
+      <div className="abc-kpi abc-kpi-green"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.activeSubscriptions")}</span><strong>{overviewLoaded ? Number(overview.activeSubscriptions || 0).toLocaleString(locale) : "—"}</strong><small>Active subscriptions</small></div><i className="abc-kpi-icon"><CreditCard /></i></div>
+      <div className="abc-kpi abc-kpi-blue"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.mrrForecast")}</span><strong>{overviewLoaded ? money(overview.mrrForecast, "USD", locale) : "—"}</strong><small>{t("adminBillingCalendar.kpis.upcomingRenewals")}</small></div><i className="abc-kpi-icon"><TrendingUp /></i></div>
+      <div className="abc-kpi abc-kpi-orange"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.failedPayments")}</span><strong>{overviewLoaded ? Number(overview.failedPayments || 0).toLocaleString(locale) : "—"}</strong><small>{t("adminBillingCalendar.kpis.needsAttention")}</small></div><i className="abc-kpi-icon"><AlertTriangle /></i></div>
+      <div className="abc-kpi abc-kpi-violet"><div className="abc-kpi-copy"><span>{t("adminBillingCalendar.kpis.churnRate")}</span><strong>{overviewLoaded ? Number(overview.churnRate).toFixed(2) + "%" : "—"}</strong><small>{new Intl.DateTimeFormat(locale, {month:"long",year:"numeric"}).format(month)}</small></div><i className="abc-kpi-icon"><UserRoundX /></i></div>
     </section>
 
     <section className={`abc-main ${dayPanelOpen ? "" : "day-closed"}`}>
@@ -496,67 +581,73 @@ export default function AdminBillingCalendar() {
           </div>}</div>
         </div></header>
 
-        <div className="abc-toolbar"><button onClick={() => selectDate(new Date())}>{t("common.today")}</button><button onClick={() => setMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}><ChevronLeft /></button><button onClick={() => setMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}><ChevronRight /></button><strong>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</strong></div>
+        <div className="abc-toolbar"><button onClick={() => selectDate(utcToday())}>{t("common.today")}</button><button onClick={() => setMonth((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1))}><ChevronLeft /></button><button onClick={() => setMonth((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1))}><ChevronRight /></button><strong>{new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(month)}</strong></div>
         <div className="abc-legend">{Object.entries(STATUS_META).map(([k, m]) => <button key={k} className={calendarFilter === k ? "active" : ""} onClick={() => setCalendarFilter((v) => v === k ? "all" : k)}><i style={{ background: m.color }} />{t(`adminBillingCalendar.status.${m.labelKey}`)}</button>)}</div>
 
+        {!monthLoaded && <p className="abc-calendar-message">{monthError ? "Billing month unavailable." : "Loading billing month…"}</p>}
+        {monthLoaded && !Object.keys(calendar).length && <div className="abc-calendar-message">No recorded billing entries for this month. {nearby.previous && <button onClick={() => selectDate(new Date(nearby.previous + "T12:00:00"))}>Previous billing date: {nearby.previous}</button>}{nearby.next && <button onClick={() => selectDate(new Date(nearby.next + "T12:00:00"))}>Next billing date: {nearby.next}</button>}</div>}
         {view !== "list" && <><div className="abc-week">{["sun", "mon", "tue", "wed", "thu", "fri", "sat"].map((x) => <b key={x}>{t(`adminBillingCalendar.weekdays.${x}`)}</b>)}</div><div className={`abc-grid ${view === "week" ? "abc-week-only" : ""}`}>{(view === "week" ? currentWeek : days).map(renderDateCell)}</div></>}
-        {view === "list" && <div className="abc-calendar-list">{Object.values(calendar).filter(calendarMatches).sort((a, b) => String(a.date).localeCompare(String(b.date))).map((info) => <button key={info.date} onClick={() => selectDate(new Date(`${info.date}T12:00:00`))}><span><b>{new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${info.date}T12:00:00`))}</b><small>{info.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small></span><strong>{money(info.expectedAmount, info.currency || "USD", locale)}</strong><i className="abc-list-dots">{statusKeys(info).map((x) => <em key={x} style={{ background: STATUS_META[x]?.color || "#64748b" }} />)}</i><ChevronRight /></button>)}</div>}
+        {view === "list" && <div className="abc-calendar-list">{Object.values(calendar).filter(calendarMatches).sort((a, b) => String(a.date).localeCompare(String(b.date))).map((info) => <button key={info.date} onClick={() => selectDate(new Date(`${info.date}T12:00:00`))}><span><b>{new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${info.date}T12:00:00`))}</b><small>{info.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small></span><strong>{totalLabel(info,locale)}</strong><i className="abc-list-dots">{statusKeys(info).map((x) => <em key={x} style={{ background: STATUS_META[x]?.color || "#64748b" }} />)}</i><ChevronRight /></button>)}</div>}
       </article>
 
       {dayPanelOpen && <aside className="abc-day-panel">
         <header className="abc-day-head"><h2>{dayTitle(selectedDate, locale)}</h2><button onClick={() => { setStatus("all"); setSearch(""); setDayPanelOpen(false); }}><X />{t("common.close")}</button></header>
-        <div className="abc-day-stats"><StatCard tone="scheduled" label={t("adminBillingCalendar.status.scheduled")} value={s.scheduled?.count || 0} amount={money(s.scheduled?.amount, "USD", locale)} active={status === "scheduled"} onClick={() => toggleStatus("scheduled")} /><StatCard tone="paid" label={t("adminBillingCalendar.status.paid")} value={s.paid?.count || 0} amount={money(s.paid?.amount, "USD", locale)} active={status === "paid"} onClick={() => toggleStatus("paid")} /><StatCard tone="failed" label={t("adminBillingCalendar.status.failed")} value={s.failed?.count || 0} amount={money(s.failed?.amount, "USD", locale)} active={status === "failed"} onClick={() => toggleStatus("failed")} /><StatCard tone="pastdue" label={t("adminBillingCalendar.status.pastDue")} value={s.past_due?.count || 0} amount={money(s.past_due?.amount, "USD", locale)} active={status === "past_due"} onClick={() => toggleStatus("past_due")} /></div>
+        <div className="abc-day-stats"><StatCard tone="scheduled" label={t("adminBillingCalendar.status.scheduled")} value={s.scheduled?.count ?? "—"} amount={totalLabel(s.scheduled,locale)} active={status === "scheduled"} onClick={() => toggleStatus("scheduled")} /><StatCard tone="paid" label={t("adminBillingCalendar.status.paid")} value={s.paid?.count ?? "—"} amount={totalLabel(s.paid,locale)} active={status === "paid"} onClick={() => toggleStatus("paid")} /><StatCard tone="failed" label={t("adminBillingCalendar.status.failed")} value={s.failed?.count ?? "—"} amount={totalLabel(s.failed,locale)} active={status === "failed"} onClick={() => toggleStatus("failed")} /><StatCard tone="pastdue" label={t("adminBillingCalendar.status.pastDue")} value={s.past_due?.count ?? "—"} amount={totalLabel(s.past_due,locale)} active={status === "past_due"} onClick={() => toggleStatus("past_due")} /></div>
         <div className="abc-search"><div><Search /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("adminBillingCalendar.searchCustomers")} /></div><button onClick={() => setStatus((v) => v === "all" ? "failed" : "all")}><Filter />{t("adminBillingCalendar.filters")}</button></div>
 
-        <table className="abc-table"><thead><tr><th></th><th>{t("adminBillingCalendar.table.customer")}</th><th>{t("adminBillingCalendar.table.plan")}</th><th>{t("adminBillingCalendar.table.billingTime")}</th><th>{t("common.status")}</th><th>{t("common.actions")}</th></tr></thead><tbody>{(day.customers || []).map((r) => {
-          const id = r.subscriptionId || r.id;
-          return <tr key={id}><td><input type="checkbox" checked={selectedIds.includes(id)} onChange={() => toggleId(id)} /></td><td><button className="abc-customer" onClick={() => openCustomer(r.customerId)}><span>{r.initials || (r.customerName || "?").slice(0, 2).toUpperCase()}</span><div><b>{r.customerName}</b><small>{r.customerId}</small></div></button></td><td><b>{r.planName}</b><small>{r.planPriceLabel}</small>{r.dueTodayDifferent && <small className="abc-exception">Due today: {money(r.dueToday, r.currency || "USD", locale)}</small>}</td><td>{r.billingAt ? new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(r.billingAt)) : r.billingTime}</td><td><StatusPill status={r.status} t={t} /></td><td className="abc-actions"><button onClick={() => setOpenMenu(openMenu === id ? null : id)}><MoreHorizontal /></button>{openMenu === id && <div className="abc-menu">
-            <button onClick={() => { setOpenMenu(null); openCustomer(r.customerId); }}>{t("adminBillingCalendar.actions.viewCustomer")}</button>
-            <button onClick={() => openReschedule(r)}>{t("adminBillingCalendar.actions.rescheduleBilling")}</button>
-            <button onClick={() => openChangePlan(r)}>{t("adminBillingCalendar.actions.changePlan")}</button>
-            <button onClick={() => pauseRow(r)}>{t("adminBillingCalendar.actions.pauseSubscription")}</button>
-            <button onClick={() => cancelRow(r)}>{t("adminBillingCalendar.actions.cancelSubscription")}</button>
-            <button onClick={() => reminderRow(r)}>{t("adminBillingCalendar.actions.sendReminder")}</button>
-            {(r.refundEligible || r.status === "paid") && <button onClick={() => openRefund(r)}>Refund Payment</button>}
+        <div className="abc-payment-actions"><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.rescheduleEligible} onClick={() => openReschedule(selectedRows[0])}><CalendarDays /> Reschedule</button><button disabled={busy || dayLoading || selectedRows.length !== 1 || selectedRows[0]?.status !== "paid" || selectedRows[0]?.provider !== "nuvei" || !selectedRows[0]?.customerId} onClick={() => openRefund(selectedRows[0])}><RotateCcw /> Refund Payment</button><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.reminderEligible} onClick={bulkReminder}><Send /> Send reminder</button><button disabled={busy || dayLoading || !selectedRows.length} onClick={exportSelected}><Download /> Export</button></div>
+        <table className="abc-table abc-payment-table"><thead><tr><th><div className="abc-customer-cell"><input aria-label="Select all visible payments" type="checkbox" checked={!!day.customers?.length && day.customers.every(r => selectedIds.includes(entryKey(r)))} onChange={e => setSelectedIds(e.target.checked ? day.customers.map(entryKey) : [])} />Customer</div></th><th>Expected amount</th><th>Status</th></tr></thead><tbody>{(!dayLoading ? day.customers || [] : []).map((r) => {
+          const id = entryKey(r);
+          return <tr key={r.id || id}><td><div className="abc-customer-cell"><input aria-label={`Select ${r.customerName} payment`} type="checkbox" checked={selectedIds.includes(id)} onChange={() => toggleId(id)} /><button className="abc-customer" disabled={!r.customerId} onClick={() => openCustomer(r.customerId)}><b>{r.customerName}</b></button></div></td><td title={r.amountEstimated ? "Expected amount; final charge may change." : undefined}>{expectedAmount(r) == null ? "—" : money(expectedAmount(r), r.currency || "USD", locale)}</td><td><div className="abc-status-cell"><StatusPill status={r.status} t={t} /><div className="abc-actions"><button aria-label="Payment actions" onClick={() => setOpenMenu(openMenu === id ? null : id)}><MoreHorizontal /></button>{openMenu === id && <div className="abc-menu">
+            <button disabled={!r.customerId} onClick={() => { setOpenMenu(null); openCustomer(r.customerId); }}>{t("adminBillingCalendar.actions.viewCustomer")}</button>
+            <button disabled={!r.rescheduleEligible} onClick={() => openReschedule(r)}>{t("adminBillingCalendar.actions.rescheduleBilling")}</button>
+            <button disabled={r.source !== "subscription"} onClick={() => openChangePlan(r)}>{t("adminBillingCalendar.actions.changePlan")}</button>
+            <button disabled={r.source !== "subscription" || r.provider !== "paddle"} onClick={() => pauseRow(r)}>{t("adminBillingCalendar.actions.pauseSubscription")}</button>
+            <button disabled={r.source !== "subscription" || r.provider !== "paddle"} onClick={() => cancelRow(r)}>{t("adminBillingCalendar.actions.cancelSubscription")}</button>
+            <button disabled={!r.reminderEligible} onClick={() => reminderRow(r)}>{t("adminBillingCalendar.actions.sendReminder")}</button>
+            {(r.provider === "nuvei" && r.status === "paid" && r.customerId) && <button onClick={() => openRefund(r)}>Refund Payment</button>}
             {r.retryEligible && <button onClick={() => retrySingle(r)}>{t("adminBillingCalendar.actions.retryPayment")}</button>}
-          </div>}</td></tr>;
+          </div>}</div></div></td></tr>;
         })}</tbody></table>
-        {!busy && !(day.customers || []).length && <div className="apr-calendar-empty"><CalendarDays size={36}/><strong>No billing activity for this date.</strong></div>}
-        <footer className="abc-pagination"><span>{t("adminBillingCalendar.showing", { defaultValue: "Showing" })} {day.total ? ((day.page - 1) * 7) + 1 : 0}–{Math.min(day.page * 7, day.total || 0)} {t("common.of")} {day.total || 0} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</span><div><button disabled={day.page <= 1} onClick={() => loadDay(day.page - 1)}><ChevronLeft /></button><b>{day.page || 1}</b><button disabled={day.page >= day.totalPages} onClick={() => loadDay(day.page + 1)}><ChevronRight /></button></div></footer>
+        {dayLoading && <p>Loading payments…</p>}
+        {!dayLoading && !dayLoaded && <p className="abc-calendar-message">Unable to load payments for this date. <button onClick={() => loadDay(1)}>Retry</button></p>}
+        {!dayLoading && dayLoaded && !busy && !(day.customers || []).length && <div className="apr-calendar-empty"><CalendarDays size={36}/><strong>{search || status !== "all" ? "No payments match the selected filters." : "No billing activity for this date."}</strong></div>}
+        {dayLoaded && <footer className="abc-pagination"><span>{t("adminBillingCalendar.showing", { defaultValue: "Showing" })} {day.total ? ((day.page - 1) * 7) + 1 : 0}–{Math.min(day.page * 7, day.total || 0)} {t("common.of")} {day.total || 0} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</span><div><button disabled={day.page <= 1} onClick={() => loadDay(day.page - 1)}><ChevronLeft /></button><b>{day.page || 1}</b><button disabled={day.page >= day.totalPages} onClick={() => loadDay(day.page + 1)}><ChevronRight /></button></div></footer>}
       </aside>}
     </section>
 
     <section className="abc-bottom">
-      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.upcomingBillingDays")}</h3><button onClick={openAllUpcoming}>{t("adminBillingCalendar.viewAll")} →</button></header>{(upcoming || []).map((x) => <button key={x.date} className="abc-row abc-upcoming" onClick={() => selectDate(new Date(`${x.date}T12:00:00`))}><span>{x.label || x.date}</span><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small><b>{money(x.expectedAmount, x.currency || "USD", locale)}</b></button>)}</article>
+      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.upcomingBillingDays")}</h3><button onClick={openAllUpcoming}>{t("adminBillingCalendar.viewAll")} →</button></header>{(upcoming || []).map((x) => <button key={x.date} className="abc-row abc-upcoming" onClick={() => selectDate(new Date(`${x.date}T12:00:00`))}><span>{x.label || x.date}</span><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small><b>{totalLabel(x,locale)}</b></button>)}</article>
 
       <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.recentActivity")}</h3><button onClick={openAllActivity}>{t("adminBillingCalendar.viewAll")} →</button></header>{(activity || []).map((x, i) => { const Icon = activityIcon(x.kind); return <button key={x.id || i} className={`abc-row abc-activity tone-${x.kind || "default"}`} onClick={() => openActivity(x)}><i><Icon /></i><span><b>{x.title}</b><small>{x.customerName}</small></span><time>{x.timeAgo}</time><strong>{x.amountLabel}</strong></button>; })}</article>
 
-      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.billingExceptions")}</h3><button onClick={() => openExceptions("all")}>{t("adminBillingCalendar.viewAll")} →</button></header>{Object.entries(EXCEPTION_META).map(([key, meta]) => { const countKey = meta.key === "failedPayments" ? "failedPayments" : meta.key; const count = exceptions[countKey]; const Icon = meta.Icon; return <button key={key} className={`abc-row abc-ex-row tone-${key}`} onClick={() => openExceptions(key)}><i><Icon /></i><span>{t(`adminBillingCalendar.exceptions.${meta.key}`)}</span><b>{Number(count || 0).toLocaleString(locale)}</b></button>; })}</article>
+      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.billingExceptions")}</h3><button onClick={() => openExceptions("all")}>{t("adminBillingCalendar.viewAll")} →</button></header>{Object.entries(EXCEPTION_META).map(([key, meta]) => { const countKey = meta.key === "failedPayments" ? "failedPayments" : meta.key; const count = exceptions[countKey]; const Icon = meta.Icon; return <button key={key} className={`abc-row abc-ex-row tone-${key}`} onClick={() => openExceptions(key)}><i><Icon /></i><span>{t(`adminBillingCalendar.exceptions.${meta.key}`)}</span><b>{count == null ? "—" : Number(count).toLocaleString(locale)}</b></button>; })}</article>
 
       <article className="abc-card abc-bulk"><header><h3>{t("adminBillingCalendar.sections.bulkActions")} <span>({selectedIds.length} {t("adminBillingCalendar.selected", { defaultValue: "selected" })})</span></h3></header><div className="abc-bulk-buttons">
-        <button disabled={!selectedIds.length || busy} onClick={() => quickRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}><CalendarDays />{t("adminBillingCalendar.actions.reschedule")}</button>
-        <button disabled={!selectedIds.length || busy} onClick={bulkReminder}><Send />{t("adminBillingCalendar.actions.sendReminder")}</button>
-        <button disabled={!selectedIds.length || busy} onClick={bulkRetry}><RefreshCw />{t("adminBillingCalendar.actions.retryFailed")}</button>
+        <button disabled={!selectedRows.length || selectedRows.some(r=>!r.rescheduleEligible) || busy} onClick={() => quickRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}><CalendarDays />{t("adminBillingCalendar.actions.reschedule")}</button>
+        <button disabled={selectedRows.length !== 1 || busy || !selectedRows[0]?.reminderEligible} onClick={bulkReminder}><Send />{t("adminBillingCalendar.actions.sendReminder")}</button>
+        <button disabled={!selectedRows.some(r=>r.retryEligible) || busy} onClick={bulkRetry}><RefreshCw />{t("adminBillingCalendar.actions.retryFailed")}</button>
         <button disabled={!selectedIds.length || busy} onClick={exportSelected}><Download />{t("adminBillingCalendar.actions.exportList")}</button>
-      </div><div className="abc-quick" ref={quickRef}><h4>{t("adminBillingCalendar.quickReschedule")}</h4><div><span>{t("adminBillingCalendar.moveSelectedTo")}</span><input type="date" value={quickDate} onChange={(e) => setQuickDate(e.target.value)} /><input type="time" value={quickTime} onChange={(e) => setQuickTime(e.target.value)} /><button disabled={!selectedIds.length || !quickDate || busy} onClick={doBulkReschedule}>{t("adminBillingCalendar.actions.reschedule")}</button></div><small>{t("adminBillingCalendar.paddleConfirmation")}</small></div></article>
+      </div><div className="abc-quick" ref={quickRef}><h4>{t("adminBillingCalendar.quickReschedule")}</h4><div><span>{t("adminBillingCalendar.moveSelectedTo")}</span><input type="date" value={quickDate} onChange={(e) => setQuickDate(e.target.value)} /><input type="time" value={quickTime} onChange={(e) => setQuickTime(e.target.value)} /><button disabled={!selectedRows.length || selectedRows.some(r=>!r.rescheduleEligible) || !quickDate || busy} onClick={doBulkReschedule}>{t("adminBillingCalendar.actions.reschedule")}</button></div><small>Billing provider confirmation is required. Dates are UTC.</small></div></article>
     </section>
 
-    <footer className="abc-footer"><div><CircleDollarSign />{t("adminBillingCalendar.syncedWithPaddle")}</div><div><span />{t("adminBillingCalendar.paddleStatus")} · {t("adminBillingCalendar.lastSync")}: {overview.lastSyncLabel || "—"}<button onClick={refreshAll}><RefreshCw /></button></div></footer>
+    <footer className="abc-footer"><div><CircleDollarSign />{monthError || dayError ? "Billing data unavailable or incomplete" : monthLoaded && overviewLoaded && dayLoaded ? "Live billing data · UTC" : "Loading billing data · UTC"}</div><div className="abc-sync-detail"><span className={monthError || dayError || !monthLoaded || !overviewLoaded || !dayLoaded ? "abc-sync-warning" : ""} /> <small>Last recorded change: {dateTimeLabel(overview.lastSyncAt, locale)} UTC · Last successful refresh: {dateTimeLabel(lastReadAt, locale)} UTC</small><button aria-label="Refresh billing data" onClick={refreshAll}><RefreshCw /></button></div></footer>
 
     {modal && <Modal wide={["upcoming", "activity", "exceptions", "customer", "nuveiRefund"].includes(modal.type)} title={
       modal.type === "upcoming" ? t("adminBillingCalendar.sections.upcomingBillingDays") :
       modal.type === "activity" ? t("adminBillingCalendar.sections.recentActivity") :
       modal.type === "exceptions" ? t("adminBillingCalendar.sections.billingExceptions") :
       modal.type === "customer" ? t("adminBillingCalendar.actions.viewCustomer") :
-      modal.type === "reschedule" ? t("adminBillingCalendar.actions.rescheduleBilling") :
+      modal.type === "reschedule" ? "Reschedule payment" :
+      modal.type === "reminder" ? "Send payment reminder" :
       modal.type === "change-plan" ? t("adminBillingCalendar.actions.changePlan") :
       modal.type === "nuveiRefund" ? "Refund Payment" :
       modal.type === "refund" ? t("adminBillingCalendar.actions.refund") :
       modal.type === "retry-results" ? t("adminBillingCalendar.actions.retryFailed") : "Activity"
-    } onClose={() => setModal(null)}>
+    } onClose={() => { if (!busy && !modalLoading) setModal(null); }}>
       {modalLoading && <div className="abc-modal-loading">{t("common.loading")}</div>}
 
-      {modal.type === "upcoming" && !modalLoading && <div className="abc-modal-list">{(modal.data || []).map((x) => <button key={x.date} onClick={() => { setModal(null); selectDate(new Date(`${x.date}T12:00:00`)); }}><CalendarDays /><span><b>{x.label || x.date}</b><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small></span><strong>{money(x.expectedAmount, x.currency || "USD", locale)}</strong><ChevronRight /></button>)}</div>}
+      {modal.type === "upcoming" && !modalLoading && <div className="abc-modal-list">{(modal.data || []).map((x) => <button key={x.date} onClick={() => { setModal(null); selectDate(new Date(`${x.date}T12:00:00`)); }}><CalendarDays /><span><b>{x.label || x.date}</b><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small></span><strong>{totalLabel(x,locale)}</strong><ChevronRight /></button>)}</div>}
 
       {modal.type === "activity" && !modalLoading && <div className="abc-modal-list">{(modal.data || []).map((x) => { const Icon = activityIcon(x.kind); return <button key={x.id} onClick={() => openActivity(x)}><Icon /><span><b>{x.title}</b><small>{x.customerName} · {x.timeAgo}</small></span><strong>{x.amountLabel}</strong><ChevronRight /></button>; })}</div>}
 
@@ -566,18 +657,22 @@ export default function AdminBillingCalendar() {
 
       {modal.type === "customer" && !modalLoading && customerDetail && <div className="abc-customer-detail"><section><h4>{customerDetail.customer?.name || customerDetail.customer?.email}</h4><p>{customerDetail.customer?.email}</p><p>{customerDetail.customer?.phone || ""}</p></section><div className="abc-detail-grid"><label>Plan</label><b>{customerDetail.subscription?.plan || customerDetail.customer?.plan_label || "—"}</b><label>{t("common.status")}</label><b>{customerDetail.subscription?.status || customerDetail.customer?.status || "—"}</b><label>Next billing</label><b>{dateTimeLabel(customerDetail.subscription?.nextBillingDate, locale)}</b><label>Paddle subscription</label><b>{customerDetail.subscription?.paddleSubscriptionId || "—"}</b></div><h4>Payments</h4><div className="abc-mini-table">{(customerDetail.payments || []).slice(0, 10).map((p) => <div key={p.id}><span>{dateTimeLabel(p.payment_date || p.created_at, locale)}</span><b>{money(p.amount, p.currency || "USD", locale)}</b><em>{p.status}</em></div>)}</div></div>}
 
-      {modal.type === "reschedule" && <div className="abc-form"><p>{rescheduleRow?.customerName}</p><label>Current billing</label><div className="abc-readonly">{dateTimeLabel(rescheduleRow?.billingAt, locale)}</div><label>New billing date</label><input type="date" value={rescheduleDate} onChange={(e) => setRescheduleDate(e.target.value)} /><label>New billing time</label><input type="time" value={rescheduleTime} onChange={(e) => setRescheduleTime(e.target.value)} /><button className="abc-primary" disabled={!rescheduleDate || busy} onClick={saveSingleReschedule}>{t("adminBillingCalendar.actions.reschedule")}</button><small>{t("adminBillingCalendar.paddleConfirmation")}</small></div>}
+      {modalError && ["reschedule", "reminder", "nuveiRefund"].includes(modal.type) && <div role="alert" className="abc-error">{modalError}</div>}
+      {modal.type === "reschedule" && <div className="abc-form"><div className="abc-payment-summary"><b>{rescheduleRow?.customerName}</b><b>{expectedAmount(rescheduleRow) == null ? "—" : money(expectedAmount(rescheduleRow), rescheduleRow?.currency || "USD", locale)}</b></div><label>Current date (UTC)</label><div className="abc-readonly">{dateTimeLabel(rescheduleRow?.billingAt, locale)}</div><label htmlFor="abc-new-date">New date (UTC)</label><input id="abc-new-date" type="date" min={ymd(utcToday())} value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} />{rescheduleRow?.provider === "ecuador_bank" && <small>Manual collection date only. This does not extend paid access or initiate a payment.</small>}<div className="abc-payment-actions"><button disabled={busy} onClick={() => setModal(null)}>Cancel</button><button className="abc-primary" disabled={!rescheduleDate || !rescheduleRow?.subscriptionId || busy} onClick={saveSingleReschedule}>Confirm reschedule</button></div></div>}
+      {modal.type === "reminder" && reminder && <div className="abc-form"><div className="abc-payment-summary abc-reminder-summary"><div>To <b>{reminder.row.customerName}</b><small>{reminder.email}</small></div><div>Payment <b>{money(expectedAmount(reminder.row), reminder.row.currency || "USD", locale)} · Due {dateTimeLabel(reminder.row.billingAt, locale)} UTC</b></div></div><label htmlFor="abc-subject">Subject</label><input id="abc-subject" maxLength={200} value={reminder.subject} onChange={e => setReminder(v => ({...v, subject: e.target.value}))} /><label htmlFor="abc-message">Message</label><textarea id="abc-message" rows={5} maxLength={10000} value={reminder.message} onChange={e => setReminder(v => ({...v, message: e.target.value}))} /><div className="abc-payment-actions"><button disabled={busy} onClick={() => setModal(null)}>Cancel</button><button className="abc-primary" disabled={busy || !reminder.subject.trim() || !reminder.message.trim()} onClick={sendReminder}>Send reminder</button></div></div>}
 
       {modal.type === "change-plan" && <div className="abc-form"><p>{changePlanRow?.customerName}</p><label>Plan</label><select value={newPlan} onChange={(e) => setNewPlan(e.target.value)}><option value="solo">Solo</option><option value="business">Business</option><option value="scale">Scale</option></select><label>Billing cycle</label><select value={newCycle} onChange={(e) => setNewCycle(e.target.value)}><option value="monthly">Monthly</option><option value="annual">Annual</option></select><button className="abc-primary" disabled={busy} onClick={saveChangePlan}>{t("adminBillingCalendar.actions.changePlan")}</button></div>}
 
-      {modal.type === "nuveiRefund" && <div className="abc-form">
-        {!refundRow && <><label>Search older Nuvei payments</label><div className="abc-search"><div><Search /><input value={refundSearch} onChange={(e) => setRefundSearch(e.target.value)} placeholder="Transaction ID, customer name, email or reference" /></div><button onClick={() => loadNuveiRefunds({ search: refundSearch })}>Search</button></div></>}
+      {modal.type === "nuveiRefund" && <div className="abc-form abc-refund-form">
+        {!refundRow && <><label htmlFor="abc-refund-search">Search Nuvei payments</label><form className="abc-search" onSubmit={e => { e.preventDefault(); if (!modalLoading && !busy) loadNuveiRefunds({ search: refundSearch }); }}><div><Search /><input id="abc-refund-search" value={refundSearch} maxLength={200} onChange={(e) => setRefundSearch(e.target.value)} placeholder="Transaction ID, customer name, email or reference" /></div><button type="submit" disabled={modalLoading || busy}>Search</button></form></>}
         {refundRow && <p><b>{refundRow.customerName}</b> — select a successful Nuvei transaction to refund.</p>}
-        {modalLoading ? <p>Loading payments…</p> : nuveiRefundRows.length === 0 ? <p>No Nuvei payments found.</p> : <div className="abc-refund-list">{nuveiRefundRows.map((tx) => {
-          const eligible = ["success", "partially_refunded"].includes(String(tx.status));
-          const remaining = Math.max(0, Number(tx.amount || 0) - Number(tx.refundedAmount || 0));
-          return <div className="abc-refund-row" key={tx.id}><div><b>{tx.transactionId}</b><small>{tx.customerName || tx.customerEmail || "Customer"} · {dateTimeLabel(tx.createdAt, locale)}</small><small>{tx.kind} · {tx.status}</small></div><strong>{money(tx.amount, tx.currency || "USD", locale)}</strong>{eligible ? <button className="abc-primary" disabled={busy} onClick={() => submitNuveiRefund(tx)}>Refund {money(remaining, tx.currency || "USD", locale)}</button> : <span>{tx.status}</span>}</div>;
-        })}</div>}
+        {!modalLoading && !refundLoaded && <p>Payment history could not be loaded. <button disabled={busy} onClick={() => loadNuveiRefunds(refundQuery)}>Retry</button></p>}
+        {!modalLoading && refundLoaded && (nuveiRefundRows.length === 0 ? <p>No Nuvei payments found for this search.</p> : <div className="abc-refund-list">{nuveiRefundRows.map((tx) => {
+          const remaining = Number((Number(tx.amount || 0) - Number(tx.refundedAmount || 0)).toFixed(2));
+          const eligible = tx.refundEligible === true && remaining > 0;
+          return <div className="abc-refund-row" key={tx.id}><div><b>{tx.transactionId || "No provider transaction ID"}</b><small>{tx.customerName || tx.customerEmail || "Customer"} · {dateTimeLabel(tx.createdAt, locale)} UTC</small><small>{tx.kind} · {tx.status}{tx.reference ? " · " + tx.reference : ""}</small></div><strong>{tx.amount == null ? "—" : money(tx.amount, tx.currency || "USD", locale)}</strong>{eligible ? <button className="abc-primary" disabled={busy} onClick={() => submitNuveiRefund(tx)}>Refund {money(remaining, tx.currency || "USD", locale)}</button> : <span>{tx.status}</span>}</div>;
+        })}</div>)}
+        {!modalLoading && refundLoaded && refundTotal > 0 && <div className="abc-refund-pagination"><span>{refundQuery.offset + 1}–{Math.min(refundQuery.offset + nuveiRefundRows.length, refundTotal)} of {refundTotal} payments</span><button disabled={busy || !refundQuery.offset} onClick={() => loadNuveiRefunds({...refundQuery, offset: Math.max(0, refundQuery.offset-refundPageSize)})}>Previous</button><button disabled={busy || refundQuery.offset+refundPageSize >= refundTotal} onClick={() => loadNuveiRefunds({...refundQuery, offset:refundQuery.offset+refundPageSize})}>Next</button></div>}
       </div>}
 
       {modal.type === "retry-results" && <div className="abc-modal-list">{(modal.data || []).map((r, i) => <div className="abc-retry-row" key={i}><span><b>{r.row?.customerName}</b><small>{r.error || r.message || "Paddle automatic recovery is active."}</small></span>{r.updatePaymentMethodUrl && <button onClick={() => window.open(r.updatePaymentMethodUrl, "_blank", "noopener,noreferrer")}>Open secure payment update</button>}</div>)}</div>}

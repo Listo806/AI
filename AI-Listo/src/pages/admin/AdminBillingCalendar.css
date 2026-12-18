@@ -592,3 +592,45 @@
 
 /* Nuvei refund UX — shared transaction source for calendar + subscriptions */
 .abc-refund-top{display:inline-flex!important;align-items:center;gap:7px;padding:8px 12px!important;border:1px solid #d8dee9!important;border-radius:8px!important;background:#fff!important;color:#182230!important;font-weight:600}.abc-refund-top svg{width:15px;height:15px}.abc-refund-list{display:flex;flex-direction:column;gap:10px;max-height:440px;overflow:auto}.abc-refund-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:12px;border:1px solid #e5e7eb;border-radius:10px}.abc-refund-row div{display:flex;flex-direction:column;gap:3px;min-width:0}.abc-refund-row small{color:#667085;overflow:hidden;text-overflow:ellipsis}.abc-refund-row .abc-primary{width:auto;margin:0}@media(max-width:760px){.abc-refund-row{grid-template-columns:1fr}.abc-refund-top{width:100%;justify-content:center}}
+
+/* Billing calendar: full-width calendar and selected-day payment list. */
+.abc-page .abc-main{grid-template-columns:minmax(0,1fr);gap:16px}
+.abc-page .abc-date{min-height:78px;text-align:left}
+.abc-page .abc-date>div{display:flex;flex-wrap:wrap;gap:5px;justify-content:space-between}
+.abc-page .abc-date em{font-size:11px;white-space:normal}
+.abc-page .abc-day-stat{display:flex;flex-direction:column;gap:4px;padding:12px;min-height:80px}
+.abc-page .abc-day-stat span{order:-1;font-size:13px}.abc-page .abc-day-stat strong{font-size:25px}.abc-page .abc-day-stat b{display:none}
+.abc-page .abc-payment-table{font-size:13px;table-layout:fixed}.abc-page .abc-payment-table th,.abc-page .abc-payment-table td{padding:12px 8px;font-size:13px;overflow-wrap:anywhere}
+.abc-page .abc-payment-table :is(th,td):nth-child(1){width:36px}.abc-page .abc-payment-table :is(th,td):nth-child(2){width:40%}.abc-page .abc-payment-table :is(th,td):nth-child(3){width:27%}.abc-page .abc-payment-table :is(th,td):nth-child(4){width:auto}.abc-page .abc-payment-table :is(th,td):nth-child(5){width:40px}
+.abc-page .abc-payment-table .abc-status{font-size:12px}.abc-page .abc-payment-table .abc-customer{background:none;border:0;color:inherit;text-align:left}
+.abc-payment-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin:12px 0}.abc-payment-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:9px 13px;font-size:13px}.abc-payment-actions svg{width:17px;height:17px}.abc-payment-actions button:disabled{opacity:.45;cursor:not-allowed}.abc-payment-actions button.abc-primary{background:#0759f5;color:white;border-color:#0759f5}
+.abc-payment-summary{display:flex;justify-content:space-between;gap:12px;background:#f6f8fc;border-radius:8px;padding:14px;color:#17213b}.abc-reminder-summary{display:grid}.abc-reminder-summary small{display:block;margin-top:4px;overflow-wrap:anywhere}.abc-form textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;resize:vertical;background:var(--card);color:var(--text)}
+.abc-page .abc-modal{max-width:540px}.abc-page .abc-modal .abc-payment-actions{margin-bottom:0}.abc-page .abc-modal .abc-payment-actions button{flex:1}
+@media(max-width:600px){.abc-page .abc-day-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.abc-page .abc-payment-table th,.abc-page .abc-payment-table td{padding:8px 3px;font-size:11px}.abc-page .abc-payment-table .abc-status{font-size:10px;white-space:normal}.abc-page .abc-date{min-height:62px}.abc-page .abc-date em{font-size:9px}}
+.abc-page .abc-date.active em{background:transparent;color:#fff}.abc-page .abc-date.active strong{color:#fff}.abc-page .abc-view{overflow:visible}.abc-page .abc-modal.wide{max-width:900px}
+
+/* The two row controls occupy the customer/status cells rather than adding data columns. */
+.abc-page .abc-payment-table :is(th,td):nth-child(1){width:40%}
+.abc-page .abc-payment-table :is(th,td):nth-child(2){width:29%}
+.abc-page .abc-payment-table :is(th,td):nth-child(3){width:31%}
+.abc-customer-cell,.abc-status-cell{display:flex;align-items:center;gap:6px;min-width:0}
+.abc-customer-cell input{flex:0 0 auto}
+.abc-customer-cell .abc-customer{min-width:0;overflow-wrap:anywhere}
+.abc-status-cell{justify-content:space-between;flex-wrap:wrap}
+.abc-status-cell .abc-actions{flex:0 0 auto}
+.abc-menu button:disabled{opacity:.45;cursor:not-allowed}
+
+/* v46.1: genuine empty/error states and a single refund search outline. */
+.abc-page .abc-calendar-message{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0;padding:9px 11px;background:#f6f8fc;border:1px solid var(--line);border-radius:6px;font-size:12px;color:#52627c}
+.abc-page .abc-calendar-message button,.abc-page .abc-refund-pagination button,.abc-page .abc-refund-form>p button{border:1px solid var(--line);border-radius:6px;background:white;color:#185bdc;padding:5px 9px;cursor:pointer}
+.abc-page .abc-refund-pagination button:disabled{opacity:.45;cursor:not-allowed}
+.abc-page .abc-refund-form .abc-search>div{height:36px;min-width:0}
+.abc-page .abc-refund-form .abc-search input{height:100%;min-width:0;width:100%;border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;border-radius:0;padding:0 6px;font-size:12px}
+.abc-page .abc-refund-form .abc-search>div:focus-within{outline:2px solid #93b8ff;outline-offset:1px}
+.abc-page .abc-refund-form .abc-search>button{height:36px;font-size:12px}
+.abc-page .abc-refund-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;font-size:12px}
+.abc-page .abc-refund-pagination span{margin-right:auto}
+.abc-page .abc-footer{flex-wrap:wrap;gap:6px}
+.abc-page .abc-sync-detail{flex-wrap:wrap}
+.abc-page .abc-sync-detail .abc-sync-warning{background:#f59e0b}
+.abc-page .abc-data-error button{width:auto!important;padding:4px 9px}

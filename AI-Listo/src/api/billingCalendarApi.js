@@ -130,6 +130,11 @@ const billingCalendarApi = {
   // REMINDER
   // ============================================================
 
+  reminderPreview: (entryId, date) =>
+    get(`/admin/billing-calendar/entries/${encodeURIComponent(entryId)}/reminder${buildQuery({date})}`),
+  sendEntryReminder: (entryId, payload) =>
+    post(`/admin/billing-calendar/entries/${encodeURIComponent(entryId)}/reminder`, payload),
+
   reminderTarget: (subscriptionId) =>
     post(
       `/admin/billing-calendar/subscriptions/${encodeURIComponent(

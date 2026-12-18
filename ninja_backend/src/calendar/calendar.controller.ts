@@ -13,8 +13,9 @@ import {
 
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PaymentGuard } from "../auth/guards/payment.guard";
-import { FeatureAccessGuard } from "../plans/feature-access.guard";
-import { RequireFeature } from "../plans/require-feature.decorator";
+import { UsageService } from "../plans/usage.service";
+import { CalendarAccessService } from "./calendar-access.service";
+import { InternalCalendarService } from "./internal-calendar.service";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { CalendarService } from "./calendar.service";
 import { BookingEngineService } from "./booking-engine.service";
@@ -25,6 +26,9 @@ export class CalendarController {
   constructor(
     private readonly calendar: CalendarService,
     private readonly bookingEngine: BookingEngineService,
+    private readonly access: CalendarAccessService,
+    private readonly internalCalendar: InternalCalendarService,
+    private readonly usage: UsageService,
   ) {}
 
   private requireTeam(user: any): string {
@@ -40,42 +44,49 @@ export class CalendarController {
     return id;
   }
 
+  @Get("context")
+  context(@CurrentUser() user: any) { return this.access.context(user); }
+
   @Get("appointments")
-  list(
+  async list(
     @CurrentUser() user: any,
     @Query("from") from?: string,
     @Query("to") to?: string,
     @Query("leadId") leadId?: string,
     @Query("contactId") contactId?: string,
   ) {
-    return this.calendar.list(this.requireTeam(user), {
-      from,
-      to,
-      leadId,
-      contactId,
-    }, this.userId(user) || "");
+    const scope = await this.access.authorized(user);
+    if (scope.mode === "personal") {
+      if (leadId || contactId) throw new ForbiddenException('CRM workspace required for linked appointments');
+      return this.internalCalendar.list(scope.ownerId, from, to);
+    }
+    return this.calendar.list(scope.teamId, { from, to, leadId, contactId }, this.userId(user) || "");
   }
 
   @Get("stats")
-  stats(
+  async stats(
     @CurrentUser() user: any,
     @Query("from") from?: string,
     @Query("to") to?: string,
   ) {
-    return this.calendar.stats(this.requireTeam(user), this.userId(user) || "", from, to);
+    const scope = await this.access.authorized(user);
+    return scope.mode === "personal" ? this.internalCalendar.stats(scope.ownerId,from,to) : this.calendar.stats(scope.teamId, this.userId(user) || "", from, to);
   }
 
   // Active team members for the "Assigned Agent" dropdown.
   @Get("team-members")
-  teamMembers(@CurrentUser() user: any) {
-    return this.calendar.teamMembers(this.requireTeam(user), this.userId(user) || "");
+  async teamMembers(@CurrentUser() user: any) {
+    const scope = await this.access.authorized(user);
+    return scope.mode === "personal" ? this.internalCalendar.members(scope.ownerId) : this.calendar.teamMembers(scope.teamId, this.userId(user) || "");
   }
 
   // Type-ahead search across leads + contacts for linking an appointment to a
   // CRM record.
   @Get("crm-search")
-  crmSearch(@CurrentUser() user: any, @Query("q") q = "") {
-    return this.calendar.crmSearch(this.requireTeam(user), q, this.userId(user) || "");
+  async crmSearch(@CurrentUser() user: any, @Query("q") q = "") {
+    const scope = await this.access.authorized(user);
+    if (scope.mode === "personal") throw new ForbiddenException("CRM workspace required for contact search");
+    return this.calendar.crmSearch(scope.teamId, q, this.userId(user) || "");
   }
 
   // AI booking engine (Phase 1) — deterministic, rules-aware slot validation.
@@ -120,33 +131,38 @@ export class CalendarController {
 
   // Activity log for a single appointment (who did what, and when).
   @Get("appointments/:id/activity")
-  activity(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.calendar.getActivity(this.requireTeam(user), id, this.userId(user) || "");
+  async activity(@CurrentUser() user: any, @Param("id") id: string) {
+    const scope = await this.access.authorized(user);
+    return scope.mode === "personal" ? this.internalCalendar.activity(scope.ownerId, id) : this.calendar.getActivity(scope.teamId, id, this.userId(user) || "");
   }
 
   @Post("appointments")
-  @UseGuards(FeatureAccessGuard)
-  @RequireFeature("calendar")
-  create(@CurrentUser() user: any, @Body() body: any) {
-    return this.calendar.create(this.requireTeam(user), this.userId(user), body);
+  async create(@CurrentUser() user: any, @Body() body: any) {
+    const scope = await this.access.authorized(user);
+    if (scope.mode === "personal") return this.internalCalendar.create(scope.ownerId, body);
+    // Preserve the original Calendar feature gate for customer workspaces.
+    if (!(await this.usage.featureAllowed(scope.teamId, "calendar"))) {
+      throw new ForbiddenException("🔒 Calendar is not included in the Free plan. Upgrade to unlock it.");
+    }
+    if (body?.calendarScope === "personal") throw new ForbiddenException("Calendar scope changed; reload Calendar");
+    return this.calendar.create(scope.teamId, this.userId(user), body);
   }
 
   @Patch("appointments/:id")
-  update(
+  async update(
     @CurrentUser() user: any,
     @Param("id") id: string,
     @Body() body: any,
   ) {
-    return this.calendar.update(
-      this.requireTeam(user),
-      id,
-      body,
-      this.userId(user),
-    );
+    const scope = await this.access.authorized(user);
+    if (scope.mode === "personal") return this.internalCalendar.update(scope.ownerId,id,body);
+    if (body?.calendarScope === "personal") throw new ForbiddenException("Calendar scope changed; reload Calendar");
+    return this.calendar.update(scope.teamId,id,body,this.userId(user));
   }
 
   @Delete("appointments/:id")
-  remove(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.calendar.remove(this.requireTeam(user), id, this.userId(user) || "");
+  async remove(@CurrentUser() user: any, @Param("id") id: string) {
+    const scope = await this.access.authorized(user);
+    return scope.mode === "personal" ? this.internalCalendar.remove(scope.ownerId,id) : this.calendar.remove(scope.teamId, id, this.userId(user) || "");
   }
 }

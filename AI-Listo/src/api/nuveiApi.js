@@ -150,14 +150,11 @@ export async function nuveiRefundTransactions(params = {}) {
   // Calendar consume result.data.  Previously this function unwrapped one level
   // too far, returning the rows array; the callers then read array.data and
   // incorrectly displayed “No Nuvei payments found”.
+  if (res && Array.isArray(res.data)) return res;
   const payload = res?.data ?? res;
-  if (Array.isArray(payload)) {
-    return { data: payload, total: payload.length };
-  }
-  if (payload && Array.isArray(payload.data)) {
-    return payload;
-  }
-  return { data: [], total: 0 };
+  if (payload && Array.isArray(payload.data)) return payload;
+  if (Array.isArray(payload)) return { data: payload, total: payload.length };
+  throw new Error("Invalid Nuvei payment history response.");
 }
 
 // Admin: refund a transaction.

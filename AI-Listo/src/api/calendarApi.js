@@ -9,6 +9,8 @@ function withParams(path, params) {
   return `${path}${q ? `?${q}` : ""}`;
 }
 
+export const fetchCalendarContext = () => apiClient.request("/calendar/context");
+
 export const fetchAppointments = (from, to) =>
   apiClient.request(withParams("/calendar/appointments", { from, to }));
 
