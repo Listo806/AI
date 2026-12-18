@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, Matches } from 'class-validator';
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ description: 'Display name' })
@@ -13,4 +13,16 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(50)
   phone?: string | null;
+  @ApiPropertyOptional({ description: 'Job title' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  jobTitle?: string | null;
+
+  @ApiPropertyOptional({ description: 'Resized JPEG profile photo (data URL)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(262144)
+  @Matches(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/)
+  avatarUrl?: string | null;
 }

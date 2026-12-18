@@ -1,0 +1,73 @@
+/* Account pages reuse the CRM shell; no changes to workspace or admin calendar. */
+.crm-account-reference {
+  --car-ink:#101b32; --car-muted:#64748b; --car-line:#d6dce6;
+  --car-blue:#075cff; --car-card:#fff; --car-input:#fff;
+  color:var(--car-ink); background:#F6F8FC; width:100%; min-width:0;
+  display:flex; flex-direction:column; gap:18px; box-sizing:border-box;
+}
+.crm-account-reference *, .crm-account-reference *::before, .crm-account-reference *::after {box-sizing:border-box;}
+.crm-account-reference h1 {margin:0 0 0; font-size:clamp(28px,2.5vw,34px);font-weight:700;line-height:1.2;letter-spacing:-.6px;color:var(--car-ink);}
+.crm-account-reference h2 {font-size:21px;font-weight:650;line-height:1.25;margin:0 0 16px;color:var(--car-ink);}
+.car-card {padding:20px 23px;border:1px solid var(--car-line);border-radius:13px;background:var(--car-card);min-width:0;}
+.car-muted {color:var(--car-muted);font-size:15px;margin:0;line-height:1.5;}
+.car-small {font-size:12px;margin-top:10px;}
+.car-profile-top {display:flex;align-items:center;gap:24px;min-height:82px;padding:0 0 17px;border-bottom:1px solid var(--car-line);flex-wrap:wrap;}
+.car-profile-avatar {width:76px;height:76px;border-radius:50%;display:grid;place-items:center;position:relative;flex-shrink:0;background:#101a2e;color:white;font-size:29px;font-weight:650;}
+.car-pencil {position:absolute;bottom:-1px;right:-7px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--car-line);color:var(--car-ink);background:var(--car-card);width:32px;height:32px;cursor:pointer;}
+.car-vline {height:24px;width:1px;background:var(--car-line);display:inline-block;flex-shrink:0;}
+.car-link {padding:0;border:0;background:none;color:var(--car-blue);font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;}
+.car-fields {margin-top:15px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:23px 28px;}
+.car-fields label {display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:600;color:var(--car-ink);min-width:0;}
+.car-fields input {min-width:0;width:100%;height:41px;border:1px solid #ccd3df;border-radius:8px;padding:0 15px;color:var(--car-ink);background:var(--car-input);font-size:15px;font-weight:400;outline:none;}
+.car-fields input:focus {border-color:#075cff;box-shadow:0 0 0 2px #075cff22;}
+.car-fields input::placeholder {color:var(--car-muted);}
+.car-email {display:flex;position:relative;align-items:center;min-width:0;}
+.car-email:has(.car-badge) input {padding-right:105px;text-overflow:ellipsis;}
+.car-email .car-badge {position:absolute;right:9px;}
+.car-actions {display:flex;align-items:center;justify-content:flex-end;gap:11px;margin-top:29px;}
+.car-button {font:inherit;font-size:15px;font-weight:600;line-height:1.2;cursor:pointer;border:1px solid var(--car-blue);border-radius:8px;background:var(--car-blue);color:#fff;min-height:43px;padding:10px 20px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;}
+.car-button:hover:not(:disabled) {filter:brightness(.95);}
+.car-button:disabled {color:#8290a5;background:#edf0f5;border-color:#edf0f5;cursor:not-allowed;}
+.car-outline {color:var(--car-blue);background:var(--car-card);border-color:var(--car-blue);}
+.car-link:disabled,.car-pencil:disabled {opacity:.55;cursor:not-allowed;}
+.car-badge {display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:8px;font-size:13px;line-height:1.2;padding:5px 12px;font-weight:600;white-space:nowrap;}
+.car-good {background:#dcf5e9;color:#117849;}
+.car-neutral {background:#eef2f8;color:#53627a;}
+.car-warn {background:#fff0df;color:#aa4d0a;}
+.car-message {padding:12px 16px;border:1px solid var(--car-line);border-radius:8px;font-size:14px;}
+.car-error {background:#fef2f2;color:#a72121;border-color:#f8caca;}
+.car-success {background:#ecfdf5;color:#19764b;border-color:#bbebd2;}
+.car-subscription-main {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 0 20px;border-bottom:1px solid var(--car-line);}
+.car-plan-name {display:flex;flex-wrap:wrap;align-items:center;gap:14px;min-width:0;}
+.car-plan-name strong {font-size:22px;line-height:1.3;font-weight:650;}
+.car-price {text-align:right;flex-shrink:0;display:flex;flex-direction:column;gap:3px;}
+.car-price strong {font-size:31px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;}
+.car-price strong span {font-size:23px;}
+.car-price small {color:var(--car-muted);font-size:12px;}
+.car-included {display:flex;align-items:center;flex-wrap:wrap;gap:clamp(14px,3vw,32px);padding-top:17px;font-size:17px;}
+.car-included .car-muted {font-size:17px;font-weight:600;}
+.car-payment-main,.car-payment-details {display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+.car-payment-main {justify-content:space-between;}
+.car-payment-details {font-size:17px;}
+.car-card-logo {display:inline-flex;align-items:center;justify-content:center;min-width:64px;max-width:145px;min-height:42px;padding:8px;border:1px solid var(--car-line);border-radius:7px;color:#0847bf;font-size:18px;font-weight:750;font-style:italic;overflow-wrap:anywhere;background:#fff;}
+.car-invoice-scroll {overflow-x:auto;}
+.car-invoices {width:100%;border-collapse:collapse;font-size:14px;}
+.car-invoices th,.car-invoices td {text-align:left;padding:10px 12px;border-bottom:1px solid var(--car-line);white-space:nowrap;}
+.car-invoices th {color:var(--car-muted);font-weight:600;background:#f1f4f9;}
+.car-invoices tr:last-child td {border-bottom:0;}
+.car-billing-management {color:var(--car-muted);font-size:14px;}
+.car-billing-management summary {cursor:pointer;width:fit-content;}
+.car-billing-management .car-card {margin-top:10px;}
+.car-management-actions {display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;}
+.car-modal-overlay {position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;background:#0e172b88;}
+.car-modal {width:min(100%,510px);max-height:90vh;overflow:auto;border-radius:14px;background:var(--car-card);padding:22px;box-shadow:0 18px 55px #10182835;}
+.car-modal-heading {display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;}
+.car-modal-heading h2 {margin:0;}
+.car-icon-button {border:none;background:transparent;color:var(--car-ink);cursor:pointer;}
+.car-card-options {display:grid;gap:10px;margin:12px 0;}
+.car-card-options label {display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--car-line);border-radius:8px;}
+.car-retry {display:flex;align-items:flex-start;gap:8px;margin-top:16px;color:#a65308;font-size:14px;}
+@media(max-width:720px){.crm-account-reference {gap:14px;}.car-card{padding:16px;}.car-fields {grid-template-columns:1fr;gap:16px;}.car-profile-top{gap:16px;}.car-subscription-main{align-items:flex-start;flex-direction:column;}.car-price{text-align:left;}.car-plan-name strong{font-size:19px;}.car-price strong{font-size:27px;}.car-payment-main{gap:14px;}.car-included {font-size:15px;gap:12px;}.car-included .car-muted {font-size:15px;}.car-button{padding:10px 15px;}}
+/* Preserve the application's existing dark-mode preference. */
+body.crm-dark .crm-account-reference,[data-theme="dark"] .crm-account-reference,.dark .crm-account-reference {--car-ink:#edf2fc;--car-muted:#a0aec0;--car-line:#334155;--car-card:#182233;--car-input:#192539;--car-blue:#6699ff;background:transparent;}
+body.crm-dark .car-invoices th,[data-theme="dark"] .car-invoices th,.dark .car-invoices th{background:#26374c;}

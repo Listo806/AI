@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { User, UserRole } from './entities/user.entity';
 
@@ -115,6 +115,27 @@ export class UsersService {
     return rows[0] || null;
   }
 
+  async findProfileById(id: string): Promise<Omit<User, 'password'> | null> {
+    const { rows } = await this.db.query(
+      `SELECT id, email, name, phone, job_title AS "jobTitle", avatar_url AS "avatarUrl", role, team_id as "teamId", is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt", payment_status as "paymentStatus", plan, selected_plan as "selectedPlan", email_verified_at as "emailVerifiedAt", account_status as "accountStatus", payment_confirmed_at as "paymentConfirmedAt", account_activated_at as "accountActivatedAt", preferred_language as "preferredLanguage", landing_page as "landingPage", selected_workspace_id as "selectedWorkspaceId"
+       FROM users WHERE id = $1`,
+      [id],
+    );
+    return rows[0] || null;
+  }
+
+  async accountTeamRole(userId: string, teamId: string | null): Promise<string | null> {
+    if (!teamId) return null;
+    const { rows } = await this.db.query(
+      `SELECT CASE WHEN t.owner_id=$1 THEN 'owner' ELSE m.role::text END AS role
+         FROM teams t
+         LEFT JOIN team_members m ON m.team_id=t.id AND m.user_id=$1 AND lower(m.status::text)='active'
+        WHERE t.id=$2 AND (t.owner_id=$1 OR m.user_id IS NOT NULL) LIMIT 1`,
+      [userId, teamId],
+    );
+    return rows[0]?.role || null;
+  }
+
   async update(id: string, data: Partial<User & { teamId: string | null; isActive: boolean }>): Promise<User> {
     const updates: string[] = [];
     const values: any[] = [];
@@ -166,11 +187,11 @@ export class UsersService {
   }
 
   /**
-   * Update current user's profile (name, phone only). Used by PATCH /users/me.
+   * Update current user's profile. Used by PATCH /users/me; role and email are not writable.
    */
   async updateProfile(
     userId: string,
-    dto: { name?: string | null; phone?: string | null },
+    dto: { name?: string | null; phone?: string | null; jobTitle?: string | null; avatarUrl?: string | null },
   ): Promise<User> {
     const updates: string[] = [];
     const values: any[] = [];
@@ -185,6 +206,24 @@ export class UsersService {
       values.push(dto.phone || null);
     }
 
+    if (dto.jobTitle !== undefined) {
+      updates.push(`job_title = $${paramCount++}`);
+      values.push(dto.jobTitle?.trim() || null);
+    }
+    if (dto.avatarUrl !== undefined) {
+      if (dto.avatarUrl !== null) {
+        const match = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dto.avatarUrl);
+        if (!match || dto.avatarUrl.length > 262144) throw new BadRequestException('Invalid profile photo');
+        const jpg = Buffer.from(match[1], 'base64');
+        if (jpg.length < 4 || jpg.toString('base64') !== match[1] || jpg[0] !== 0xff || jpg[1] !== 0xd8 ||
+            jpg[jpg.length - 2] !== 0xff || jpg[jpg.length - 1] !== 0xd9) {
+          throw new BadRequestException('Invalid JPEG profile photo');
+        }
+      }
+      updates.push(`avatar_url = $${paramCount++}`);
+      values.push(dto.avatarUrl);
+    }
+
     if (updates.length === 0) {
       return this.findById(userId) as Promise<User>;
     }
@@ -194,7 +233,7 @@ export class UsersService {
 
     const { rows } = await this.db.query(
       `UPDATE users SET ${updates.join(', ')} WHERE id = $${paramCount}
-       RETURNING id, email, name, phone, role, team_id as "teamId", is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"`,
+       RETURNING id, email, name, phone, job_title AS "jobTitle", avatar_url AS "avatarUrl", role, team_id as "teamId", is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"`,
       values,
     );
     return rows[0];

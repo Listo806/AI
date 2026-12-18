@@ -1,200 +1,93 @@
-import { useState, useEffect } from 'react';
-import { useTranslation } from 'react-i18next';
-import {
-  Pencil,
-  UserCircle2,
-  Info
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import { updateProfile } from '../../api/userApi';
-import './profile-layout.css';
+import { useEffect, useRef, useState } from "react";
+import { Check, Pencil } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useAuth } from "../../context/AuthContext";
+import { getProfile, updateProfile } from "../../api/userApi";
+import AccountAvatar from "./AccountAvatar";
+import { accountRoleLabel } from "./accountIdentity";
+import "./account-reference.css";
 
-export default function Profile() {
-  const { t } = useTranslation();
-  const { user, refreshUser } = useAuth();
-  
-  const [name, setName] = useState(user?.name ?? '');
-  const [phone, setPhone] = useState(user?.phone ?? '');
-  const [jobTitle, setJobTitle] = useState(user?.jobTitle ?? '');
-
-  const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(false);
-
-  useEffect(() => {
-    if (user) {
-      setName(user.name ?? '');
-      setPhone(user.phone ?? '');
-      setJobTitle(user.jobTitle ?? '');
-    }
-  }, [user]);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setError(null);
-    setSuccess(false);
-    setIsSaving(true);
-    try {
-      
-      // Backend UpdateProfileDto whitelists only name + phone (forbidNonWhitelisted
-      // rejects anything else). jobTitle is not persisted server-side yet.
-      await updateProfile({
-        name: name.trim() || null,
-        phone: phone.trim(),
-      });
-      await refreshUser();
-      setSuccess(true);
-    } catch (err) {
-      setError(err.message || t('common.error'));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const getInitials = (fullName) => {
-    if (!fullName) return '';
-    return fullName
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-  };
-
-  const formatRole = (role) => {
-    if (!role) return '';
-    return role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  };
-
-  return (
-   
-    <div className="account-page">
-      {/* Header */}
-      <div className="account-header">
-        <h1 className="account-title">{t('account.profile.title')}</h1>
-        <p className="account-description">
-          {t('account.profile.subtitle')}
-        </p>
-      </div>
-
-      {error && (
-        <div className="account-message account-message-error" role="alert">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="account-message account-message-success" role="status">
-          {t('account.profile.changesSaved')}
-        </div>
-      )}
-
-      {/* Layout Content */}
-      <div className="profile-container">
-        
-        <div className="profile-sidebar">
-          <div className="avatar-section">
-            <div className="profile-avatar">
-              {getInitials(name)}
-              
-              <button type="button" className="edit-avatar-btn" title={t('account.profile.editAvatar')}>
-                <Pencil size={14} /> 
-              </button>
-            </div>
-            <h2 className="profile-display-name">{name}</h2>
-            <span className="profile-badge-admin">{formatRole(user?.role) || t('account.profile.member')}</span>
-            <p className="profile-display-email">{user?.email || 'admin@cortexaaicrm.com'}</p>
-          </div>
-
-          <div className="profile-meta-list">
-            <div className="meta-item">
-              <div className="meta-icon-wrapper">
-                <UserCircle2 size={16} />
-              </div>
-              <div className="meta-content">
-                <label>{t('account.profile.role')}</label>
-                <p>{formatRole(user?.role) || t('account.profile.member')}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <form onSubmit={handleSave} className="profile-main-form">
-          <div className="form-header-row">
-            <h3 className="form-section-title">{t('account.profile.personalInformation')}</h3>
-          </div>
-          
-          <div className="form-grid">
-            {/* Full Name */}
-            <div className="form-group">
-              <label className="form-label">{t('account.profile.fullName')}</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="form-input"
-                placeholder={t('account.profile.enterFullName')}
-              />
-            </div>
-
-            {/* Email Address */}
-            <div className="form-group">
-              <label className="form-label">{t('account.profile.emailAddress')}</label>
-              <div className="input-with-badge">
-                <input
-                  type="email"
-                  value={user?.email || 'admin@cortexaaicrm.com'}
-                  className="form-input read-only-input"
-                  readOnly
-                  disabled
-                />
-                <span className="verified-badge">
-                  {t('account.profile.verified')} <span className="checkmark">✓</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Phone Number */}
-            <div className="form-group">
-              <label className="form-label">{t('account.profile.phoneNumber')}</label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="form-input"
-                placeholder={t('account.profile.enterPhoneNumber')}
-              />
-            </div>
-
-            {/* Job Title */}
-            <div className="form-group">
-              <label className="form-label">{t('account.profile.jobTitle')}</label>
-              <input
-                type="text"
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                className="form-input"
-                placeholder={t('account.profile.enterJobTitle')}
-              />
-            </div>
-
-          </div>
-
-          <div className="form-actions">
-            <button 
-              type="submit" 
-              className={`btn-save-changes ${name && phone ? 'active' : ''}`}
-              disabled={isSaving}
-            >
-              {isSaving ? t('account.profile.saving') : t('account.profile.saveChanges')}
-            </button>
-          </div>
-        </form>
-      </div>
-
-      <div className="profile-footer-hint">
-        <Info size={16} className="hint-icon" /> 
-        <p>{t('account.profile.footerHint')}</p>
-      </div>
-    </div>
-  );
+const fields = u => ({name:u?.name ?? "", phone:u?.phone ?? "", jobTitle:u?.jobTitle ?? "", avatarUrl:u?.avatarUrl ?? null});
+async function resizePhoto(file) {
+  if (!/^image\/(jpeg|png|webp|gif|bmp)$/i.test(file.type) || file.size > 5 * 1024 * 1024) throw new Error("Choose a JPG, PNG, WebP, GIF or BMP image up to 5 MB.");
+  const url=URL.createObjectURL(file);
+  try {
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve; img.onerror=()=>reject(new Error("Could not read this image.")); img.src=url;});
+    const side=Math.min(img.naturalWidth,img.naturalHeight);
+    if(!side || img.naturalWidth*img.naturalHeight>50000000) throw new Error("Choose a smaller image.");
+    const canvas=document.createElement("canvas"); canvas.width=canvas.height=384;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,384,384);
+    ctx.drawImage(img,(img.naturalWidth-side)/2,(img.naturalHeight-side)/2,side,side,0,0,384,384);
+    let photo=canvas.toDataURL("image/jpeg",0.85);
+    if(photo.length>262144) photo=canvas.toDataURL("image/jpeg",0.65);
+    if(photo.length>262144) throw new Error("Choose a smaller image.");
+    return photo;
+  } finally { URL.revokeObjectURL(url); }
 }
+
+function ProfileForm({user,refreshUser}) {
+  const {t}=useTranslation();
+  const [profile,setProfile]=useState(null), [draft,setDraft]=useState(fields(null));
+  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[processing,setProcessing]=useState(false);
+  const [error,setError]=useState(""),[success,setSuccess]=useState(false),[attempt,setAttempt]=useState(0);
+  const fileRef=useRef(null), alive=useRef(true);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{
+    let live=true;
+    setLoading(true);setError("");
+    getProfile().then(p=>{if(!live)return;if(String(p?.id)!==String(user.id))throw new Error("Could not verify the signed-in profile.");
+      setProfile(p);setDraft(fields(p));
+    }).catch(e=>{if(live)setError(e.message||t("common.error"));}).finally(()=>{if(live)setLoading(false);});
+    return()=>{live=false;};
+  },[user.id,attempt,t]);
+  const original=fields(profile);
+  const dirty=!!profile && Object.keys(original).some(k=>original[k]!==draft[k]);
+  const change=(key,value)=>{setDraft(d=>({...d,[key]:value}));setSuccess(false);setError("");};
+  async function onPhoto(e) {
+    const file=e.target.files?.[0];e.target.value="";
+    if(!file)return;
+    setProcessing(true);setError("");setSuccess(false);
+    try {const image=await resizePhoto(file);if(alive.current)change("avatarUrl",image);}
+    catch(e){if(alive.current)setError(e.message);}
+    finally{if(alive.current)setProcessing(false);}
+  }
+  async function save(e) {
+    e.preventDefault(); if(!dirty||saving||processing)return;
+    setSaving(true);setSuccess(false);setError("");
+    try{
+      const updates={name:draft.name.trim()||null,phone:draft.phone.trim()||null,jobTitle:draft.jobTitle.trim()||null};
+      if(draft.avatarUrl!==original.avatarUrl)updates.avatarUrl=draft.avatarUrl;
+      const result=await updateProfile(updates);
+      if(!alive.current)return;
+      if(String(result?.id)!==String(user.id))throw new Error("Could not verify the saved profile.");
+      const merged={...profile,...result};setProfile(merged);setDraft(fields(merged));setSuccess(true);
+      await refreshUser();
+    }catch(e){if(alive.current)setError(e.message||t("common.error"));}
+    finally{if(alive.current)setSaving(false);}
+  }
+  const label=k=>t("account.profile."+k);
+  return <div className="crm-account-reference">
+    <h1>{label("title")}</h1>
+    {error&&<div className="car-message car-error" role="alert">{error}</div>}
+    {success&&<div className="car-message car-success" role="status">{label("changesSaved")}</div>}
+    {loading?<div className="car-card car-muted" role="status">{t("common.loading")}</div>:!profile?<button className="car-button car-outline" onClick={()=>setAttempt(n=>n+1)}>Retry</button>:
+    <form className="car-card" onSubmit={save}>
+      <div className="car-profile-top">
+        <div className="car-profile-avatar"><AccountAvatar user={{...profile,...draft}}/><button className="car-pencil" type="button" aria-label={label("editAvatar")} onClick={()=>fileRef.current?.click()} disabled={saving||processing}><Pencil size={15}/></button></div>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" hidden onChange={onPhoto}/>
+        <button type="button" className="car-link" disabled={saving||processing} onClick={()=>fileRef.current?.click()}>{processing?"Processing…":t("account.profile.changePhoto",{defaultValue:"Change photo"})}</button>
+        {accountRoleLabel(profile)&&<><span className="car-vline" aria-hidden="true"/><span className="car-badge car-good">{accountRoleLabel(profile)}</span></>}
+      </div>
+      <div className="car-fields">
+        <label>{label("fullName")}<input value={draft.name} maxLength={255} onChange={e=>change("name",e.target.value)} placeholder={label("enterFullName")} disabled={saving}/></label>
+        <label>{label("emailAddress")}<span className="car-email"><input type="email" value={profile.email||""} readOnly/>{profile.emailVerifiedAt&&<span className="car-badge car-good">{label("verified")} <Check size={14}/></span>}</span></label>
+        <label>{label("phoneNumber")}<input type="tel" value={draft.phone} maxLength={50} onChange={e=>change("phone",e.target.value)} placeholder={label("enterPhoneNumber")} disabled={saving}/></label>
+        <label>{label("jobTitle")}<input value={draft.jobTitle} maxLength={100} onChange={e=>change("jobTitle",e.target.value)} placeholder={label("enterJobTitle")} disabled={saving}/></label>
+      </div>
+      <div className="car-actions"><button className="car-button" type="submit" disabled={!dirty||saving||processing}>{saving?label("saving"):label("saveChanges")}</button></div>
+    </form>}
+  </div>;
+}
+export default function Profile(){const {user,refreshUser}=useAuth();return user?.id?<ProfileForm key={user.id} user={user} refreshUser={refreshUser}/>:null;}

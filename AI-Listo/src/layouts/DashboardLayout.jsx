@@ -4,6 +4,8 @@ import { isInternalAccount } from "../utils/internalAccess";
 import { applyUserLanguage, userLanguage, userLocalePrefix } from "../i18n/funnelLocale";
 import { deriveJourney, trackEventOnce } from "../utils/track";
 import { useTranslation } from "react-i18next";
+import AccountAvatar from "../pages/account/AccountAvatar";
+import { accountRoleLabel } from "../pages/account/accountIdentity";
 import Sidebar from "../components/Sidebar";
 import LanguageSelector from "../components/LanguageSelector";
 import { useAuth } from "../context/AuthContext";
@@ -70,7 +72,14 @@ const getPageTitle = (pathname) => {
 export default function DashboardLayout() {
   const location = useLocation();
   const { t, i18n } = useTranslation();
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
+  // Login/provider responses may omit profile-only fields. Hydrate once per signed-in identity.
+  const hydratedUser = useRef(null);
+  useEffect(() => {
+    if (!user?.id || hydratedUser.current === user.id) return;
+    hydratedUser.current = user.id;
+    if (!Object.prototype.hasOwnProperty.call(user, "avatarUrl")) refreshUser();
+  }, [user?.id, refreshUser]);
   const { isDark, toggleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [workspacePanelOpen, setWorkspacePanelOpen] = useState(false);
@@ -290,20 +299,21 @@ export default function DashboardLayout() {
                 className="crm-account-trigger"
                 onClick={() => setAccountDropdownOpen(!accountDropdownOpen)}
                 aria-label={t('nav.accountMenu')}
+                aria-expanded={accountDropdownOpen}
               >
                 <div className="crm-header-avatar">
-                  {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
+                  <AccountAvatar user={user} />
                 </div>
               </button>
               {accountDropdownOpen && (
                 <div className="crm-account-menu">
                   <div className="crm-account-menu-header">
                     <div className="crm-account-menu-avatar">
-                      {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
+                      <AccountAvatar user={user} />
                     </div>
                     <div className="crm-account-menu-info">
                       <div className="crm-account-menu-name">{user?.name || user?.email || t('nav.userFallback')}</div>
-                      <div className="crm-account-menu-role">{user?.role || 'user'}</div>
+                      <div className="crm-account-menu-role">{accountRoleLabel(user)}</div>
                     </div>
                   </div>
                   <div className="crm-account-menu-divider"></div>

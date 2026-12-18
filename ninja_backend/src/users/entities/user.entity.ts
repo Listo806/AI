@@ -16,6 +16,8 @@ export interface User {
   email: string;
   name?: string | null;
   phone?: string | null;
+  jobTitle?: string | null;
+  avatarUrl?: string | null;
   password: string;
   role: UserRole;
   teamId: string | null;

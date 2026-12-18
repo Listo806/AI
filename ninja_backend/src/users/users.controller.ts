@@ -21,15 +21,19 @@ export class UsersController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getProfile(@CurrentUser() user: any) {
     // Fetch fresh user data to ensure teamId is up to date
-    const freshUser = await this.usersService.findById(user.id);
+    const freshUser = await this.usersService.findProfileById(user.id);
     // Cortexa internal staff must never be treated as a paying customer by the
     // web app (no checkout redirect, no paywall, admin area visible).
     const access = await this.usersService.internalAccess(user.id);
+    const teamRole = freshUser ? await this.usersService.accountTeamRole(user.id, freshUser.teamId) : null;
     return {
       id: freshUser?.id,
       email: freshUser?.email,
       name: freshUser?.name ?? null,
       phone: freshUser?.phone ?? null,
+      jobTitle: freshUser?.jobTitle ?? null,
+      avatarUrl: freshUser?.avatarUrl ?? null,
+      teamRole,
       role: freshUser?.role,
       teamId: freshUser?.teamId,
       isActive: freshUser?.isActive,
@@ -49,7 +53,7 @@ export class UsersController {
   }
 
   @Patch('me')
-  @ApiOperation({ summary: 'Update current user profile (name, phone)' })
+  @ApiOperation({ summary: 'Update current user profile (name, phone, job title, photo)' })
   @ApiBody({ type: UpdateProfileDto })
   @ApiResponse({ status: 200, description: 'Profile updated successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
@@ -60,6 +64,8 @@ export class UsersController {
       email: updated.email,
       name: updated.name ?? null,
       phone: updated.phone ?? null,
+      jobTitle: updated.jobTitle ?? null,
+      avatarUrl: updated.avatarUrl ?? null,
       role: updated.role,
       teamId: updated.teamId,
       isActive: updated.isActive,
