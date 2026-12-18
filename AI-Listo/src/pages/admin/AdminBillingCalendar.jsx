@@ -299,7 +299,20 @@ export default function AdminBillingCalendar() {
   const statusKeys = (info) => Array.isArray(info?.statuses) ? info.statuses : Object.keys(info?.statuses || {});
   const calendarMatches = (info) => calendarFilter === "all" || statusKeys(info).includes(calendarFilter);
 
+  const closePaymentDialog = () => {
+    if (actionLock.current || busy || modalLoading) return;
+    setModal(null); setReminder(null); setRescheduleRow(null); setModalError("");
+  };
+  const paymentActionTitle = (eligible, action) => {
+    if (selectedRows.length !== 1) return "Select one payment first.";
+    if (!selectedRows[0]?.[eligible]) return action === "reschedule"
+      ? "This payment is not eligible for rescheduling."
+      : "A reminder is not available for this payment. Check its status and billing contact.";
+    return action === "reschedule" ? "Reschedule payment" : "Send payment reminder";
+  };
+
   const reminderRow = async (row) => {
+    if (!row?.reminderEligible || actionLock.current) return;
     setOpenMenu(null); setModalError(""); setReminder(null);
     setModal({ type: "reminder" }); setModalLoading(true);
     try {
@@ -362,7 +375,7 @@ export default function AdminBillingCalendar() {
   };
 
   const openReschedule = (row) => {
-    if (!row.rescheduleEligible) return;
+    if (!row?.rescheduleEligible || actionLock.current) return;
     const d = asDate(row.billingAt);
     setModalError("");
     setRescheduleRow(row);
@@ -374,6 +387,7 @@ export default function AdminBillingCalendar() {
 
   const saveSingleReschedule = async () => {
     if (!rescheduleRow?.subscriptionId || !rescheduleDate || actionLock.current) return;
+    if (rescheduleDate === rescheduleRow.date) return setModalError("Choose a different billing date.");
     const next = new Date(`${rescheduleDate}T${rescheduleTime || "12:00"}:00Z`);
     if (Number.isNaN(next.getTime()) || next <= new Date()) return setModalError("Choose a future billing date.");
     actionLock.current = true; setBusy(true); setModalError("");
@@ -560,7 +574,7 @@ export default function AdminBillingCalendar() {
         <div className="abc-day-stats"><StatCard tone="scheduled" label={t("adminBillingCalendar.status.scheduled")} value={s.scheduled?.count ?? "—"} active={status === "scheduled"} onClick={() => toggleStatus("scheduled")} /><StatCard tone="paid" label={t("adminBillingCalendar.status.paid")} value={s.paid?.count ?? "—"} active={status === "paid"} onClick={() => toggleStatus("paid")} /><StatCard tone="failed" label={t("adminBillingCalendar.status.failed")} value={s.failed?.count ?? "—"} active={status === "failed"} onClick={() => toggleStatus("failed")} /><StatCard tone="pastdue" label={t("adminBillingCalendar.status.pastDue")} value={s.past_due?.count ?? "—"} active={status === "past_due"} onClick={() => toggleStatus("past_due")} /></div>
         {search && <div className="abc-active-search"><span>Search: {search}</span><button type="button" onClick={() => setSearch("")} aria-label="Clear customer search"><X size={14}/></button></div>}
 
-        <div className="abc-payment-actions"><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.rescheduleEligible} onClick={() => openReschedule(selectedRows[0])}><CalendarDays /> Reschedule</button><button disabled={busy || dayLoading || (selectedRows.length > 0 && (selectedRows.length !== 1 || selectedRows[0]?.status !== "paid" || selectedRows[0]?.provider !== "nuvei" || !selectedRows[0]?.customerId))} onClick={() => selectedRows.length ? openRefund(selectedRows[0]) : openRefundSearch()}><RotateCcw /> Refund Payment</button><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.reminderEligible} onClick={bulkReminder}><Send /> Send reminder</button><button disabled={busy || dayLoading || !selectedRows.length} onClick={exportSelected}><Download /> Export</button></div>
+        <div className="abc-payment-actions"><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.rescheduleEligible} title={paymentActionTitle("rescheduleEligible", "reschedule")} onClick={() => openReschedule(selectedRows[0])}><CalendarDays /> Reschedule</button><button disabled={busy || dayLoading || (selectedRows.length > 0 && (selectedRows.length !== 1 || selectedRows[0]?.status !== "paid" || selectedRows[0]?.provider !== "nuvei" || !selectedRows[0]?.customerId))} onClick={() => selectedRows.length ? openRefund(selectedRows[0]) : openRefundSearch()}><RotateCcw /> Refund Payment</button><button disabled={busy || dayLoading || selectedRows.length !== 1 || !selectedRows[0]?.reminderEligible} title={paymentActionTitle("reminderEligible", "reminder")} onClick={bulkReminder}><Send /> Send reminder</button><button disabled={busy || dayLoading || !selectedRows.length} onClick={exportSelected}><Download /> Export</button></div>
         <table className="abc-table abc-payment-table"><thead><tr><th><div className="abc-customer-cell"><input aria-label="Select all visible payments" type="checkbox" checked={!!day.customers?.length && day.customers.every(r => selectedIds.includes(entryKey(r)))} onChange={e => setSelectedIds(e.target.checked ? day.customers.map(entryKey) : [])} />Customer</div></th><th>Expected amount</th><th>Status</th></tr></thead><tbody>{(!dayLoading ? day.customers || [] : []).map((r) => {
           const id = entryKey(r);
           return <tr key={r.id || id} className={selectedIds.includes(id) ? "abc-selected-row" : ""}><td><div className="abc-customer-cell"><input aria-label={`Select ${r.customerName} payment`} type="checkbox" checked={selectedIds.includes(id)} onChange={() => toggleId(id)} /><button className="abc-customer" disabled={!r.customerId} onClick={() => openCustomer(r.customerId)}><b>{r.customerName}</b></button></div></td><td title={r.amountEstimated ? "Expected amount; final charge may change." : undefined}>{expectedAmount(r) == null ? "—" : money(expectedAmount(r), r.currency || "USD", locale)}</td><td><div className="abc-status-cell"><StatusPill status={r.status} t={t} /><div className="abc-actions"><button type="button" aria-label={`Payment actions for ${r.customerName}`} aria-expanded={openMenu === id} onClick={() => setOpenMenu(openMenu === id ? null : id)}><ChevronRight /></button>{openMenu === id && <div className="abc-menu">
@@ -589,7 +603,7 @@ export default function AdminBillingCalendar() {
       modal.type === "nuveiRefund" ? "Refund Payment" :
       modal.type === "refund-confirm" ? "Refund payment" :
       "Payment details"
-    } onClose={() => { if (!busy && !modalLoading) setModal(null); }}>
+    } onClose={() => { if (["reschedule", "reminder"].includes(modal.type)) closePaymentDialog(); else if (!busy && !modalLoading) setModal(null); }}>
       {modalLoading && <div className="abc-modal-loading">{t("common.loading")}</div>}
 
       {modal.type === "customer" && !modalLoading && customerDetail && <div className="abc-customer-detail"><section><h4>{customerDetail.customer?.name || customerDetail.customer?.email}</h4><p>{customerDetail.customer?.email}</p><p>{customerDetail.customer?.phone || ""}</p></section><div className="abc-detail-grid"><label>Plan</label><b>{customerDetail.subscription?.plan || customerDetail.customer?.plan_label || "—"}</b><label>{t("common.status")}</label><b>{customerDetail.subscription?.status || customerDetail.customer?.status || "—"}</b><label>Next billing</label><b>{dateTimeLabel(customerDetail.subscription?.nextBillingDate, locale)}</b><label>Paddle subscription</label><b>{customerDetail.subscription?.paddleSubscriptionId || "—"}</b></div><h4>Payments</h4><div className="abc-mini-table">{(customerDetail.payments || []).slice(0, 10).map((p) => <div key={p.id}><span>{dateTimeLabel(p.payment_date || p.created_at, locale)}</span><b>{money(p.amount, p.currency || "USD", locale)}</b><em>{p.status}</em></div>)}</div></div>}
@@ -609,7 +623,7 @@ export default function AdminBillingCalendar() {
             title={`Current billing time ${rescheduleTime} UTC is retained`} />
         </div>
         {rescheduleRow?.provider === "ecuador_bank" && <small>Manual collection date only. This does not extend paid access or initiate a payment.</small>}
-        <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={() => setModal(null)}>Cancel</button><button type="button" className="abc-primary" disabled={!rescheduleDate || !rescheduleRow?.subscriptionId || busy} onClick={saveSingleReschedule}>Confirm reschedule</button></div>
+        <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={closePaymentDialog}>Cancel</button><button type="button" className="abc-primary" disabled={!rescheduleDate || rescheduleDate === rescheduleRow?.date || !rescheduleRow?.subscriptionId || busy} onClick={saveSingleReschedule}>Confirm reschedule</button></div>
       </div>}
       {modal.type === "reminder" && reminder && <div className="abc-form abc-payment-form">
         <div className="abc-payment-summary abc-reminder-summary">
@@ -617,10 +631,10 @@ export default function AdminBillingCalendar() {
           <div className="abc-summary-row"><span>Payment</span><div title={dateTimeLabel(reminder.row.billingAt, locale) + " UTC"}>{money(expectedAmount(reminder.row), reminder.row.currency || "USD", locale)} · Due {dateLabel(reminder.row.billingAt, locale)}</div></div>
         </div>
         <label htmlFor="abc-subject">Subject</label>
-        <input id="abc-subject" maxLength={200} value={reminder.subject} onChange={e => setReminder(v => ({...v, subject: e.target.value}))} />
+        <input id="abc-subject" disabled={busy} maxLength={200} value={reminder.subject} onChange={e => setReminder(v => ({...v, subject: e.target.value}))} />
         <label htmlFor="abc-message">Message</label>
-        <textarea id="abc-message" rows={4} maxLength={10000} value={reminder.message} onChange={e => setReminder(v => ({...v, message: e.target.value}))} />
-        <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={() => setModal(null)}>Cancel</button><button type="button" className="abc-primary" disabled={busy || !reminder.subject.trim() || !reminder.message.trim()} onClick={sendReminder}>Send reminder</button></div>
+        <textarea id="abc-message" disabled={busy} rows={4} maxLength={10000} value={reminder.message} onChange={e => setReminder(v => ({...v, message: e.target.value}))} />
+        <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={closePaymentDialog}>Cancel</button><button type="button" className="abc-primary" disabled={busy || !reminder.subject.trim() || !reminder.message.trim()} onClick={sendReminder}>Send reminder</button></div>
       </div>}
 
       {modal.type === "change-plan" && <div className="abc-form"><p>{changePlanRow?.customerName}</p><label>Plan</label><select value={newPlan} onChange={(e) => setNewPlan(e.target.value)}><option value="solo">Solo</option><option value="business">Business</option><option value="scale">Scale</option></select><label>Billing cycle</label><select value={newCycle} onChange={(e) => setNewCycle(e.target.value)}><option value="monthly">Monthly</option><option value="annual">Annual</option></select><button className="abc-primary" disabled={busy} onClick={saveChangePlan}>{t("adminBillingCalendar.actions.changePlan")}</button></div>}

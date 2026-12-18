@@ -1804,10 +1804,7 @@
 .fsw-page .fsw-tabs button.active{color:#0058ff;border-bottom-color:#0058ff}
 .fsw-page .fsw-list-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0}
 .fsw-page .fsw-list-toolbar .fsw-section-title{display:contents}
-.fsw-page .fsw-list-toolbar .fsw-section-title>div:first-child{display:none}
-.fsw-page.fsw-tab-transactions .fsw-list-toolbar .fsw-section-title>div:first-child{display:block;flex:0 0 100%;order:-2}
-.fsw-page.fsw-tab-transactions .fsw-section-title h2{font-size:25px}
-.fsw-page.fsw-tab-transactions .fsw-section-title p{font-size:15px}
+.fsw-page .fsw-list-toolbar .fsw-section-title>div:first-child:not(.fsw-section-actions){display:none}
 .fsw-page .fsw-filters{order:-1;flex:1 1 auto;flex-wrap:wrap;margin:0;gap:8px}
 .fsw-page .fsw-section-actions{margin-left:auto;gap:8px;flex-wrap:wrap}
 .fsw-page .fsw-section-actions button,.fsw-page .fsw-filters button,.fsw-page .fsw-filters select,.fsw-page .fsw-search{height:40px;font-size:13px;padding:0 10px;border-radius:8px;white-space:nowrap}
@@ -1931,4 +1928,12 @@ body:not(.crm-dark) .crm-root .fsw-page{background:#F6F8FC!important;padding:0!i
  .fsw-final-modal .iw-form { grid-template-columns:minmax(0,1fr); }
  .fsw-final-modal .iw-modal-head,.fsw-final-modal .iw-modal-foot,.fsw-final-modal .iw-modal-body { padding:12px 16px !important; }
  .fsw-final-modal .iw-modal-head h3 { font-size:19px; }
+}
+
+/* Transactions: single toolbar directly after tabs, with no duplicate section heading. */
+.fsw-page.fsw-tab-transactions .fsw-list-toolbar {margin:20px 0;gap:12px;}
+.fsw-page.fsw-tab-transactions .fsw-list-toolbar .fsw-section-title {display:contents;}
+.fsw-page.fsw-tab-transactions .fsw-list-toolbar .fsw-section-actions {display:flex;}
+@media(max-width:640px) {
+  .fsw-page.fsw-tab-transactions .fsw-list-toolbar {margin:14px 0;}
 }

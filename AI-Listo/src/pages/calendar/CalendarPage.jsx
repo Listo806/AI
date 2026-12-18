@@ -1143,7 +1143,6 @@ export default function CalendarPage() {
           <div className="cal-modal cal-appointment-form" role="dialog" aria-modal="true" aria-labelledby="cal-appointment-title">
             <div className="cal-form-heading"><span className="cal-form-icon"><CalendarDays size={24} /></span><h2 id="cal-appointment-title">{editing ? t("calendar.editAppointment") : t("calendar.newAppointment")}</h2><button type="button" className="cal-form-close" aria-label={t("calendar.close")} onClick={() => setModalOpen(false)} disabled={saving}><X size={20} /></button></div>
             {error && <div className="cal-err">{error}</div>}
-            {isPersonal && <p className="cal-personal-form-note">{scopeText.noCrm}</p>}
             <div className="cal-form-body">
             <div className="cal-field">
               <label htmlFor="cal-appt-title">{t("calendar.field.title")}</label>
