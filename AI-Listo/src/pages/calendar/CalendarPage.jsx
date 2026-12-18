@@ -78,9 +78,9 @@ const HOUR_PRESETS = [[8, 17], [7, 21], [0, 24]];
 // Small labels for the new desktop controls; don't overwrite the project's
 // large locale JSON files just to add a few Calendar-only strings.
 const DESKTOP_COPY = {
-  en: { upcoming: "Upcoming appointments", viewAgenda: "View agenda", previous: "Previous", next: "Next", chooseDate: "Choose date", quickCreate: "Appointment type", hours: "Visible hours", business: "Business hours (8 AM–5 PM)", extended: "Extended hours (7 AM–9 PM)", full: "Full day (24 hours)", timeZone: "Time zone", reset: "Reset filters", allStatuses: "All statuses", loadError: "Could not load appointments.", retry: "Retry", loading: "Loading appointments…", moreHours: "Scroll to see additional hours" },
-  es: { upcoming: "Próximas citas", viewAgenda: "Ver agenda", previous: "Anterior", next: "Siguiente", chooseDate: "Elegir fecha", quickCreate: "Tipo de cita", hours: "Horas visibles", business: "Horario laboral (8 a. m.–5 p. m.)", extended: "Horario extendido (7 a. m.–9 p. m.)", full: "Todo el día (24 horas)", timeZone: "Zona horaria", reset: "Restablecer filtros", allStatuses: "Todos los estados", loadError: "No se pudieron cargar las citas.", retry: "Reintentar", loading: "Cargando citas…", moreHours: "Desplázate para ver más horas" },
-  pt: { upcoming: "Próximos compromissos", viewAgenda: "Ver agenda", previous: "Anterior", next: "Próximo", chooseDate: "Escolher data", quickCreate: "Tipo de compromisso", hours: "Horário visível", business: "Horário comercial (8h–17h)", extended: "Horário estendido (7h–21h)", full: "Dia inteiro (24 horas)", timeZone: "Fuso horário", reset: "Redefinir filtros", allStatuses: "Todos os status", loadError: "Não foi possível carregar os compromissos.", retry: "Tentar novamente", loading: "Carregando compromissos…", moreHours: "Role para ver mais horários" }
+  en: { upcoming: "Upcoming appointments", viewAgenda: "View all appointments", list: "List", mine: "My appointments", allAppointments: "All appointments", moreOptions: "More options", optional: "optional", previous: "Previous", next: "Next", chooseDate: "Choose date", quickCreate: "Appointment type", hours: "Visible hours", business: "Business hours (8 AM–5 PM)", extended: "Extended hours (7 AM–9 PM)", full: "Full day (24 hours)", timeZone: "Time zone", reset: "Reset filters", allStatuses: "All statuses", loadError: "Could not load appointments.", retry: "Retry", loading: "Loading appointments…", moreHours: "Scroll to see additional hours" },
+  es: { upcoming: "Próximas citas", viewAgenda: "Ver todas las citas", list: "Lista", mine: "Mis citas", allAppointments: "Todas las citas", moreOptions: "Más opciones", optional: "opcional", previous: "Anterior", next: "Siguiente", chooseDate: "Elegir fecha", quickCreate: "Tipo de cita", hours: "Horas visibles", business: "Horario laboral (8 a. m.–5 p. m.)", extended: "Horario extendido (7 a. m.–9 p. m.)", full: "Todo el día (24 horas)", timeZone: "Zona horaria", reset: "Restablecer filtros", allStatuses: "Todos los estados", loadError: "No se pudieron cargar las citas.", retry: "Reintentar", loading: "Cargando citas…", moreHours: "Desplázate para ver más horas" },
+  pt: { upcoming: "Próximos compromissos", viewAgenda: "Ver todos os compromissos", list: "Lista", mine: "Meus compromissos", allAppointments: "Todos os compromissos", moreOptions: "Mais opções", optional: "opcional", previous: "Anterior", next: "Próximo", chooseDate: "Escolher data", quickCreate: "Tipo de compromisso", hours: "Horário visível", business: "Horário comercial (8h–17h)", extended: "Horário estendido (7h–21h)", full: "Dia inteiro (24 horas)", timeZone: "Fuso horário", reset: "Redefinir filtros", allStatuses: "Todos os status", loadError: "Não foi possível carregar os compromissos.", retry: "Tentar novamente", loading: "Carregando compromissos…", moreHours: "Role para ver mais horários" }
 };
 
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -129,6 +129,8 @@ export default function CalendarPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState(null);
+  const [showAdvancedAppointment, setShowAdvancedAppointment] = useState(false);
+  const advancedAppointmentRef = useRef(null);
   const [activity, setActivity] = useState([]);
   const [mobileSearch, setMobileSearch] = useState("");
   const [mobileOnlyMine, setMobileOnlyMine] = useState(true);
@@ -157,6 +159,12 @@ export default function CalendarPage() {
     pt:{personal:"Calendário pessoal do administrador · apenas seus compromissos",selection:"Escolher um espaço de trabalho",unavailable:"O acesso ao calendário não está disponível.",noPattern:"Sem padrão ainda",noBusyDay:"Sem dia ocupado ainda",noCrm:"Calendário privado: sem vínculos CRM nem lembretes da equipe.",changed:"O calendário mudou. Feche e reabra o compromisso.",outdated:"Atualize o backend do Calendar e verifique VITE_API_BASE_URL."}
   })[(locale || "en").split("-")[0]] || {personal:"Personal admin calendar · only your own appointments",selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."};
   const loadGeneration = useRef(0);
+
+  useEffect(() => {
+    if (modalOpen && mode === "form" && showAdvancedAppointment) {
+      advancedAppointmentRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [modalOpen, mode, showAdvancedAppointment]);
 
   useEffect(() => {
     if (!desktopMenu) return;
@@ -311,6 +319,7 @@ export default function CalendarPage() {
     setEditing(null);
     setError("");
     setForm(blankForm(preset));
+    setShowAdvancedAppointment(false);
     setCrmQuery(""); setCrmResults([]); setCrmOpen(false);
     setMode("form");
     setModalOpen(true);
@@ -356,6 +365,7 @@ export default function CalendarPage() {
       reminderMinutesBefore: isPersonal ? 0 : a.reminderMinutesBefore ?? 60,
     });
     setCrmQuery(crmLabelOf(a, t)); setCrmResults([]); setCrmOpen(false);
+    setShowAdvancedAppointment(false);
     setError("");
     setMode("form");
   };
@@ -921,9 +931,6 @@ export default function CalendarPage() {
         <header className="cal-desktop-topline">
           <div className="cal-header"><h1>{t("calendar.title")}</h1></div>
           <div className="cal-desktop-head-actions">
-            <button type="button" className="cal-btn cal-ai-btn" onClick={() => navigate("/dashboard/ai-cortexa")}>
-              <Sparkles size={19} />{t("calendar.desktop.aiAssistant")}
-            </button>
             <div className="cal-menu-anchor" data-calendar-menu>
               <button type="button" className="cal-btn" aria-expanded={desktopMenu === "settings"} onClick={() => toggleDesktopMenu("settings")}>
                 <Settings size={19} />{t("calendar.desktop.settings")}
@@ -953,14 +960,14 @@ export default function CalendarPage() {
 
         <div className="cal-desktop-content-grid">
           <div className="cal-desktop-main">
-            <div className="cal-desktop-navrow">
+            <div className="cal-desktop-toolbar" role="group" aria-label={t("calendar.title")}>
               <div className="cal-desktop-navleft">
                 <button type="button" className="cal-btn" onClick={() => setAnchor(new Date())}>{t("calendar.today")}</button>
-                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.previous} onClick={() => move(-1)}><ChevronLeft size={19} /></button>
-                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.next} onClick={() => move(1)}><ChevronRight size={19} /></button>
+                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.previous} onClick={() => move(-1)}><ChevronLeft size={17} /></button>
+                <button type="button" className="cal-btn cal-square-btn" aria-label={copy.next} onClick={() => move(1)}><ChevronRight size={17} /></button>
                 <div className="cal-menu-anchor" data-calendar-menu>
                   <button type="button" className="cal-range" aria-label={copy.chooseDate + ": " + rangeLabel} aria-expanded={desktopMenu === "date"} onClick={() => toggleDesktopMenu("date")}>
-                    {rangeLabel}<ChevronDown size={17} />
+                    {rangeLabel}<ChevronDown size={14} />
                   </button>
                   {desktopMenu === "date" && <div className="cal-popover cal-date-popover">
                     <label>{copy.chooseDate}<input type="date" value={toLocalInput(anchor).slice(0,10)} onChange={e => selectAnchorDate(e.target.value)} /></label>
@@ -968,37 +975,30 @@ export default function CalendarPage() {
                   </div>}
                 </div>
               </div>
-              <div className="cal-desktop-navright">
-                <div className="cal-views" role="group" aria-label={t("calendar.title")}>
-                  {VIEWS.map(v => <button type="button" key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => setView(v)}>{t(`calendar.view.${v}`)}</button>)}
-                </div>
+              <button type="button" className="cal-btn cal-my-appointments" aria-pressed={desktopOnlyMine}
+                aria-label={copy.mine} title={desktopOnlyMine ? copy.mine : copy.allAppointments}
+                onClick={() => setDesktopOnlyMine(value => !value)}>
+                <CalendarDays size={16} />{desktopOnlyMine ? copy.mine : copy.allAppointments}
+              </button>
+              <div className="cal-views" role="group" aria-label={t("calendar.title")}>
+                {VIEWS.map(v => <button type="button" key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => setView(v)}>{v === "agenda" ? copy.list : t(`calendar.view.${v}`)}</button>)}
               </div>
-            </div>
-
-            <div className="cal-desktop-filterbar">
-              <div className="cal-filter-left">
-                <label className="cal-type-select">
-                  <select aria-label={t("calendar.desktop.allTypes")} value={desktopType} onChange={e => setDesktopType(e.target.value)}>
+              <label className="cal-searchbox"><Search size={17} /><input aria-label={t("calendar.desktop.searchPlaceholder")} value={desktopSearch} onChange={e => setDesktopSearch(e.target.value)} placeholder={t("calendar.desktop.searchPlaceholder")} /></label>
+              <div className="cal-menu-anchor cal-toolbar-filter" data-calendar-menu>
+                <button type="button" className={`cal-btn cal-filter-trigger ${desktopStatus !== "all" || desktopType !== "all" || desktopShowCanceled ? "is-active" : ""}`} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><Filter size={17} />{t("calendar.desktop.filters")}</button>
+                {desktopMenu === "filters" && <div className="cal-popover cal-filter-popover">
+                  <strong>{t("calendar.desktop.filters")}</strong>
+                  <label>{t("calendar.field.meetingType")}<select value={desktopType} onChange={e => setDesktopType(e.target.value)}>
                     <option value="all">{t("calendar.desktop.allTypes")}</option>
                     {TYPES.map(ty => <option key={ty.key} value={ty.key}>{typeLabel(ty.key)}</option>)}
-                  </select><ChevronDown size={16} />
-                </label>
-                <label className="cal-check-control"><input type="checkbox" checked={desktopOnlyMine} onChange={e => setDesktopOnlyMine(e.target.checked)} /><span>{t("calendar.desktop.myAppointments")}</span></label>
-                <label className="cal-check-control"><input type="checkbox" checked={desktopShowCanceled} onChange={e => { setDesktopShowCanceled(e.target.checked); if (!e.target.checked && desktopStatus === "canceled") setDesktopStatus("all"); }} /><span>{t("calendar.desktop.showCanceled")}</span></label>
-              </div>
-              <div className="cal-filter-right">
-                <label className="cal-searchbox"><Search size={19} /><input aria-label={t("calendar.desktop.searchPlaceholder")} value={desktopSearch} onChange={e => setDesktopSearch(e.target.value)} placeholder={t("calendar.desktop.searchPlaceholder")} /></label>
-                <div className="cal-menu-anchor" data-calendar-menu>
-                  <button type="button" className={`cal-btn cal-filter-trigger ${desktopStatus !== "all" ? "is-active" : ""}`} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><Filter size={19} />{t("calendar.desktop.filters")}</button>
-                  {desktopMenu === "filters" && <div className="cal-popover cal-filter-popover">
-                    <strong>{t("calendar.desktop.filters")}</strong>
-                    <label>{t("calendar.field.status")}<select value={desktopStatus} onChange={e => { setDesktopStatus(e.target.value); if (e.target.value === "canceled") setDesktopShowCanceled(true); }}>
-                      <option value="all">{copy.allStatuses}</option>
-                      {STATUSES.map(status => <option key={status} value={status}>{t(`calendar.status.${status}`)}</option>)}
-                    </select></label>
-                    <button type="button" className="cal-btn" onClick={() => { resetDesktopFilters(); setDesktopMenu(null); }}>{copy.reset}</button>
-                  </div>}
-                </div>
+                  </select></label>
+                  <label>{t("calendar.field.status")}<select value={desktopStatus} onChange={e => { setDesktopStatus(e.target.value); if (e.target.value === "canceled") setDesktopShowCanceled(true); }}>
+                    <option value="all">{copy.allStatuses}</option>
+                    {STATUSES.map(status => <option key={status} value={status}>{t(`calendar.status.${status}`)}</option>)}
+                  </select></label>
+                  <label className="cal-popover-check"><input type="checkbox" checked={desktopShowCanceled} onChange={e => { setDesktopShowCanceled(e.target.checked); if (!e.target.checked && desktopStatus === "canceled") setDesktopStatus("all"); }} />{t("calendar.desktop.showCanceled")}</label>
+                  <button type="button" className="cal-btn" onClick={() => { resetDesktopFilters(); setDesktopMenu(null); }}>{copy.reset}</button>
+                </div>}
               </div>
             </div>
 
@@ -1057,7 +1057,7 @@ export default function CalendarPage() {
             </div>
 
             <section className="cal-upcoming-wide">
-              <div className="cal-upcoming-head"><h2>{copy.upcoming}</h2><button type="button" className="cal-agenda-link" onClick={viewUpcomingAgenda}>{copy.viewAgenda}<ChevronRight size={19} /></button></div>
+              <div className="cal-upcoming-head"><h2>{copy.upcoming}</h2><button type="button" className="cal-agenda-link" onClick={viewUpcomingAgenda}>{copy.viewAgenda}</button></div>
               <div className="cal-upcoming-rows">
                 {!calendarLoading && !calendarLoadError && desktopUpcoming.length ? desktopUpcoming.map(a => <button type="button" key={a.id} className="cal-upcoming-line" onClick={() => openView(a)}>
                   <span className="cal-upcoming-date"><CalendarDays size={20} /><strong>{a.start.toLocaleDateString(locale,{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</strong></span>
@@ -1145,39 +1145,61 @@ export default function CalendarPage() {
             <div className="cal-form-heading"><span className="cal-form-icon"><CalendarDays size={24} /></span><h2 id="cal-appointment-title">{editing ? t("calendar.editAppointment") : t("calendar.newAppointment")}</h2><button type="button" className="cal-form-close" aria-label={t("calendar.close")} onClick={() => setModalOpen(false)} disabled={saving}><X size={20} /></button></div>
             {error && <div className="cal-err">{error}</div>}
             {isPersonal && <p className="cal-personal-form-note">{scopeText.noCrm}</p>}
-            <div className="cal-form-columns"><section className="cal-form-schedule"><h3>{t("calendar.formSchedule", { defaultValue: "Schedule" })}</h3><div className="cal-field">
-              <label>{t("calendar.field.title")}</label>
-              <input autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t("calendar.placeholderTitle")} />
+            <div className="cal-form-body">
+            <div className="cal-field">
+              <label htmlFor="cal-appt-title">{t("calendar.field.title")}</label>
+              <input id="cal-appt-title" autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t("calendar.placeholderTitle")} />
             </div>
             <div className="cal-row2">
               <div className="cal-field">
-                <label>{t("calendar.field.meetingType")}</label>
-                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+                <label htmlFor="cal-appt-meetingType">{t("calendar.field.meetingType")}</label>
+                <select id="cal-appt-meetingType" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
                   {TYPES.map((ty) => <option key={ty.key} value={ty.key}>{typeLabel(ty.key)}</option>)}
                 </select>
               </div>
               <div className="cal-field">
-                <label>{t("calendar.field.status")}</label>
-                <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
+                <label htmlFor="cal-appt-status">{t("calendar.field.status")}</label>
+                <select id="cal-appt-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                   {STATUSES.map((s) => <option key={s} value={s}>{t(`calendar.status.${s}`)}</option>)}
                 </select>
               </div>
             </div>
             <div className="cal-row2">
               <div className="cal-field">
-                <label>{t("calendar.field.start")}</label>
-                <input type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />
+                <label htmlFor="cal-appt-start">{t("calendar.field.start")}</label>
+                <input id="cal-appt-start" type="datetime-local" value={form.startAt} onChange={(e) => setForm({ ...form, startAt: e.target.value })} />
               </div>
               <div className="cal-field">
-                <label>{t("calendar.field.end")}</label>
-                <input type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />
+                <label htmlFor="cal-appt-end">{t("calendar.field.end")}</label>
+                <input id="cal-appt-end" type="datetime-local" value={form.endAt} onChange={(e) => setForm({ ...form, endAt: e.target.value })} />
               </div>
             </div>
 
             <div className="cal-row2">
               <div className="cal-field">
-                <label>{t("calendar.field.assignedAgent")}</label>
-                <select disabled={isPersonal} value={form.assignedTo || ""} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
+                <label htmlFor="cal-appt-attendeeName">{t("calendar.field.attendeeName")} ({copy.optional})</label>
+                <input id="cal-appt-attendeeName" value={form.attendeeName} onChange={(e) => setForm({ ...form, attendeeName: e.target.value })} />
+              </div>
+              <div className="cal-field">
+                <label htmlFor="cal-appt-attendeeEmail">{t("calendar.field.attendeeEmail")} ({copy.optional})</label>
+                <input id="cal-appt-attendeeEmail" type="email" value={form.attendeeEmail} onChange={(e) => setForm({ ...form, attendeeEmail: e.target.value })} />
+              </div>
+            </div>
+            <div className="cal-field">
+              <label htmlFor="cal-appt-location">{t("calendar.field.location")}</label>
+              <input id="cal-appt-location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder={t("calendar.placeholderLocation")} />
+            </div>
+            <div className="cal-field">
+              <label htmlFor="cal-appt-notes">{t("calendar.field.notes")} ({copy.optional})</label>
+              <textarea id="cal-appt-notes" rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </div>
+
+              {!isPersonal && (
+                <div className="cal-appointment-advanced" id="cal-appointment-advanced" ref={advancedAppointmentRef} hidden={!showAdvancedAppointment}>
+            <div className="cal-row2">
+              <div className="cal-field">
+                <label htmlFor="cal-appt-assignedAgent">{t("calendar.field.assignedAgent")}</label>
+                <select id="cal-appt-assignedAgent" disabled={isPersonal} value={form.assignedTo || ""} onChange={(e) => setForm({ ...form, assignedTo: e.target.value })}>
                   <option value="">{t("calendar.unassigned")}</option>
                   {agentOptions.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -1187,17 +1209,17 @@ export default function CalendarPage() {
                 </select>
               </div>
               <div className="cal-field">
-                <label>{t("calendar.field.reminder")}</label>
-                <select disabled={isPersonal} value={form.reminderMinutesBefore} onChange={(e) => setForm({ ...form, reminderMinutesBefore: Number(e.target.value) })}>
+                <label htmlFor="cal-appt-reminder">{t("calendar.field.reminder")}</label>
+                <select id="cal-appt-reminder" disabled={isPersonal} value={form.reminderMinutesBefore} onChange={(e) => setForm({ ...form, reminderMinutesBefore: Number(e.target.value) })}>
                   {REMINDERS.map((r) => <option key={r.v} value={r.v}>{t(`calendar.reminder.${r.v}`)}</option>)}
                 </select>
               </div>
             </div>
 
-            </section><section className="cal-form-attendees"><h3>{t("calendar.formAttendees", { defaultValue: "Attendees & location" })}</h3><div className="cal-field cal-crm">
-              <label>{t("calendar.field.contactLead")}</label>
+            <div className="cal-field cal-crm">
+              <label htmlFor="cal-appt-crm">{t("calendar.field.contactLead")}</label>
               <div className="cal-crm-input cal-form-search"><Search size={17} aria-hidden="true" />
-                <input
+                <input id="cal-appt-crm"
                   value={crmQuery}
                   disabled={isPersonal}
                   placeholder={t("calendar.placeholderCrm")}
@@ -1222,19 +1244,9 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            <div className="cal-row2">
-              <div className="cal-field">
-                <label>{t("calendar.field.attendeeName")}</label>
-                <input value={form.attendeeName} onChange={(e) => setForm({ ...form, attendeeName: e.target.value })} />
-              </div>
-              <div className="cal-field">
-                <label>{t("calendar.field.attendeeEmail")}</label>
-                <input value={form.attendeeEmail} onChange={(e) => setForm({ ...form, attendeeEmail: e.target.value })} />
-              </div>
-            </div>
             <div className="cal-field">
-              <label>{t("calendar.field.propertyOptional")}</label>
-              <select disabled={isPersonal} value={form.propertyId || ""} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
+              <label htmlFor="cal-appt-propertyOptional">{t("calendar.field.propertyOptional")}</label>
+              <select id="cal-appt-propertyOptional" disabled={isPersonal} value={form.propertyId || ""} onChange={(e) => setForm({ ...form, propertyId: e.target.value })}>
                 <option value="">{t("calendar.noProperty")}</option>
                 {properties.map((p) => (
                   <option key={p.id} value={p.id}>{p.title || p.address || t("calendar.untitledProperty")}</option>
@@ -1242,17 +1254,12 @@ export default function CalendarPage() {
               </select>
             </div>
 
-            <div className="cal-field">
-              <label>{t("calendar.field.location")}</label>
-              <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder={t("calendar.placeholderLocation")} />
+                </div>
+              )}
             </div>
-            <div className="cal-field">
-              <label>{t("calendar.field.notes")}</label>
-              <textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </div>
-</section></div>
             <div className="cal-modal-actions">
-              <div>
+              <div className="cal-form-secondary">
+                {!isPersonal && <button type="button" className="cal-more-options" aria-expanded={showAdvancedAppointment} aria-controls="cal-appointment-advanced" disabled={saving} onClick={() => { setShowAdvancedAppointment(value => !value); setCrmOpen(false); }}>{copy.moreOptions}<ChevronDown size={14} /></button>}
                 {editing && <button className="cal-btn" style={{ color: "#dc2626" }} onClick={remove} disabled={saving}>{t("calendar.delete")}</button>}
               </div>
               <div className="right">

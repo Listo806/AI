@@ -155,7 +155,7 @@
     display: block;
     width: 100%;
     margin: 0 auto;
-    padding-top: 18px;
+    padding: 18px 0 0 !important;
   }
 
   .cal-mobile-top {
@@ -253,6 +253,7 @@
 
   .cal-mobile-section {
     margin-top: 20px;
+    padding: 0 !important;
   }
 
   .cal-mobile-section > h2 {
@@ -1086,7 +1087,7 @@
   }
 
   .cal-mobile-shell {
-    padding-top: 12px;
+    padding: 12px 0 0 !important;
   }
 
   .cal-mobile-icon-btn {

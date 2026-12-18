@@ -1,4 +1,4 @@
-/* Calendar-only desktop reference (v3). Existing popup and mobile styles are retained. */
+/* Calendar-only reference (v3.2): compact desktop toolbar and appointment form. */
 @media (min-width:1025px) {
   .cal-reference-v3 {
     --cal-canvas:#F6F8FC;
@@ -144,11 +144,11 @@
   /* Full-width Upcoming appointments, no sidebar or duplicate KPI cards. */
   .cal-reference-v3 .cal-upcoming-wide {
     border:1px solid var(--cal-border);border-radius:12px;background:var(--cal-card);
-    padding:12px 14px!important;margin-top:34px;box-sizing:border-box;min-width:0;
+    padding:12px 14px !important;margin-top:25px;box-sizing:border-box;min-width:0;
   }
   .cal-reference-v3 .cal-upcoming-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:0 0 13px;}
-  .cal-reference-v3 .cal-upcoming-head h2 {margin:0;color:var(--cal-text);font-size:clamp(21px,1.65vw,26px);font-weight:700;letter-spacing:-.035em;line-height:1.2;}
-  .cal-reference-v3 .cal-agenda-link {border:0;background:transparent;color:var(--cal-accent);font:inherit;font-size:16px;font-weight:550;display:inline-flex;align-items:center;gap:4px;padding:4px 0;cursor:pointer;}
+  .cal-reference-v3 .cal-upcoming-head h2 {margin:0;color:var(--cal-text);font-size:clamp(20px,1.6vw,23px);font-weight:700;letter-spacing:-.035em;line-height:1.2;}
+  .cal-reference-v3 .cal-agenda-link {border:0;background:transparent;color:var(--cal-accent);font:inherit;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:4px;padding:4px 0;cursor:pointer;}
   .cal-reference-v3 .cal-upcoming-rows {border-top:1px solid var(--cal-border-soft);border-radius:8px 8px 0 0;}
   .cal-reference-v3 .cal-upcoming-line {
     width:100%;display:grid;grid-template-columns:minmax(200px,245px) minmax(220px,260px) minmax(0,1fr);
@@ -162,7 +162,7 @@
   .cal-reference-v3 .cal-upcoming-line svg {color:var(--cal-muted);flex:none;}
   .cal-reference-v3 .cal-upcoming-line .cal-type-dot {width:14px;height:14px;flex-basis:14px;}
   .cal-reference-v3 .cal-upcoming-name>span:last-child {min-width:0;overflow-wrap:anywhere;}
-  .cal-reference-v3 .cal-upcoming-empty {margin:0;padding:14px;color:var(--cal-muted);font-size:14px;}
+  .cal-reference-v3 .cal-upcoming-empty {margin:0;padding:12px;color:var(--cal-muted);font-size:14px;text-align:center;}
   .cal-reference-v3 :is(.cal-agenda,.cal-month) {background:var(--cal-card);border:1px solid var(--cal-border);border-radius:11px;min-width:0;}
   .cal-reference-v3 .cal-month {grid-template-columns:repeat(7,minmax(0,1fr));}
   .cal-reference-v3 .cal-month .mh {color:var(--cal-text);font-size:15px;font-weight:600;padding:14px 6px;}
@@ -227,105 +227,144 @@
   .cal-reference-v3 .cal-upcoming-line {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
   .cal-reference-v3 .cal-upcoming-line .cal-upcoming-name {grid-column:1/-1;border-left:0;margin-top:6px;}
 }
-.cal-appointment-overlay .cal-appointment-form {max-width:960px;padding:0;box-sizing:border-box;border-radius:18px;}
-.cal-appointment-overlay .cal-form-heading {display:flex;align-items:center;gap:14px;padding:20px 24px 12px;}
-.cal-appointment-overlay .cal-form-heading h2 {margin:0;font-size:26px;flex:1;}
-.cal-appointment-overlay .cal-form-icon,.cal-appointment-overlay .cal-form-close {display:grid;place-items:center;width:42px;height:42px;border-radius:9px;border:0;background:#eaf1ff;color:#0755f5;flex-shrink:0;}
-.cal-appointment-overlay .cal-form-close {background:#f1f5f9;color:#101a30;cursor:pointer;}
-.cal-appointment-overlay .cal-form-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 24px 20px;gap:22px;}
-.cal-appointment-overlay .cal-form-schedule {border-right:1px solid #dce3ed;padding-right:22px;min-width:0;}
-.cal-appointment-overlay .cal-form-attendees {min-width:0;}
-.cal-appointment-overlay .cal-form-columns h3 {margin:0 0 18px;font-size:20px;}
-.cal-appointment-overlay .cal-appointment-form .cal-field {margin-bottom:15px;min-width:0;}
-.cal-appointment-overlay .cal-appointment-form .cal-field label {font-weight:600;margin-bottom:6px;}
-.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select,textarea) {min-height:36px;border-color:#d5dce7;min-width:0;}
-.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select,textarea):focus {outline:2px solid #0755f5;outline-offset:-1px;}
-.cal-appointment-overlay .cal-appointment-form textarea {min-height:75px;resize:vertical;}
-.cal-appointment-overlay .cal-appointment-form .cal-modal-actions {margin:0;padding:14px 24px;background:#eaf0ff;}
-.cal-appointment-overlay .cal-appointment-form .cal-err {margin:0 24px;}
-body.crm-dark .cal-appointment-overlay .cal-appointment-form .cal-modal-actions {background:#151d29;}
-body.crm-dark .cal-reference-v2 .cal-kpis-reference,body.crm-dark .cal-reference-v2 .cal-kpis-reference .cal-kpi + .cal-kpi,body.crm-dark .cal-appointment-overlay .cal-form-schedule {border-color:#263142;}
-@media(max-width:768px) {
- .cal-appointment-overlay .cal-form-columns {grid-template-columns:1fr;padding:12px 16px;gap:12px;}
- .cal-appointment-overlay .cal-form-schedule {border:0;padding:0;}
- .cal-appointment-overlay .cal-form-heading {padding:16px;}
- .cal-appointment-overlay .cal-form-heading h2 {font-size:20px;}
- .cal-appointment-overlay .cal-appointment-form .cal-modal-actions {padding:12px 16px;}
+/* Compact header controls. Wrap only when available CRM content width is too narrow
+   (e.g. expanded sidebar or longer translated labels). */
+@media (min-width:1025px) {
+  .cal-reference-v3 .cal-desktop-topline {margin:0 0 15px;gap:10px;}
+  .cal-reference-v3 .cal-header h1 {font-size:clamp(28px,2.45vw,34px);font-weight:700;}
+  .cal-reference-v3 .cal-desktop-head-actions {gap:10px;}
+  .cal-reference-v3 .cal-desktop-head-actions .cal-btn {
+    height:36px;min-height:36px;font-size:13px;padding:0 12px;border-radius:8px;gap:7px;
+  }
+  .cal-reference-v3 .cal-desktop-head-actions .cal-btn svg {width:16px;height:16px;}
+  .cal-reference-v3 .cal-new-split {border-radius:8px;}
+  .cal-reference-v3 .cal-new-split .cal-new-appointment {border-radius:8px 0 0 8px;min-width:174px;padding:0 17px;}
+  .cal-reference-v3 .cal-new-split .cal-new-menu-trigger {border-radius:0 8px 8px 0;width:40px;padding:0;}
+  .cal-reference-v3 .cal-new-menu-trigger::before {height:20px;top:8px;}
+  .cal-reference-v3 .cal-desktop-toolbar {
+    display:flex;flex-wrap:wrap;align-items:center;gap:7px;
+    padding:6px;box-sizing:border-box;margin:0 0 13px;min-width:0;
+    border:1px solid var(--cal-border);border-radius:9px;background:var(--cal-card);
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-desktop-navleft {
+    display:flex;flex:0 1 auto;flex-wrap:nowrap;align-items:center;gap:7px;min-width:0;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-btn {
+    height:32px;min-height:32px;font-size:13px;border-radius:7px;padding:0 10px;gap:6px;flex-shrink:0;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-square-btn {width:33px;padding:0;}
+  .cal-reference-v3 .cal-desktop-toolbar .cal-range {
+    height:32px;min-height:32px;font-size:15px;font-weight:700;gap:5px;padding:0 5px;
+    white-space:nowrap;min-width:0;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-my-appointments {
+    border-color:var(--cal-border-soft);white-space:nowrap;
+  }
+  .cal-reference-v3 .cal-my-appointments[aria-pressed="false"] {color:var(--cal-muted);}
+  .cal-reference-v3 .cal-desktop-toolbar .cal-views {
+    flex:0 0 auto;border-radius:7px;max-width:100%;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-views button {
+    height:30px;min-width:48px;padding:0 11px;font-size:13px;white-space:nowrap;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-searchbox {
+    flex:1 1 150px;min-width:132px;height:32px;gap:7px;padding:0 10px;border-radius:7px;
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-searchbox input {font-size:13px;}
+  .cal-reference-v3 .cal-desktop-toolbar .cal-toolbar-filter {flex:0 0 auto;margin-left:auto;}
+  .cal-reference-v3 .cal-toolbar-filter .cal-popover {min-width:240px;}
+  .cal-reference-v3 .cal-filter-popover .cal-popover-check {
+    display:flex;align-items:center;gap:8px;font-weight:500;cursor:pointer;
+  }
+  .cal-reference-v3 .cal-filter-popover .cal-popover-check input {
+    width:16px;height:16px;flex:none;padding:0;margin:0;accent-color:var(--cal-accent);
+  }
+  .cal-reference-v3 .cal-desktop-toolbar .cal-filter-popover .cal-btn {width:100%;}
 }
-
-/* Appointment dialog: portal outside CRM clipping/containment. */
-.cal-appointment-overlay {
- position:fixed; inset:0; z-index:10000; display:flex; align-items:center;
- justify-content:center; padding:16px; box-sizing:border-box;
- background:rgba(15,23,42,.58); text-align:left; overflow:hidden;
-}
-.cal-appointment-overlay .cal-appointment-form {
- display:flex; flex-direction:column; width:min(960px,100%); max-width:960px;
- max-height:calc(100dvh - 32px); min-height:0; margin:0; padding:0;
- overflow:hidden; border:1px solid #d5dce7; border-radius:20px;
- box-shadow:0 18px 60px rgba(15,23,42,.25); text-align:left;
- font-family:inherit; color:#101a30; background:#fff;
-}
-.cal-appointment-overlay .cal-form-heading {flex:0 0 auto;padding:18px 24px 12px;}
-.cal-appointment-overlay .cal-form-heading h2 {text-align:left;font-size:26px;font-weight:750;}
-.cal-appointment-overlay .cal-form-columns {flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px 24px 16px;gap:22px;text-align:left;}
-.cal-appointment-overlay .cal-form-columns h3 {text-align:left;font-size:20px;font-weight:700;margin:0 0 14px;}
-.cal-appointment-overlay .cal-field {margin:0 0 12px;text-align:left;}
-.cal-appointment-overlay .cal-field label {display:block;text-align:left;font-size:14px;font-weight:650;margin:0 0 5px;}
-.cal-appointment-overlay .cal-row2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
-.cal-appointment-overlay .cal-field :is(input,select,textarea) {width:100%;box-sizing:border-box;font-family:inherit;font-size:14px;min-height:36px;text-align:left;}
-.cal-appointment-overlay .cal-field textarea {height:68px;min-height:68px;display:block;}
-.cal-appointment-overlay .cal-form-search {position:relative;}
-.cal-appointment-overlay .cal-form-search > svg {position:absolute;left:12px;top:10px;pointer-events:none;color:#64748b;}
-.cal-appointment-overlay .cal-form-search > input {padding-left:36px;}
-.cal-appointment-overlay .cal-modal-actions {flex:0 0 auto;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:12px 24px;margin:0;gap:10px;}
-.cal-appointment-overlay .cal-modal-actions .right {display:flex;gap:12px;}
-.cal-appointment-overlay .cal-modal-actions .cal-btn {min-height:40px;padding:8px 18px;border-radius:10px;font-weight:600;}
-body:not(.crm-dark) .cal-appointment-overlay .cal-modal-actions .cal-btn-primary {background:#0755f5;border-color:#0755f5;color:#fff;}
-body.crm-dark .cal-appointment-overlay .cal-appointment-form {background:#0d131d;color:#f8fafc;border-color:#263142;}
-@media(max-width:768px) {
- .cal-appointment-overlay {padding:10px;}
- .cal-appointment-overlay .cal-appointment-form {max-height:calc(100dvh - 20px);border-radius:16px;}
- .cal-appointment-overlay .cal-form-heading {padding:14px 16px;}
- .cal-appointment-overlay .cal-form-heading h2 {font-size:20px;}
- .cal-appointment-overlay .cal-form-columns {grid-template-columns:1fr;padding:8px 16px;gap:12px;}
- .cal-appointment-overlay .cal-modal-actions {padding:12px 16px;flex-wrap:wrap;}
- .cal-appointment-overlay .cal-modal-actions .right {margin-left:auto;flex-wrap:wrap;}
- .cal-appointment-overlay .cal-modal-actions .cal-btn {padding:8px 12px;white-space:normal;}
-}
-@media(max-width:420px) {.cal-appointment-overlay .cal-row2 {grid-template-columns:1fr;}}
-
-/* v3: isolate the portal from the white calendar page background. */
+/* One-column appointment dialog: paired fields, all primary inputs visible on a
+   normal desktop viewport. Only tiny screens or expanded advanced options scroll. */
 body .cal-modal-overlay.cal-appointment-overlay {
-  position: fixed; inset: 0; z-index: 10000;
-  background: rgba(15, 23, 42, .58) !important;
-  display: flex; align-items: center; justify-content: center;
+  position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;
+  padding:14px;box-sizing:border-box;overflow:hidden;background:rgba(15,23,42,.46) !important;
 }
 .cal-appointment-overlay .cal-modal.cal-appointment-form {
-  width: min(840px, 100%); max-width: 840px;
-  max-height: calc(100dvh - 32px); border-radius: 18px;
-  height: auto; min-height: 0; margin: 0;
+  --appointment-border:#dce1ec;--appointment-text:#101a30;--appointment-field:#fff;
+  display:flex;flex-direction:column;box-sizing:border-box;width:min(540px,100%);max-width:540px;
+  height:auto;min-height:0;max-height:calc(100dvh - 28px);margin:0;padding:0;
+  overflow:hidden;border:1px solid var(--appointment-border);border-radius:14px;background:#fff;
+  box-shadow:0 16px 45px rgba(15,23,42,.23);color:var(--appointment-text);text-align:left;
 }
-.cal-appointment-overlay .cal-form-heading {padding: 16px 22px 10px;}
-.cal-appointment-overlay .cal-form-heading h2 {font-size: 24px;}
-.cal-appointment-overlay .cal-form-columns {
-  flex: 0 1 auto; padding: 8px 22px 14px; gap: 20px;
-  overflow-y: auto; min-height: 0;
+.cal-appointment-overlay .cal-form-heading {
+  display:flex;align-items:center;gap:11px;flex:0 0 auto;padding:15px 20px 8px;
 }
-.cal-appointment-overlay .cal-form-schedule {padding-right: 20px; box-sizing: border-box;}
-.cal-appointment-overlay .cal-form-columns h3 {margin: 0 0 10px; font-size: 19px;}
-.cal-appointment-overlay .cal-appointment-form .cal-field {margin: 0 0 9px;}
-.cal-appointment-overlay .cal-appointment-form .cal-field label {margin: 0 0 4px; font-weight: 650;}
-.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select) {height: 35px; min-height: 35px; padding-top: 6px; padding-bottom: 6px;}
-.cal-appointment-overlay .cal-appointment-form .cal-field textarea {height: 62px; min-height: 62px;}
-.cal-appointment-overlay .cal-modal-actions {padding: 12px 22px;}
-@media(max-width:768px) {
- .cal-appointment-overlay .cal-form-schedule {padding-right: 0; border-right: 0;}
- .cal-appointment-overlay .cal-form-columns {padding: 8px 16px 12px; gap: 12px;}
- .cal-appointment-overlay .cal-form-heading h2 {font-size: 20px;}
- .cal-appointment-overlay .cal-modal.cal-appointment-form {max-height: calc(100dvh - 20px);}
+.cal-appointment-overlay .cal-form-heading h2 {margin:0;flex:1;font-size:22px;font-weight:700;line-height:1.2;text-align:left;}
+.cal-appointment-overlay :is(.cal-form-icon,.cal-form-close) {
+  display:grid;place-items:center;width:34px;height:34px;border-radius:7px;flex:none;border:0;
+  background:#e9f0ff;color:#0755f5;
 }
-
+.cal-appointment-overlay .cal-form-close {background:#f4f6fa;color:#101a30;cursor:pointer;}
+.cal-appointment-overlay .cal-form-icon svg {width:20px;height:20px;}
+.cal-appointment-overlay .cal-form-body {
+  flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:2px 20px 12px;text-align:left;
+}
+.cal-appointment-overlay .cal-appointment-form .cal-field {margin:0 0 8px;min-width:0;text-align:left;}
+.cal-appointment-overlay .cal-appointment-form .cal-field label {
+  margin:0 0 3px;font-size:13px;font-weight:600;line-height:1.25;text-align:left;color:var(--appointment-text);
+}
+.cal-appointment-overlay .cal-appointment-form .cal-row2 {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select,textarea) {
+  display:block;box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:13px;line-height:1.25;
+  padding:5px 9px;border:1px solid var(--appointment-border);border-radius:6px;
+  background:var(--appointment-field);color:var(--appointment-text);text-align:left;
+}
+.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select) {height:30px;min-height:30px;}
+.cal-appointment-overlay .cal-appointment-form .cal-field textarea {height:55px;min-height:55px;resize:vertical;}
+.cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select,textarea):focus {
+  outline:2px solid #0755f5;outline-offset:-1px;
+}
+.cal-appointment-overlay .cal-form-body > .cal-field:last-of-type {margin-bottom:0;}
+.cal-appointment-overlay .cal-appointment-advanced[hidden] {display:none !important;}
+.cal-appointment-overlay .cal-appointment-advanced {border-top:1px solid var(--appointment-border);padding-top:12px;margin-top:12px;}
+.cal-appointment-overlay .cal-appointment-advanced .cal-form-search {position:relative;}
+.cal-appointment-overlay .cal-appointment-advanced .cal-form-search > svg {position:absolute;left:10px;top:7px;pointer-events:none;color:#64748b;}
+.cal-appointment-overlay .cal-appointment-advanced .cal-form-search > input {padding-left:33px;padding-right:34px;}
+/* Keep CRM suggestion rows in the scrolling body instead of clipping them at its bottom. */
+.cal-appointment-overlay .cal-appointment-advanced .cal-crm-results {position:static;max-height:180px;overflow:auto;margin-top:4px;}
+.cal-appointment-overlay .cal-appointment-form .cal-modal-actions {
+  flex:0 0 auto;display:flex;flex-direction:row;align-items:center;justify-content:space-between;
+  margin:0 20px;padding:11px 0 13px;gap:8px;border-top:1px solid var(--appointment-border);background:transparent;
+}
+.cal-appointment-overlay .cal-modal-actions :is(.right,.cal-form-secondary) {display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;}
+.cal-appointment-overlay .cal-modal-actions .right {margin-left:auto;justify-content:flex-end;}
+.cal-appointment-overlay .cal-modal-actions .cal-btn {
+  box-sizing:border-box;min-height:33px;padding:6px 14px;border-radius:7px;font:inherit;font-size:12px;font-weight:600;
+  white-space:normal;justify-content:center;
+}
+.cal-appointment-overlay .cal-modal-actions .cal-btn-primary {background:#0755f5;border-color:#0755f5;color:#fff;}
+.cal-appointment-overlay .cal-more-options {
+  display:inline-flex;align-items:center;gap:4px;padding:4px 0;font:inherit;font-size:12px;font-weight:550;
+  border:0;background:transparent;color:#0755f5;cursor:pointer;text-align:left;
+}
+.cal-appointment-overlay .cal-more-options[aria-expanded="true"] svg {transform:rotate(180deg);}
+.cal-appointment-overlay .cal-err {margin:0 20px 8px;}
+body.crm-dark .cal-appointment-overlay .cal-modal.cal-appointment-form {
+  --appointment-border:#31405a;--appointment-text:#f8fafc;--appointment-field:#0d131d;background:#111827;
+}
+body.crm-dark .cal-appointment-overlay .cal-form-close {background:#263142;color:#f8fafc;}
+body.crm-dark .cal-appointment-overlay .cal-more-options {color:#93baff;}
+@media(max-width:600px) {
+  body .cal-modal-overlay.cal-appointment-overlay {padding:10px;}
+  .cal-appointment-overlay .cal-modal.cal-appointment-form {max-height:calc(100dvh - 20px);}
+  .cal-appointment-overlay .cal-form-heading {padding:13px 15px 8px;}
+  .cal-appointment-overlay .cal-form-heading h2 {font-size:20px;}
+  .cal-appointment-overlay .cal-form-body {padding:2px 15px 10px;}
+  .cal-appointment-overlay .cal-appointment-form .cal-modal-actions {margin:0 15px;flex-wrap:wrap;}
+}
+@media(max-width:440px) {
+  .cal-appointment-overlay .cal-appointment-form .cal-row2 {grid-template-columns:1fr;gap:0;}
+  .cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select) {height:36px;}
+}
 /* Calendar access status, not a simulated data result. Works in both shells. */
 .cal-reference-v3 .cal-access-note,.cal-reference-v3 .cal-access-picker,.cal-reference-v3 .cal-load-message {
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;margin:0 0 10px;
