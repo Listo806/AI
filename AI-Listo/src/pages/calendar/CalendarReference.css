@@ -366,16 +366,15 @@ body.crm-dark .cal-appointment-overlay .cal-more-options {color:#93baff;}
   .cal-appointment-overlay .cal-appointment-form .cal-field :is(input,select) {height:36px;}
 }
 /* Calendar access status, not a simulated data result. Works in both shells. */
-.cal-reference-v3 .cal-access-note,.cal-reference-v3 .cal-access-picker,.cal-reference-v3 .cal-load-message {
+.cal-reference-v3 .cal-access-picker,.cal-reference-v3 .cal-load-message {
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;margin:0 0 10px;
  border:1px solid #d5dce9;border-radius:8px;background:#fff;font-size:13px;color:#52627c;
 }
-.cal-reference-v3 .cal-access-note {background:#f0f5ff;color:#1d4ed8;}
 .cal-reference-v3 .cal-access-picker select {border:1px solid #c9d4e6;border-radius:7px;background:#fff;color:#101a30;padding:7px 12px;font:inherit;}
 .cal-reference-v3 .cal-load-message.is-error {color:#be123c;}
 .cal-reference-v3 .cal-load-message button {color:#1755dc;background:transparent;border:0;padding:0;cursor:pointer;text-decoration:underline;font:inherit;}
 .cal-reference-v3 :is(.cal-btn,.cal-hourcell,.cal-mobile-new):disabled {cursor:not-allowed;opacity:.6;}
-body.crm-dark .cal-reference-v3 :is(.cal-access-note,.cal-access-picker,.cal-load-message,.cal-access-picker select) {background:#151d29;border-color:#31405a;color:#cbd5e1;}
+body.crm-dark .cal-reference-v3 :is(.cal-access-picker,.cal-load-message,.cal-access-picker select) {background:#151d29;border-color:#31405a;color:#cbd5e1;}
 body.crm-dark .cal-reference-v3 .cal-load-message.is-error {color:#fda4af;}
 .cal-appointment-overlay .cal-personal-form-note {margin:0 22px 8px;font-size:12px;color:#64748b;}
 body.crm-dark .cal-appointment-overlay .cal-personal-form-note {color:#a2aec1;}

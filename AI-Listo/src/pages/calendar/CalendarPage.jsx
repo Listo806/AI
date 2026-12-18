@@ -154,10 +154,10 @@ export default function CalendarPage() {
   const scopeKey = isPersonal ? "personal" : calendarScope?.workspaceInstanceId || "";
   const [formScopeKey,setFormScopeKey] = useState("");
   const scopeText = ({
-    en:{personal:"Personal admin calendar · only your own appointments",selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."},
-    es:{personal:"Calendario personal de administrador · solo tus citas",selection:"Elegir un espacio de trabajo",unavailable:"El acceso al calendario no está disponible.",noPattern:"Aún sin patrón",noBusyDay:"Aún sin día ocupado",noCrm:"Calendario privado: sin enlaces CRM ni recordatorios del equipo.",changed:"Cambió el calendario. Cierra y vuelve a abrir la cita.",outdated:"Actualiza el backend de Calendar y verifica VITE_API_BASE_URL."},
-    pt:{personal:"Calendário pessoal do administrador · apenas seus compromissos",selection:"Escolher um espaço de trabalho",unavailable:"O acesso ao calendário não está disponível.",noPattern:"Sem padrão ainda",noBusyDay:"Sem dia ocupado ainda",noCrm:"Calendário privado: sem vínculos CRM nem lembretes da equipe.",changed:"O calendário mudou. Feche e reabra o compromisso.",outdated:"Atualize o backend do Calendar e verifique VITE_API_BASE_URL."}
-  })[(locale || "en").split("-")[0]] || {personal:"Personal admin calendar · only your own appointments",selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."};
+    en:{selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."},
+    es:{selection:"Elegir un espacio de trabajo",unavailable:"El acceso al calendario no está disponible.",noPattern:"Aún sin patrón",noBusyDay:"Aún sin día ocupado",noCrm:"Calendario privado: sin enlaces CRM ni recordatorios del equipo.",changed:"Cambió el calendario. Cierra y vuelve a abrir la cita.",outdated:"Actualiza el backend de Calendar y verifica VITE_API_BASE_URL."},
+    pt:{selection:"Escolher um espaço de trabalho",unavailable:"O acesso ao calendário não está disponível.",noPattern:"Sem padrão ainda",noBusyDay:"Sem dia ocupado ainda",noCrm:"Calendário privado: sem vínculos CRM nem lembretes da equipe.",changed:"O calendário mudou. Feche e reabra o compromisso.",outdated:"Atualize o backend do Calendar e verifique VITE_API_BASE_URL."}
+  })[(locale || "en").split("-")[0]] || {selection:"Choose a workspace",unavailable:"Calendar access is unavailable.",noPattern:"No pattern yet",noBusyDay:"No busy day yet",noCrm:"Private admin calendar: CRM links and team reminders are unavailable.",changed:"Calendar scope changed. Close this appointment and open it again.",outdated:"Calendar backend is outdated. Deploy the Calendar 403 fix and check VITE_API_BASE_URL."};
   const loadGeneration = useRef(0);
 
   useEffect(() => {
@@ -619,7 +619,6 @@ export default function CalendarPage() {
 
   const renderCalendarAccess = () => (
     <>
-      {isPersonal && <div className="cal-access-note"><UserRound size={15}/>{scopeText.personal}</div>}
       {calendarScope?.mode === "select_workspace" && <div className="cal-access-picker">
         <span>{calendarScope.message}</span>
         <select aria-label={scopeText.selection} value="" disabled={scopeSwitching} onChange={e=>chooseWorkspace(e.target.value)}>
