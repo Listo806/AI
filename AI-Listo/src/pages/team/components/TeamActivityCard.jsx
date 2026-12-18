@@ -6,9 +6,10 @@ import {
   FileText,
   UserRound,
   Activity,
+  ListTodo,
 } from "lucide-react";
 
-export default function TeamActivityCard({ activity = [] }) {
+export default function TeamActivityCard({ activity = [], referenceLayout = false }) {
   const navigate = useNavigate();
 
   const getIcon = (item, index) => {
@@ -72,7 +73,7 @@ export default function TeamActivityCard({ activity = [] }) {
     <div className="tw-mini-card tw-recent-activity">
       <div className="tw-mini-head">
         <strong>Recent Activity</strong>
-        <span>All Activity⌄</span>
+        {referenceLayout ? <button className="tw-v4-outline-link" type="button" onClick={() => navigate("/dashboard/team/activity?type=team")}><ListTodo size={15}/> View all activity</button> : <span>All Activity⌄</span>}
       </div>
 
       <div className="tw-activity-rows">
@@ -122,19 +123,19 @@ export default function TeamActivityCard({ activity = [] }) {
           })
         ) : (
           <div className="tw-activity-empty">
-            No recent activity
+            {referenceLayout ? <div className="tw-v4-empty"><Activity size={32} aria-hidden="true"/><span className="tw-v4-empty-title">No recent activity</span><small>Team activity will appear here as work happens.</small></div> : "No recent activity"}
           </div>
         )}
       </div>
 
-      <button
+      {!referenceLayout && <button
         type="button"
         onClick={() =>
           navigate("/dashboard/team/activity?type=team")
         }
       >
         View all activity →
-      </button>
+      </button>}
     </div>
   );
 }

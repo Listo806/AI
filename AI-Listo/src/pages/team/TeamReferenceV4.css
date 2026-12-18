@@ -1,0 +1,566 @@
+/* Cortexa Team — approved desktop workspace. All section padding is explicit
+   because the shared landing/dashboard stylesheet applies padding to section.
+   Mobile renderers and dialogs keep their existing styles. */
+@media (min-width: 1025px) {
+  body #root .team-workspace.tw-layout-v4 {
+    --tw-v4-blue: #0758ff;
+    --tw-v4-line: var(--team-border);
+    --tw-v4-card: var(--team-card-bg);
+    min-width: 0;
+    width: 100%;
+    min-height: 100%;
+    box-sizing: border-box;
+    text-align: left;
+  }
+  body:not(.crm-dark) #root .team-workspace.tw-layout-v4 {
+    --team-page-bg: #F6F8FC;
+    --team-border: #d2dae9;
+    --team-card-soft: #edf1f9;
+    --team-text: #101b36;
+    background: #F6F8FC;
+    color: var(--team-text);
+  }
+  body #root .tw-layout-v4 > .tw-new-header {
+    align-items: center;
+    margin: 0 0 24px;
+    gap: 16px;
+    min-height: 42px;
+  }
+  body #root .tw-layout-v4 > .tw-new-header h1 {
+    margin: 0;
+    font-size: clamp(29px, 2.25vw, 38px);
+    font-weight: 700;
+    letter-spacing: -.025em;
+    line-height: 1.2;
+    color: var(--team-text);
+  }
+  body #root .tw-layout-v4 > .tw-new-header .tw-header-actions {
+    flex: 0 1 48%;
+    gap: 12px;
+  }
+  body #root .tw-layout-v4 .tw-global-search-wrap { max-width: none !important; }
+  body #root .tw-layout-v4 .tw-global-search {
+    height: 42px;
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 9px;
+    background: var(--team-input);
+    color: var(--team-muted);
+    padding: 0 12px !important;
+    box-sizing: border-box;
+  }
+  body #root .tw-layout-v4 .tw-global-search input { font-size: 14px; color: var(--team-text); min-width: 0; background: transparent; }
+  body #root .tw-layout-v4 .tw-new-btn,
+  body #root .tw-layout-v4 .tw-v4-team-toolbar .primary,
+  body #root .tw-layout-v4 .tw-report-export-btn {
+    height: 42px;
+    padding: 0 16px !important;
+    border: 1px solid var(--tw-v4-blue);
+    border-radius: 9px;
+    color: #fff;
+    background: var(--tw-v4-blue);
+    font-size: 14px;
+    font-weight: 650;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  body #root .tw-layout-v4 .tw-new-btn:hover,
+  body #root .tw-layout-v4 .tw-report-export-btn:hover { background: #0348dd; }
+  body #root .tw-layout-v4 > .tw-stat-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 9px;
+    margin: 0 0 12px;
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+  body #root .tw-layout-v4 > .tw-stat-strip > .tw-stat {
+    min-height: 132px;
+    padding: 12px 12px 13px !important;
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 11px;
+    background: var(--tw-v4-card);
+    box-sizing: border-box;
+  }
+  body #root .tw-layout-v4 > .tw-stat-strip > .tw-stat > span {
+    font-size: clamp(11px, .85vw, 14px);
+    font-weight: 700;
+    min-height: 32px;
+    margin: 0 0 4px;
+    padding-right: 26px;
+    color: var(--team-text);
+    overflow-wrap: normal;
+    line-height: 1.2;
+  }
+  body #root .tw-layout-v4 > .tw-stat-strip > .tw-stat > strong {
+    font-size: clamp(23px, 1.8vw, 31px);
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--team-text);
+    overflow-wrap: anywhere;
+  }
+  body #root .tw-layout-v4 > .tw-stat-strip > .tw-stat > small {
+    font-size: clamp(11px, .88vw, 14px);
+    line-height: 1.3;
+    margin-top: 7px;
+    color: var(--team-text-2);
+  }
+  body #root .tw-layout-v4 .tw-stat-icon { top: 8px; right: 8px; width: 27px; height: 27px; border-radius: 7px; }
+  body #root .tw-layout-v4 > .tw-tabs {
+    display: flex;
+    gap: 0;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--tw-v4-line);
+    padding: 0 !important;
+    margin: 0 0 20px;
+    overflow-x: auto;
+  }
+  body #root .tw-layout-v4 > .tw-tabs > button {
+    flex: 1 0 auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    color: var(--team-text-2);
+    background: transparent;
+    font-size: clamp(12px, .95vw, 15px);
+    padding: 14px 10px !important;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  body #root .tw-layout-v4 > .tw-tabs > button.active { border-bottom-color: var(--tw-v4-blue); color: var(--tw-v4-blue); font-weight: 700; }
+  body #root .tw-layout-v4 > .tw-tabs > button:hover { color: var(--tw-v4-blue); }
+  body #root .tw-layout-v4 > .tw-tasks-section {
+    padding: 0 !important;
+    margin: 0;
+    background: transparent;
+    min-width: 0;
+    border: 0;
+    text-align: left;
+    width: 100%;
+  }
+  body #root .tw-layout-v4 :is(.tw-v4-toolbar, .tw-project-toolbar, .tw-time-filters, .tw-file-filters) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    overflow: visible;
+    margin: 0 0 20px;
+    min-width: 0;
+  }
+  body #root .tw-layout-v4 :is(.tw-v4-toolbar, .tw-project-toolbar, .tw-time-filters, .tw-file-filters) > label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 160px;
+    width: auto;
+    height: 42px;
+    box-sizing: border-box;
+    border: 1px solid var(--tw-v4-line);
+    background: var(--team-input);
+    color: var(--team-muted);
+    border-radius: 9px;
+    padding: 0 12px !important;
+    flex: 1 1 240px;
+  }
+  body #root .tw-layout-v4 :is(.tw-v4-toolbar, .tw-project-toolbar, .tw-time-filters, .tw-file-filters) > label input {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--team-text);
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+  }
+  body #root .tw-layout-v4 :is(.tw-v4-toolbar, .tw-project-toolbar, .tw-time-filters, .tw-file-filters) > label svg { flex-shrink: 0; }
+  body #root .tw-layout-v4 :is(.tw-v4-control, .tw-project-toolbar > select, .tw-project-toolbar > .reset, .tw-time-filters > .cxc-select, .tw-file-filters > .cxc-select, .tw-time-filters > .reset, .tw-file-filters > .reset, .tw-v4-team-toolbar .tw-section-actions > button:not(.primary), .tw-report-reset-btn) {
+    height: 42px;
+    border: 1px solid var(--tw-v4-line);
+    background: var(--team-input);
+    border-radius: 9px;
+    box-sizing: border-box;
+    padding: 0 12px !important;
+    color: var(--team-text);
+    font-size: 13px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  body #root .tw-layout-v4 :is(.tw-project-toolbar, .tw-file-filters, .tw-time-filters) > select { padding-right: 26px !important; min-width: 108px; max-width: 180px; }
+  body #root .tw-layout-v4 .tw-v4-control { display: inline-flex; align-items: center; gap: 8px; justify-content: center; min-width: 103px; cursor: pointer; }
+  body #root .tw-layout-v4 .tw-v4-menu { position: relative; flex-shrink: 0; }
+  body #root .tw-layout-v4 .tw-v4-menu-panel {
+    position: absolute;
+    z-index: 70;
+    top: calc(100% + 6px);
+    right: 0;
+    width: max-content;
+    min-width: 160px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 10px;
+    background: var(--tw-v4-card);
+    box-shadow: 0 12px 30px var(--team-shadow);
+    padding: 8px !important;
+    max-height: 60vh;
+    overflow: auto;
+  }
+  body #root .tw-layout-v4 .tw-v4-menu-panel > :is(button, select, input) {
+    min-height: 35px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px !important;
+    background: var(--team-input);
+    color: var(--team-text);
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 6px;
+    font-size: 13px;
+    text-align: left;
+  }
+  body #root .tw-layout-v4 .tw-v4-menu-panel > button { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  body #root .tw-layout-v4 .tw-v4-menu-panel > button:is(:hover,.active) { color: var(--tw-v4-blue); background: var(--team-card-soft); }
+  body #root .tw-layout-v4 .tw-v4-filter-menu { width: 260px; }
+  body #root .tw-layout-v4 .tw-v4-menu-panel button:disabled { opacity: .55; cursor: default; }
+  body #root .tw-layout-v4 .tw-v4-calendar-page .tw-v4-task-toolbar > label { flex: 0 1 245px; }
+  body #root .tw-layout-v4 .tw-v4-calendar-page .tw-v4-primary,
+  body #root .tw-layout-v4 .tw-file-filters > .tw-v4-primary { margin-left: auto; }
+  body #root .tw-layout-v4 .tw-time-filters > label { flex: 1 1 170px; }
+  body #root .tw-layout-v4 .tw-time-filters > input[type=date] { flex: 0 1 133px; width: 133px; min-width: 118px; max-width: 150px; }
+  body #root .tw-layout-v4 .tw-time-filters > select { flex: 1 1 105px; max-width: 175px; }
+  body #root .tw-layout-v4 .tw-v4-date-dash { color: var(--team-muted); }
+  body #root .tw-layout-v4 .tw-file-filters > label { flex: 0 1 280px; }
+  body #root .tw-layout-v4 .tw-file-filters > select { min-width: 140px; }
+  body #root .tw-layout-v4 .tw-table-wrap {
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow: auto;
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 11px;
+    background: var(--tw-v4-card);
+    text-align: left;
+  }
+  body #root .tw-layout-v4 .tw-task-table {
+    width: 100%;
+    table-layout: auto;
+    border-collapse: collapse;
+  }
+  body #root .tw-layout-v4 .tw-task-table :is(th,td) {
+    text-align: left;
+    vertical-align: middle;
+    padding: 13px 10px !important;
+    border-bottom: 1px solid var(--team-border-soft);
+    border-left: none;
+    border-right: none;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  body #root .tw-layout-v4 .tw-task-table th {
+    background: var(--team-card-soft);
+    color: var(--team-text);
+    font-weight: 650;
+  }
+  body #root .tw-layout-v4 .tw-task-table td { color: var(--team-text-2); }
+  body #root .tw-layout-v4 .tw-task-table tbody tr:last-child td { border-bottom: 0; }
+  body #root .tw-layout-v4 .tw-task-table :is(th,td):first-child { padding-left: 16px !important; }
+  body #root .tw-layout-v4 .tw-task-table :is(th,td):last-child { padding-right: 16px !important; }
+  body #root .tw-layout-v4 .tw-task-table td[colspan] {
+    height: 130px;
+    white-space: normal;
+    text-align: center;
+    color: var(--team-muted);
+    font-size: 15px;
+    padding: 20px 12px !important;
+    box-sizing: border-box;
+  }
+  body #root .tw-layout-v4 .tw-v4-my-tasks .tw-task-table td[colspan] { height: 240px; }
+  body #root .tw-layout-v4 .tw-project-table td[colspan] { height: 155px; }
+  body #root .tw-layout-v4 .tw-v4-files-page .tw-task-table td[colspan] { height: 160px; }
+  body #root .tw-layout-v4 :is(.tw-v4-time-page,.tw-v4-team-page) .tw-task-table td[colspan] { height: 76px; }
+  body #root .tw-layout-v4 .tw-report-table td[colspan] { height: 76px; padding: 8px !important; }
+  body #root .tw-layout-v4 .tw-v4-my-tasks .tw-v4-empty svg { width: 52px; height: 52px; }
+  body #root .tw-layout-v4 .tw-project-summary-grid {
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px;
+    margin: 0 0 20px;
+  }
+  body #root .tw-layout-v4 .tw-project-summary-grid > div {
+    border: 1px solid var(--tw-v4-line);
+    min-height: 78px;
+    border-radius: 10px;
+    background: var(--tw-v4-card);
+    padding: 14px 16px !important;
+  }
+  body #root .tw-layout-v4 .tw-project-summary-grid > div > span { font-size: 12px; color: var(--team-muted); font-weight: 600; text-transform: uppercase; }
+  body #root .tw-layout-v4 .tw-project-summary-grid > div > strong { font-size: 24px; color: var(--team-text); font-weight: 700; }
+  body #root .tw-layout-v4 .tw-board-shell { padding: 0 !important; background: transparent; border: 0; margin: 0; }
+  body #root .tw-layout-v4 .tw-v4-board-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--tw-board-columns,5), minmax(154px,1fr));
+    gap: 10px;
+    align-items: stretch;
+    min-width: 0;
+  }
+  body #root .tw-layout-v4 .tw-v4-board-grid > section.tw-v4-board-column {
+    min-width: 0 !important;
+    min-height: 380px !important;
+    border-radius: 11px !important;
+    padding: 0 !important;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
+  body #root .tw-layout-v4 .tw-v4-board-column > div:first-child {
+    min-height: 48px;
+    border-bottom: 1px solid var(--tw-v4-line);
+    margin: 0 !important;
+    padding: 8px 10px !important;
+    box-sizing: border-box;
+  }
+  body #root .tw-layout-v4 .tw-v4-board-column > div:first-child strong { font-size: 15px !important; font-weight: 700; }
+  body #root .tw-layout-v4 .tw-v4-board-column > div:first-child i { width: 11px !important; height: 11px !important; }
+  body #root .tw-layout-v4 .tw-v4-board-column > div:nth-child(2) { flex: 1; padding: 9px !important; align-content: start; }
+  body #root .tw-layout-v4 .tw-v4-board-column > div:nth-child(2):has(.tw-v4-board-empty) { align-content: stretch; }
+  body #root .tw-layout-v4 .tw-v4-board-empty:not(.is-over) { border: 0 !important; background: transparent !important; color: var(--team-muted) !important; font-size: 15px !important; }
+  body #root .tw-layout-v4 .tw-calendar-shell { padding: 0 !important; margin: 0; border: 0; background: transparent; }
+  body #root .tw-layout-v4 .tw-v4-calendar-nav {
+    display: grid !important;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    margin-bottom: 14px !important;
+  }
+  body #root .tw-layout-v4 .tw-v4-calendar-nav > strong { font-size: 21px !important; text-align: center; }
+  body #root .tw-layout-v4 .tw-v4-calendar-nav > div:last-child { justify-content: flex-end; }
+  body #root .tw-layout-v4 .tw-v4-calendar-nav button { border: 1px solid var(--tw-v4-line); background: var(--team-input); height: 36px; padding: 0 10px !important; border-radius: 8px; }
+  body #root .tw-layout-v4 .tw-calendar-week-reference > div { background: var(--team-card-soft) !important; border-color: var(--tw-v4-line) !important; font-size: 13px !important; }
+  body #root .tw-layout-v4 .tw-calendar-grid-reference { border-color: var(--tw-v4-line) !important; }
+  body #root .tw-layout-v4 .tw-calendar-grid-reference > div { min-height: 66px !important; padding: 6px 9px !important; border-color: var(--tw-v4-line) !important; }
+  body #root .tw-layout-v4 .tw-calendar-grid-reference > div > div:first-child { font-size: 15px !important; }
+  body #root .tw-layout-v4 .tw-v4-time-page > .tw-stat-strip {
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    gap: 0;
+    background: var(--tw-v4-card);
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 11px;
+    margin: 0 0 16px;
+  }
+  body #root .tw-layout-v4 .tw-v4-time-page > .tw-stat-strip > .tw-stat {
+    border: 0;
+    border-right: 1px solid var(--tw-v4-line);
+    border-radius: 0;
+    min-height: 83px;
+    background: transparent;
+    padding: 11px 18px !important;
+  }
+  body #root .tw-layout-v4 .tw-v4-time-page > .tw-stat-strip > .tw-stat:last-child { border-right: 0; }
+  body #root .tw-layout-v4 .tw-v4-team-toolbar { margin: 0 0 20px; justify-content: space-between; }
+  body #root .tw-layout-v4 .tw-v4-active-members {
+    display: flex;
+    gap: 30px;
+    align-items: center;
+    min-width: 195px;
+    justify-content: space-between;
+    border: 1px solid var(--tw-v4-line);
+    background: var(--tw-v4-card);
+    border-radius: 10px;
+    padding: 9px 16px !important;
+    font-size: 15px;
+    font-weight: 650;
+  }
+  body #root .tw-layout-v4 .tw-v4-active-members > strong { font-size: 24px; }
+  body #root .tw-layout-v4 :is(.tw-v4-overview, .tw-v4-overview-grid) { display: grid; gap: 14px; }
+  body #root .tw-layout-v4 .tw-v4-overview-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  body #root .tw-layout-v4 :is(.tw-v4-overview, .tw-v4-chart-panel, .tw-report-grid) .tw-mini-card,
+  body #root .tw-layout-v4 .tw-v4-chart-panel {
+    display: block;
+    min-height: 0;
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--tw-v4-card);
+    color: var(--team-text);
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 11px;
+    padding: 12px 15px !important;
+  }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-mini-head,
+  body #root .tw-layout-v4 .tw-report-grid .tw-mini-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 10px;
+    margin: 0;
+  }
+  body #root .tw-layout-v4 :is(.tw-v4-overview,.tw-report-grid) .tw-mini-head strong {
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  body #root .tw-layout-v4 .tw-v4-outline-link {
+    color: var(--tw-v4-blue);
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 7px;
+    padding: 6px 10px !important;
+    background: var(--team-input);
+    font-size: 13px;
+    font-weight: 650;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  body #root .tw-layout-v4 .tw-v4-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 88px;
+    padding: 10px !important;
+    gap: 7px;
+    font-size: 14px;
+    color: var(--team-muted);
+    text-align: center;
+    white-space: normal;
+  }
+  body #root .tw-layout-v4 .tw-v4-empty > svg { flex-shrink: 0; }
+  body #root .tw-layout-v4 .tw-v4-empty > .tw-v4-empty-title { font-weight: 650; color: var(--team-text); }
+  body #root .tw-layout-v4 .tw-v4-empty > small { font-size: 13px; }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-activity-empty { padding: 0 !important; }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-activity-row { align-items: center; }
+  body #root .tw-layout-v4 .tw-v4-overview :is(.tw-deadline,.tw-activity-row) :is(b,span,time,em) { font-size: 13px; }
+  body #root .tw-layout-v4 .tw-v4-chart-panel { margin-top: 18px; }
+  body #root .tw-layout-v4 .tw-v4-panel-tabs {
+    display: flex;
+    gap: 12px;
+    border-bottom: 1px solid var(--tw-v4-line);
+    overflow-x: auto;
+  }
+  body #root .tw-layout-v4 .tw-v4-panel-tabs button {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--team-muted);
+    font-size: 15px;
+    font-weight: 650;
+    padding: 8px 16px 14px !important;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  body #root .tw-layout-v4 .tw-v4-panel-tabs button.active { color: var(--tw-v4-blue); border-bottom-color: var(--tw-v4-blue); }
+  body #root .tw-layout-v4 .tw-v4-chart-content > .tw-v4-empty,
+  body #root .tw-layout-v4 .tw-v4-chart-content > .tw-reference-empty { min-height: 130px; }
+  body #root .tw-layout-v4 :is(.tw-v4-chart-content,.tw-v4-overview-grid,.tw-report-grid) .tw-work-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(40px, 1.2fr) auto;
+    gap: 10px;
+    font-size: 13px;
+    margin: 12px 0;
+    align-items: center;
+  }
+  body #root .tw-layout-v4 .tw-v4-chart-content .tw-work-row:has(.tw-avatar) { grid-template-columns: 24px minmax(0, 1fr) minmax(40px, 1.2fr) auto; }
+  body #root .tw-layout-v4 :is(.tw-v4-chart-content,.tw-v4-overview-grid,.tw-report-grid) .tw-work-row i { width: 100%; height: 7px; }
+  body #root .tw-layout-v4 :is(.tw-v4-chart-content,.tw-v4-overview-grid,.tw-report-grid) .tw-work-row span { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+  body #root .tw-layout-v4 .tw-v4-segment { display: inline-flex; border: 1px solid var(--tw-v4-line); background: var(--team-input); border-radius: 7px; padding: 2px; flex-shrink: 0; }
+  body #root .tw-layout-v4 .tw-v4-segment > button {
+    border: 0;
+    color: var(--team-text);
+    background: transparent;
+    border-radius: 5px;
+    min-width: 68px;
+    font-size: 12px;
+    padding: 5px 10px !important;
+    cursor: pointer;
+  }
+  body #root .tw-layout-v4 .tw-v4-segment > button.active { color: #fff; background: var(--tw-v4-blue); font-weight: 650; }
+  body #root .tw-layout-v4 .tw-reports-section { gap: 13px; }
+  body #root .tw-layout-v4 .tw-report-head { margin: 0; }
+  body #root .tw-layout-v4 .tw-report-actions { width: 100%; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 12px; }
+  body #root .tw-layout-v4 .tw-report-actions .tw-report-date { width: auto; min-width: 0; flex: 0 1 auto; flex-direction: row; align-items: center; gap: 8px; }
+  body #root .tw-layout-v4 .tw-report-date > span { text-transform: none; color: var(--team-text); font-size: 13px; letter-spacing: 0; font-weight: 650; }
+  body #root .tw-layout-v4 .tw-report-date > input[type=date] { width: 152px; min-width: 0; height: 38px; border: 1px solid var(--tw-v4-line); background: var(--team-input); }
+  body #root .tw-layout-v4 .tw-report-export-btn { margin-left: auto; height: 38px; }
+  body #root .tw-layout-v4 .tw-report-stat-strip {
+    display: grid;
+    grid-template-columns: repeat(6,minmax(0,1fr)) !important;
+    gap: 8px !important;
+    border: 0 !important;
+    background: transparent;
+    margin: 0;
+    overflow: visible;
+  }
+  body #root .team-workspace.tw-layout-v4 .tw-report-stat-strip > .tw-stat {
+    min-height: 82px;
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 10px;
+    background: var(--tw-v4-card);
+    padding: 9px 12px !important;
+  }
+  body #root .team-workspace.tw-layout-v4 .tw-report-stat-strip > .tw-stat:last-child { border-right: 1px solid var(--tw-v4-line); }
+  body #root .team-workspace.tw-layout-v4 .tw-report-stat-strip > .tw-stat > span { padding-right: 26px; font-size: 12px; margin: 0 0 5px; min-height: 0; color: var(--team-text); }
+  body #root .team-workspace.tw-layout-v4 .tw-report-stat-strip > .tw-stat > strong { font-size: 24px; line-height: 1.1; }
+  body #root .team-workspace.tw-layout-v4 .tw-report-stat-strip > .tw-stat > small { font-size: 12px; margin-top: 4px; }
+  body #root .tw-layout-v4 :is(.tw-report-trend-card,.tw-report-table-card) {
+    padding: 10px 12px !important;
+    background: var(--tw-v4-card);
+    border: 1px solid var(--tw-v4-line);
+    border-radius: 11px;
+  }
+  body #root .tw-layout-v4 .tw-report-card-head { padding: 0 !important; margin: 0 0 8px; }
+  body #root .tw-layout-v4 .tw-report-trend-card .tw-report-card-head { border-bottom: 1px solid var(--tw-v4-line); padding-bottom: 8px !important; }
+  body #root .tw-layout-v4 .tw-report-card-head strong,
+  body #root .tw-layout-v4 .tw-report-grid .tw-mini-head strong { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--team-text); }
+  body #root .tw-layout-v4 :is(.tw-report-card-head,.tw-report-grid .tw-mini-head) strong > svg { color: var(--tw-v4-blue); }
+  body #root .tw-layout-v4 .tw-report-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  body #root .tw-layout-v4 .tw-report-grid .tw-mini-head { border-bottom: 1px solid var(--tw-v4-line); padding-bottom: 7px; }
+  body #root .tw-layout-v4 .tw-report-breakdown-list { margin-top: 6px; }
+  body #root .tw-layout-v4 .tw-report-grid .tw-v4-empty { min-height: 56px; gap: 4px; padding: 4px !important; font-size: 13px; }
+  body #root .tw-layout-v4 .tw-report-grid .tw-v4-empty svg { width: 24px; height: 24px; }
+  body #root .tw-layout-v4 .tw-report-trend-card > .tw-v4-empty { min-height: 65px; padding: 5px !important; }
+  body #root .tw-layout-v4 .tw-report-table { min-width: 680px; }
+  body #root .tw-layout-v4 .tw-report-table .tw-v4-empty { min-height: 52px; padding: 5px !important; }
+  body #root .tw-layout-v4 :is(button,select,input):focus-visible { outline: 2px solid var(--tw-v4-blue); outline-offset: 2px; }
+  body #root .tw-layout-v4 :is(.tw-v4-toolbar,.tw-project-toolbar,.tw-time-filters,.tw-file-filters,.tw-global-search-wrap) label:focus-within { border-color: var(--tw-v4-blue); }
+}
+@media (min-width: 1025px) and (max-width: 1280px) {
+  body #root .tw-layout-v4 > .tw-stat-strip { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  body #root .tw-layout-v4 > .tw-tabs { justify-content: flex-start; }
+  body #root .tw-layout-v4 .tw-report-stat-strip { grid-template-columns: repeat(3,minmax(0,1fr)) !important; }
+}
+@media (min-width: 1450px) {
+  body #root .tw-layout-v4 > .tw-stat-strip > .tw-stat { min-height: 145px; }
+  body #root .tw-layout-v4 .tw-v4-board-grid > section.tw-v4-board-column { min-height: 420px !important; }
+}
+/* Preserve theme and drag states on dark dashboards. */
+@media (min-width: 1025px) {
+  body.crm-dark #root .tw-layout-v4 .tw-v4-board-column:not(:has(.is-over)) { background: var(--team-card-soft) !important; border-color: var(--team-border) !important; }
+  body.crm-dark #root .tw-layout-v4 .tw-calendar-grid-reference > div { background: var(--team-card-bg) !important; }
+}
+@media (min-width: 1025px) {
+  body #root .tw-layout-v4 .tw-v4-control.is-filtered { color: var(--tw-v4-blue); border-color: var(--tw-v4-blue); }
+  body #root .tw-layout-v4 .tw-v4-task-page .tw-v4-task-toolbar { margin-bottom: 24px; }
+  body #root .tw-layout-v4 .tw-v4-calendar-page .tw-v4-task-toolbar { margin-bottom: 14px; }
+  body #root .team-workspace.tw-layout-v4 .tw-v4-time-page > .tw-stat-strip > .tw-stat { padding: 11px 18px !important; min-height: 83px; }
+  body #root .tw-layout-v4 .tw-report-trend-card .tw-report-card-head > div:first-child { border-bottom: 2px solid var(--tw-v4-blue); padding-bottom: 8px; margin-bottom: -9px; }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-activity-icon { display: grid; place-items: center; }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-recent-activity .tw-mini-head { text-align: left; }
+  body #root .tw-layout-v4 .tw-v4-overview .tw-deadline { grid-template-columns: minmax(0,1fr) auto auto; }
+  body #root .tw-layout-v4 .tw-project-table { min-width: 900px; }
+  body #root .tw-layout-v4 .tw-v4-task-page .tw-task-table { min-width: 1040px; }
+  body #root .tw-layout-v4 .tw-v4-team-page .tw-v4-panel-tabs > button { display: inline-flex; align-items: center; gap: 8px; }
+  body #root .tw-layout-v4 .tw-file-filters > button.tw-v4-primary { padding: 0 16px !important; }
+  body #root .tw-layout-v4 .tw-file-filters > .tw-v4-primary { height: 42px; }
+}

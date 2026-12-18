@@ -1,5 +1,4 @@
 import './admin-reference.css';
-import ChartsAdminPanel from './ChartsAdminPanel';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -7,17 +6,13 @@ import {
   BadgeDollarSign,
   Bell,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheckBig,
-  CircleDollarSign,
   Clock3,
   CreditCard,
   Download,
   Filter,
-  PauseCircle,
-  ReceiptText,
   RefreshCw,
   RotateCcw,
   Search,
@@ -47,29 +42,6 @@ const STATUS_META = {
   past_due: { labelKey: "pastDue", color: "#f97316" },
   canceled: { labelKey: "canceled", color: "#64748b" },
   rescheduled: { labelKey: "rescheduled", color: "#7c3aed" },
-};
-
-const EXCEPTION_META = {
-  failed_payments: { key: "failedPayments", Icon: AlertTriangle },
-  past_due: { key: "pastDue", Icon: Clock3 },
-  rescheduled: { key: "rescheduled", Icon: CalendarDays },
-  needs_review: { key: "needsReview", Icon: Bell },
-  refund_pending: { key: "refundPending", Icon: RefreshCw },
-};
-
-const activityIcon = (kind) => {
-  switch (kind) {
-    case "payment_success":
-    case "renewed": return CircleCheckBig;
-    case "payment_failed":
-    case "past_due": return AlertTriangle;
-    case "billing_date_updated": return CalendarDays;
-    case "refund":
-    case "refund_pending": return RotateCcw;
-    case "paused": return PauseCircle;
-    case "canceled": return XCircle;
-    default: return ReceiptText;
-  }
 };
 
 const money = (v, c = "USD", locale) =>
@@ -151,7 +123,7 @@ function Modal({ title, onClose, children, wide = false, variant = "", locked = 
     };
     document.addEventListener("keydown", keydown);
     return () => { document.removeEventListener("keydown", keydown); if (previous?.isConnected) previous.focus?.(); };
-  }, []);
+  }, [variant]);
   return createPortal(
     <div className="abc-page abc-dialog-root abc-modal-overlay" onMouseDown={onClose}>
       <div className={`abc-modal ${wide ? "wide" : ""} ${variant ? "abc-modal-" + variant : ""}`} ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="abc-modal-title" onMouseDown={(e) => e.stopPropagation()}>
@@ -165,7 +137,6 @@ function Modal({ title, onClose, children, wide = false, variant = "", locked = 
 export default function AdminBillingCalendar() {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage || i18n.language || undefined;
-  const quickRef = useRef(null);
   const monthRequest = useRef(0), dayRequest = useRef(0), actionLock = useRef(false);
   const [reminder, setReminder] = useState(null);
   const [modalError, setModalError] = useState("");
@@ -176,7 +147,6 @@ export default function AdminBillingCalendar() {
   const [monthError, setMonthError] = useState("");
   const [dayError, setDayError] = useState("");
   const [nearby, setNearby] = useState({});
-  const [lastReadAt, setLastReadAt] = useState(null);
 
   const [month, setMonth] = useState(utcToday);
   const [selectedDate, setSelectedDate] = useState(utcToday);
@@ -184,16 +154,11 @@ export default function AdminBillingCalendar() {
   const [calendar, setCalendar] = useState({});
   const [overview, setOverview] = useState({});
   const [day, setDay] = useState({ summary: {}, customers: [], total: 0, page: 1, totalPages: 1 });
-  const [upcoming, setUpcoming] = useState([]);
-  const [activity, setActivity] = useState([]);
-  const [exceptions, setExceptions] = useState({});
   const [status, setStatus] = useState("all");
   const [calendarFilter, setCalendarFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [openMenu, setOpenMenu] = useState(null);
-  const [quickDate, setQuickDate] = useState("");
-  const [quickTime, setQuickTime] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -208,11 +173,8 @@ export default function AdminBillingCalendar() {
   const [newPlan, setNewPlan] = useState("solo");
   const [newCycle, setNewCycle] = useState("monthly");
   const [refundRow, setRefundRow] = useState(null);
-  const [refundTxn, setRefundTxn] = useState(null);
-  const [refundType, setRefundType] = useState("full");
-  const [refundItemId, setRefundItemId] = useState("");
-  const [refundAmount, setRefundAmount] = useState("");
-  const [refundReason, setRefundReason] = useState("requested_by_admin");
+  const [refundConfirm, setRefundConfirm] = useState(null);
+  const [refundNotice, setRefundNotice] = useState("");
   const [nuveiRefundRows, setNuveiRefundRows] = useState([]);
   const [refundSearch, setRefundSearch] = useState("");
   const [refundTotal, setRefundTotal] = useState(0);
@@ -248,19 +210,15 @@ export default function AdminBillingCalendar() {
     const request = ++monthRequest.current;
     try {
       const mk = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
-      const [m, o, u, a, e] = await Promise.allSettled([
+      const [m, o] = await Promise.allSettled([
         billingCalendarApi.month(mk),
         billingCalendarApi.overview(mk),
-        billingCalendarApi.upcoming({ limit: 5 }),
-        billingCalendarApi.activity({ limit: 5 }),
-        billingCalendarApi.exceptions(),
       ]);
       if (request !== monthRequest.current) return;
       const errors = [];
-      let monthData, overviewData;
       try {
         if (m.status === "rejected") throw m.reason;
-        monthData = checkBillingData(m.value, v => Array.isArray(v.days));
+        const monthData = checkBillingData(m.value, v => Array.isArray(v.days));
         const map = {};
         monthData.days.forEach(x => { map[x.date] = x; });
         setCalendar(map);
@@ -272,28 +230,17 @@ export default function AdminBillingCalendar() {
       }
       try {
         if (o.status === "rejected") throw o.reason;
-        overviewData = checkBillingData(o.value, v => ["monthlyRevenue","activeSubscriptions","mrrForecast","failedPayments","churnRate"].every(k => typeof v[k] === "number" && Number.isFinite(v[k])));
+        const overviewData = checkBillingData(o.value, v => ["monthlyRevenue","activeSubscriptions","mrrForecast","failedPayments","churnRate"].every(k => typeof v[k] === "number" && Number.isFinite(v[k])));
         setOverview(overviewData); setOverviewLoaded(true);
       } catch (err) {
         errors.push(err?.message || "Unable to load billing overview.");
         setOverview({}); setOverviewLoaded(false);
       }
-      // Don't display auxiliary results from a legacy data contract.
-      const compatible = Boolean(monthData && overviewData);
-      setUpcoming(compatible && u.status === "fulfilled" ? (u.value?.data || u.value || []) : []);
-      setActivity(compatible && a.status === "fulfilled" ? (a.value?.data || a.value || []) : []);
-      setExceptions(compatible && e.status === "fulfilled" ? (e.value || {}) : {});
-      if (compatible) {
-        for (const [name, result] of [["Upcoming billing days",u],["Recent activity",a],["Billing exceptions",e]]) {
-          if (result.status === "rejected") errors.push(name + ": " + (result.reason?.message || "Unable to load."));
-        }
-      }
-      if (compatible && !errors.length) setLastReadAt(monthData.readAt);
       setMonthError([...new Set(errors)].join(" · "));
     } catch (err) {
       if (request !== monthRequest.current) return;
       setMonthLoaded(false); setOverviewLoaded(false); setCalendar({}); setNearby({});
-      setOverview({}); setUpcoming([]); setActivity([]); setExceptions({});
+      setOverview({});
       setMonthError(err?.message || "Unable to load billing calendar.");
     }
   }, [month, t]);
@@ -352,34 +299,6 @@ export default function AdminBillingCalendar() {
   const statusKeys = (info) => Array.isArray(info?.statuses) ? info.statuses : Object.keys(info?.statuses || {});
   const calendarMatches = (info) => calendarFilter === "all" || statusKeys(info).includes(calendarFilter);
 
-  const doBulkReschedule = async () => {
-    if (!selectedRows.length || !quickDate || actionLock.current || selectedRows.some(r => !r.rescheduleEligible)) return;
-    const time = quickTime || "12:00";
-    const localDate = new Date(`${quickDate}T${time}:00Z`);
-    if (Number.isNaN(localDate.getTime())) return setError(t("adminBillingCalendar.errors.invalidDate", { defaultValue: "Invalid billing date/time." }));
-    const nextBilledAt = localDate.toISOString();
-    if (!window.confirm(t("adminBillingCalendar.confirm.bulkReschedule", {
-      defaultValue: `Reschedule ${selectedIds.length} subscription(s) to ${quickDate} at ${time}? The billing system must confirm the change.`,
-      count: selectedIds.length, date: quickDate, time,
-    }))) return;
-    actionLock.current = true; setBusy(true); setError("");
-    try {
-      const result = await billingCalendarApi.bulkReschedule({ subscriptionIds: selectedRows.map(r=>r.subscriptionId), entries:selectedRows.map(r=>({subscriptionId:r.subscriptionId,entryId:r.entryId,date:r.date,previousBilledAt:r.billingAt,previousAmount:expectedAmount(r)})), nextBilledAt });
-      if (result?.failed) {
-        setError(t("adminBillingCalendar.messages.reschedulePartial", { defaultValue: `${result.succeeded || 0} updated, ${result.failed} failed.`, succeeded: result.succeeded || 0, failed: result.failed }));
-      } else if (result?.success === true) {
-        showNotice("Billing schedule updated after confirmation.");
-      } else {
-        throw new Error("Billing change was not confirmed.");
-      }
-      setSelectedIds([]);
-      setQuickDate(""); setQuickTime("");
-      selectDate(new Date(quickDate + "T12:00:00"));
-      await loadMonth();
-    } catch (e) { setError(e?.message || "Reschedule failed."); }
-    finally { actionLock.current = false; setBusy(false); }
-  };
-
   const reminderRow = async (row) => {
     setOpenMenu(null); setModalError(""); setReminder(null);
     setModal({ type: "reminder" }); setModalLoading(true);
@@ -388,8 +307,9 @@ export default function AdminBillingCalendar() {
       const email = current?.billingEmail;
       const amount = expectedAmount(current);
       if (!email || amount == null || !current.billingAt) throw new Error("Billing email, amount or due date is missing.");
-      const due = dateTimeLabel(current.billingAt, locale);
-      setReminder({ row:current, email, subject: `Payment reminder for ${dateLabel(current.billingAt, locale, false)}`, message: `Hi ${current.customerName}, your expected payment of ${money(amount, current.currency || "USD", locale)} is due on ${due} UTC. Please contact us if you have any questions.` });
+      const due = dateLabel(current.billingAt, locale);
+      const dueText = current.status === "scheduled" || current.status === "rescheduled" ? "is scheduled for" : "was due on";
+      setReminder({ row:current, email, subject: `Payment reminder for ${dateLabel(current.billingAt, locale, false)}`, message: `Hi ${current.customerName}, your ${current.amountEstimated ? "expected payment" : "payment"} of ${money(amount, current.currency || "USD", locale)} ${dueText} ${due}. Please contact us if you have any questions.` });
     } catch (e) { setModalError(e.message || "Unable to load billing details."); }
     finally { setModalLoading(false); }
   };
@@ -420,25 +340,6 @@ export default function AdminBillingCalendar() {
     return { ...result, row };
   };
 
-  const bulkRetry = async () => {
-    const eligible = selectedRows.filter((r) => r.retryEligible);
-    if (!eligible.length) return setError(t("adminBillingCalendar.messages.noRetryEligible", { defaultValue: "None of the selected rows are failed or past due." }));
-    setBusy(true); setError("");
-    const results = [];
-    for (const row of eligible) {
-      try { results.push(await retryRow(row, true)); }
-      catch (e) { results.push({ row, error: e?.message || "failed" }); }
-    }
-    setBusy(false);
-    const manualUnsupported = results.filter((r) => r.automaticRetryManagedByPaddle);
-    if (manualUnsupported.length) {
-      setModal({ type: "retry-results", data: results });
-    } else {
-      showNotice(t("adminBillingCalendar.messages.retryRequested", { defaultValue: "Retry request completed." }));
-    }
-    await refreshAll();
-  };
-
   const exportSelected = () => {
     if (!selectedRows.length) return;
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -452,27 +353,6 @@ export default function AdminBillingCalendar() {
     URL.revokeObjectURL(url);
   };
 
-  const openAllUpcoming = async () => {
-    setModalLoading(true); setModal({ type: "upcoming", data: [] });
-    try { const r = await billingCalendarApi.upcoming({ limit: 90 }); setModal({ type: "upcoming", data: r?.data || r || [] }); }
-    catch (e) { setError(e?.message || "Unable to load upcoming billing days."); setModal(null); }
-    finally { setModalLoading(false); }
-  };
-
-  const openAllActivity = async () => {
-    setModalLoading(true); setModal({ type: "activity", data: [] });
-    try { const r = await billingCalendarApi.activity({ limit: 100 }); setModal({ type: "activity", data: r?.data || r || [] }); }
-    catch (e) { setError(e?.message || "Unable to load billing activity."); setModal(null); }
-    finally { setModalLoading(false); }
-  };
-
-  const openExceptions = async (type = "all") => {
-    setModalLoading(true); setModal({ type: "exceptions", exceptionType: type, data: [] });
-    try { const r = await billingCalendarApi.exceptionRecords({ type, limit: 200 }); setModal({ type: "exceptions", exceptionType: type, data: r?.data || [] }); }
-    catch (e) { setError(e?.message || "Unable to load billing exceptions."); setModal(null); }
-    finally { setModalLoading(false); }
-  };
-
   const openCustomer = async (customerId) => {
     if (!customerId) return;
     setModalLoading(true); setModal({ type: "customer" }); setCustomerDetail(null);
@@ -480,8 +360,6 @@ export default function AdminBillingCalendar() {
     catch (e) { setError(e?.message || "Unable to load customer."); setModal(null); }
     finally { setModalLoading(false); }
   };
-
-  const openActivity = (item) => setModal({ type: "activity-detail", data: item });
 
   const openReschedule = (row) => {
     if (!row.rescheduleEligible) return;
@@ -568,26 +446,47 @@ export default function AdminBillingCalendar() {
 
   const openRefund = async (row) => {
     if (!row?.customerId) { setError("This payment has no confirmed customer identity. Use the global Refund Payment search."); return; }
-    setOpenMenu(null); setRefundRow(row); setRefundSearch(""); setModalError("");
+    setOpenMenu(null); setRefundRow(row); setRefundConfirm(null); setRefundNotice(""); setRefundSearch(""); setModalError("");
     setModal({ type: "nuveiRefund" });
     await loadNuveiRefunds({ userId: row.customerId });
   };
 
   const openRefundSearch = async () => {
-    setRefundRow(null); setRefundSearch(""); setModalError(""); setError(""); setModal({ type: "nuveiRefund" });
+    setRefundRow(null); setRefundConfirm(null); setRefundNotice(""); setRefundSearch(""); setModalError(""); setError(""); setModal({ type: "nuveiRefund" });
     await loadNuveiRefunds();
   };
 
-  const submitNuveiRefund = async (tx) => {
-    const remaining = Number((Number(tx?.amount || 0) - Number(tx?.refundedAmount || 0)).toFixed(2));
-    if (actionLock.current || modalLoading || !tx?.transactionId || tx.refundEligible !== true || !(remaining > 0)) return;
-    if (!window.confirm(`Refund ${money(remaining, tx.currency || "USD", locale)} for ${tx.transactionId}?\n\nThis action is sent to Nuvei and updates the Cortexa transaction record.`)) return;
-    actionLock.current = true; setBusy(true); setModalError("");
+  const remainingRefund = (tx) => Number((Number(tx?.amount || 0) - Number(tx?.refundedAmount || 0)).toFixed(2));
+  const canRefund = (tx) => Boolean(tx?.id != null && tx.transactionId && tx.refundEligible === true && Number.isFinite(remainingRefund(tx)) && remainingRefund(tx) > 0);
+
+  const openRefundConfirm = (tx) => {
+    if (actionLock.current || modalLoading || !refundLoaded || !canRefund(tx)) return;
+    setRefundConfirm(tx); setModalError(""); setRefundNotice("");
+    setModal({ type: "refund-confirm" });
+  };
+
+  const cancelRefundConfirm = () => {
+    if (actionLock.current) return;
+    setRefundConfirm(null); setModalError("");
+    setModal({ type: "nuveiRefund" });
+  };
+
+  const submitNuveiRefund = async () => {
+    if (actionLock.current || modalLoading) return;
+    // Revalidate the selected transaction against the current loaded history.
+    const tx = nuveiRefundRows.find(row => row.id === refundConfirm?.id && row.transactionId === refundConfirm?.transactionId);
+    if (!refundLoaded || !canRefund(tx) || remainingRefund(tx) !== remainingRefund(refundConfirm)) {
+      setModalError("Payment details changed. Return to payment history and refresh before refunding.");
+      return;
+    }
+    const remaining = remainingRefund(tx);
+    actionLock.current = true; setBusy(true); setModalError(""); setRefundNotice(""); setRefundConfirm(null);
+    setModal({ type: "nuveiRefund" });
     try {
       const result = await nuveiRefund(tx.transactionId, remaining);
       if (result?.ok !== true) throw new Error(result?.message || "Nuvei did not confirm this refund. Verify the provider before retrying.");
-      showNotice(`${result.message || "Refund processed."} Transaction ${tx.transactionId}`);
       await loadNuveiRefunds(refundQuery);
+      setRefundNotice(`${result.message || "Refund processed."} Transaction ${tx.transactionId}`);
       await refreshAll();
     } catch (e) {
       // Refresh the history even if the outcome is uncertain; do not keep a
@@ -643,6 +542,7 @@ export default function AdminBillingCalendar() {
                 <div className="abc-filter-search"><label htmlFor="abc-day-search">Search selected day</label><div><Search size={15}/><input id="abc-day-search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t("adminBillingCalendar.searchCustomers")}/></div></div>
                 <button type="button" onClick={() => { setSearch(""); setStatus("all"); setCalendarFilter("all"); setFilterOpen(false); }}>Clear filters</button>
                 <button type="button" className="abc-history-link" onClick={() => { setFilterOpen(false); openRefundSearch(); }}><RotateCcw /> Search older Nuvei payments</button>
+                <button type="button" disabled={busy} onClick={() => { setFilterOpen(false); refreshAll(); }}><RefreshCw size={15}/> Refresh billing data</button>
               </div>}
             </div>
           </div>
@@ -681,58 +581,33 @@ export default function AdminBillingCalendar() {
       </aside>
     </section>
 
-    <details className="abc-extra"><summary>Billing activity &amp; bulk actions <ChevronDown size={17}/></summary>
-    <section className="abc-bottom">
-      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.upcomingBillingDays")}</h3><button onClick={openAllUpcoming}>{t("adminBillingCalendar.viewAll")} →</button></header>{(upcoming || []).map((x) => <button key={x.date} className="abc-row abc-upcoming" onClick={() => selectDate(new Date(`${x.date}T12:00:00`))}><span>{x.label || x.date}</span><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small><b>{totalLabel(x,locale)}</b></button>)}</article>
-
-      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.recentActivity")}</h3><button onClick={openAllActivity}>{t("adminBillingCalendar.viewAll")} →</button></header>{(activity || []).map((x, i) => { const Icon = activityIcon(x.kind); return <button key={x.id || i} className={`abc-row abc-activity tone-${x.kind || "default"}`} onClick={() => openActivity(x)}><i><Icon /></i><span><b>{x.title}</b><small>{x.customerName}</small></span><time>{x.timeAgo}</time><strong>{x.amountLabel}</strong></button>; })}</article>
-
-      <article className="abc-card"><header><h3>{t("adminBillingCalendar.sections.billingExceptions")}</h3><button onClick={() => openExceptions("all")}>{t("adminBillingCalendar.viewAll")} →</button></header>{Object.entries(EXCEPTION_META).map(([key, meta]) => { const countKey = meta.key === "failedPayments" ? "failedPayments" : meta.key; const count = exceptions[countKey]; const Icon = meta.Icon; return <button key={key} className={`abc-row abc-ex-row tone-${key}`} onClick={() => openExceptions(key)}><i><Icon /></i><span>{t(`adminBillingCalendar.exceptions.${meta.key}`)}</span><b>{count == null ? "—" : Number(count).toLocaleString(locale)}</b></button>; })}</article>
-
-      <article className="abc-card abc-bulk"><header><h3>{t("adminBillingCalendar.sections.bulkActions")} <span>({selectedIds.length} {t("adminBillingCalendar.selected", { defaultValue: "selected" })})</span></h3></header><div className="abc-bulk-buttons">
-        <button disabled={!selectedRows.length || selectedRows.some(r=>!r.rescheduleEligible) || busy} onClick={() => quickRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}><CalendarDays />{t("adminBillingCalendar.actions.reschedule")}</button>
-        <button disabled={selectedRows.length !== 1 || busy || !selectedRows[0]?.reminderEligible} onClick={bulkReminder}><Send />{t("adminBillingCalendar.actions.sendReminder")}</button>
-        <button disabled={!selectedRows.some(r=>r.retryEligible) || busy} onClick={bulkRetry}><RefreshCw />{t("adminBillingCalendar.actions.retryFailed")}</button>
-        <button disabled={!selectedIds.length || busy} onClick={exportSelected}><Download />{t("adminBillingCalendar.actions.exportList")}</button>
-      </div><div className="abc-quick" ref={quickRef}><h4>{t("adminBillingCalendar.quickReschedule")}</h4><div><span>{t("adminBillingCalendar.moveSelectedTo")}</span><input type="date" value={quickDate} onChange={(e) => setQuickDate(e.target.value)} /><input type="time" value={quickTime} onChange={(e) => setQuickTime(e.target.value)} /><button disabled={!selectedRows.length || selectedRows.some(r=>!r.rescheduleEligible) || !quickDate || busy} onClick={doBulkReschedule}>{t("adminBillingCalendar.actions.reschedule")}</button></div><small>Billing provider confirmation is required. Dates are UTC.</small></div></article>
-    </section>
-
-    <footer className="abc-footer"><div><CircleDollarSign />{monthError || dayError ? "Billing data unavailable or incomplete" : monthLoaded && overviewLoaded && dayLoaded ? "Live billing data · UTC" : "Loading billing data · UTC"}</div><div className="abc-sync-detail"><span className={monthError || dayError || !monthLoaded || !overviewLoaded || !dayLoaded ? "abc-sync-warning" : ""} /> <small>Last recorded change: {dateTimeLabel(overview.lastSyncAt, locale)} UTC · Last successful refresh: {dateTimeLabel(lastReadAt, locale)} UTC</small><button aria-label="Refresh billing data" onClick={refreshAll}><RefreshCw /></button></div></footer>
-
-    </details>
-
-    {modal && <Modal variant={modal.type} locked={busy || modalLoading} wide={["upcoming", "activity", "exceptions", "customer", "nuveiRefund"].includes(modal.type)} title={
-      modal.type === "upcoming" ? t("adminBillingCalendar.sections.upcomingBillingDays") :
-      modal.type === "activity" ? t("adminBillingCalendar.sections.recentActivity") :
-      modal.type === "exceptions" ? t("adminBillingCalendar.sections.billingExceptions") :
+    {modal && <Modal variant={modal.type} locked={busy || modalLoading} wide={["customer", "nuveiRefund"].includes(modal.type)} title={
       modal.type === "customer" ? t("adminBillingCalendar.actions.viewCustomer") :
       modal.type === "reschedule" ? "Reschedule payment" :
       modal.type === "reminder" ? "Send payment reminder" :
       modal.type === "change-plan" ? t("adminBillingCalendar.actions.changePlan") :
       modal.type === "nuveiRefund" ? "Refund Payment" :
-      modal.type === "refund" ? t("adminBillingCalendar.actions.refund") :
-      modal.type === "retry-results" ? t("adminBillingCalendar.actions.retryFailed") : "Activity"
+      modal.type === "refund-confirm" ? "Refund payment" :
+      "Payment details"
     } onClose={() => { if (!busy && !modalLoading) setModal(null); }}>
       {modalLoading && <div className="abc-modal-loading">{t("common.loading")}</div>}
 
-      {modal.type === "upcoming" && !modalLoading && <div className="abc-modal-list">{(modal.data || []).map((x) => <button key={x.date} onClick={() => { setModal(null); selectDate(new Date(`${x.date}T12:00:00`)); }}><CalendarDays /><span><b>{x.label || x.date}</b><small>{x.customerCount} {t("adminBillingCalendar.customers", { defaultValue: "customers" })}</small></span><strong>{totalLabel(x,locale)}</strong><ChevronRight /></button>)}</div>}
-
-      {modal.type === "activity" && !modalLoading && <div className="abc-modal-list">{(modal.data || []).map((x) => { const Icon = activityIcon(x.kind); return <button key={x.id} onClick={() => openActivity(x)}><Icon /><span><b>{x.title}</b><small>{x.customerName} · {x.timeAgo}</small></span><strong>{x.amountLabel}</strong><ChevronRight /></button>; })}</div>}
-
-      {modal.type === "activity-detail" && <div className="abc-detail-grid"><label>{t("adminBillingCalendar.table.customer")}</label><b>{modal.data?.customerName || "—"}</b><label>Activity</label><b>{modal.data?.title || "—"}</b><label>Time</label><b>{dateTimeLabel(modal.data?.happenedAt, locale)}</b><label>Transaction</label><b>{modal.data?.transactionId || "—"}</b><label>Subscription</label><b>{modal.data?.paddleSubscriptionId || modal.data?.subscriptionId || "—"}</b>{modal.data?.fromBilledAt && <><label>Previous billing</label><b>{dateTimeLabel(modal.data.fromBilledAt, locale)}</b></>}{modal.data?.toBilledAt && <><label>New billing</label><b>{dateTimeLabel(modal.data.toBilledAt, locale)}</b></>} {modal.data?.customerId && <button className="abc-primary" onClick={() => openCustomer(modal.data.customerId)}>{t("adminBillingCalendar.actions.viewCustomer")}</button>}</div>}
-
-      {modal.type === "exceptions" && !modalLoading && <div className="abc-modal-list">{!(modal.data || []).length && <p className="abc-empty">{t("common.noData")}</p>}{(modal.data || []).map((r, i) => { const meta = EXCEPTION_META[r.exceptionType] || EXCEPTION_META.needs_review; const Icon = meta.Icon; return <button key={r.recordId || i} onClick={() => { if (r.toBilledAt) { setModal(null); selectDate(new Date(r.toBilledAt)); } else if (r.customerId) openCustomer(r.customerId); }}><Icon /><span><b>{t(`adminBillingCalendar.exceptions.${meta.key}`)}</b><small>{r.customerName} · {r.status || ""}</small></span><strong>{r.amount != null ? money(r.amount, r.currency || "USD", locale) : ""}</strong><ChevronRight /></button>; })}</div>}
-
       {modal.type === "customer" && !modalLoading && customerDetail && <div className="abc-customer-detail"><section><h4>{customerDetail.customer?.name || customerDetail.customer?.email}</h4><p>{customerDetail.customer?.email}</p><p>{customerDetail.customer?.phone || ""}</p></section><div className="abc-detail-grid"><label>Plan</label><b>{customerDetail.subscription?.plan || customerDetail.customer?.plan_label || "—"}</b><label>{t("common.status")}</label><b>{customerDetail.subscription?.status || customerDetail.customer?.status || "—"}</b><label>Next billing</label><b>{dateTimeLabel(customerDetail.subscription?.nextBillingDate, locale)}</b><label>Paddle subscription</label><b>{customerDetail.subscription?.paddleSubscriptionId || "—"}</b></div><h4>Payments</h4><div className="abc-mini-table">{(customerDetail.payments || []).slice(0, 10).map((p) => <div key={p.id}><span>{dateTimeLabel(p.payment_date || p.created_at, locale)}</span><b>{money(p.amount, p.currency || "USD", locale)}</b><em>{p.status}</em></div>)}</div></div>}
 
-      {modalError && ["reschedule", "reminder", "nuveiRefund"].includes(modal.type) && <div role="alert" className="abc-error">{modalError}</div>}
+      {modalError && ["reschedule", "reminder", "nuveiRefund", "refund-confirm"].includes(modal.type) && <div role="alert" className="abc-error">{modalError}</div>}
       {modal.type === "reschedule" && <div className="abc-form abc-payment-form">
         <div className="abc-payment-summary abc-reschedule-summary">
           <b>{rescheduleRow?.customerName}</b><b>{expectedAmount(rescheduleRow) == null ? "—" : money(expectedAmount(rescheduleRow), rescheduleRow?.currency || "USD", locale)}</b>
         </div>
         <div className="abc-current-date"><span>Current date</span><b title={dateTimeLabel(rescheduleRow?.billingAt, locale) + " UTC"}>{dateLabel(rescheduleRow?.billingAt, locale)}</b></div>
-        <label htmlFor="abc-new-date">New date <small>(UTC)</small></label>
-        <input id="abc-new-date" type="date" min={ymd(utcToday())} value={rescheduleDate} onChange={e => setRescheduleDate(e.target.value)} title={`Current billing time ${rescheduleTime} UTC is retained`} />
+        <label htmlFor="abc-new-date">New date</label>
+        <div className="abc-date-field">
+          <CalendarDays aria-hidden="true" />
+          <span className="abc-date-field-display" aria-hidden="true">{rescheduleDate ? dateLabel(rescheduleDate, locale) : "Choose date"}</span>
+          <input id="abc-new-date" type="date" aria-label="New billing date (UTC)" min={ymd(utcToday())} value={rescheduleDate} disabled={busy}
+            onChange={e => setRescheduleDate(e.target.value)} onClick={e => { try { if (typeof e.currentTarget.showPicker === "function") { e.currentTarget.showPicker(); e.preventDefault(); } } catch { /* native input fallback */ } }}
+            title={`Current billing time ${rescheduleTime} UTC is retained`} />
+        </div>
         {rescheduleRow?.provider === "ecuador_bank" && <small>Manual collection date only. This does not extend paid access or initiate a payment.</small>}
         <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={() => setModal(null)}>Cancel</button><button type="button" className="abc-primary" disabled={!rescheduleDate || !rescheduleRow?.subscriptionId || busy} onClick={saveSingleReschedule}>Confirm reschedule</button></div>
       </div>}
@@ -750,20 +625,28 @@ export default function AdminBillingCalendar() {
 
       {modal.type === "change-plan" && <div className="abc-form"><p>{changePlanRow?.customerName}</p><label>Plan</label><select value={newPlan} onChange={(e) => setNewPlan(e.target.value)}><option value="solo">Solo</option><option value="business">Business</option><option value="scale">Scale</option></select><label>Billing cycle</label><select value={newCycle} onChange={(e) => setNewCycle(e.target.value)}><option value="monthly">Monthly</option><option value="annual">Annual</option></select><button className="abc-primary" disabled={busy} onClick={saveChangePlan}>{t("adminBillingCalendar.actions.changePlan")}</button></div>}
 
+      {modal.type === "refund-confirm" && refundConfirm && <div className="abc-form abc-payment-form">
+        <div className="abc-payment-summary abc-reschedule-summary">
+          <b>{refundConfirm.customerName || refundConfirm.customerEmail || "Customer"}</b><b>{money(remainingRefund(refundConfirm), refundConfirm.currency || "USD", locale)}</b>
+        </div>
+        <div className="abc-current-date"><span>Transaction</span><b>{refundConfirm.transactionId}</b></div>
+        <p className="abc-refund-confirm-copy">Refund the remaining amount through Nuvei? The original payment will be updated only after provider confirmation.</p>
+        <div className="abc-payment-actions abc-dialog-actions"><button type="button" disabled={busy} onClick={cancelRefundConfirm}>Cancel</button><button type="button" className="abc-primary" disabled={busy || !canRefund(refundConfirm)} onClick={submitNuveiRefund}>Confirm refund</button></div>
+      </div>}
+
       {modal.type === "nuveiRefund" && <div className="abc-form abc-refund-form">
+        {refundNotice && <div className="abc-refund-notice" role="status">{refundNotice}</div>}
         {!refundRow && <><label htmlFor="abc-refund-search">Search Nuvei payments</label><form className="abc-search" onSubmit={e => { e.preventDefault(); if (!modalLoading && !busy) loadNuveiRefunds({ search: refundSearch }); }}><div><Search /><input id="abc-refund-search" value={refundSearch} maxLength={200} onChange={(e) => setRefundSearch(e.target.value)} placeholder="Transaction ID, customer name, email or reference" /></div><button type="submit" disabled={modalLoading || busy}>Search</button></form></>}
         {refundRow && <p><b>{refundRow.customerName}</b> — select a successful Nuvei transaction to refund.</p>}
         {!modalLoading && !refundLoaded && <p>Payment history could not be loaded. <button disabled={busy} onClick={() => loadNuveiRefunds(refundQuery)}>Retry</button></p>}
         {!modalLoading && refundLoaded && (nuveiRefundRows.length === 0 ? <p>No Nuvei payments found for this search.</p> : <div className="abc-refund-list">{nuveiRefundRows.map((tx) => {
-          const remaining = Number((Number(tx.amount || 0) - Number(tx.refundedAmount || 0)).toFixed(2));
-          const eligible = tx.refundEligible === true && remaining > 0;
-          return <div className="abc-refund-row" key={tx.id}><div><b>{tx.transactionId || "No provider transaction ID"}</b><small>{tx.customerName || tx.customerEmail || "Customer"} · {dateTimeLabel(tx.createdAt, locale)} UTC</small><small>{tx.kind} · {tx.status}{tx.reference ? " · " + tx.reference : ""}</small></div><strong>{tx.amount == null ? "—" : money(tx.amount, tx.currency || "USD", locale)}</strong>{eligible ? <button className="abc-primary" disabled={busy} onClick={() => submitNuveiRefund(tx)}>Refund {money(remaining, tx.currency || "USD", locale)}</button> : <span>{tx.status}</span>}</div>;
+          const remaining = remainingRefund(tx);
+          const eligible = canRefund(tx);
+          return <div className="abc-refund-row" key={tx.id}><div><b>{tx.transactionId || "No provider transaction ID"}</b><small>{tx.customerName || tx.customerEmail || "Customer"} · {dateTimeLabel(tx.createdAt, locale)} UTC</small><small>{tx.kind} · {tx.status}{tx.reference ? " · " + tx.reference : ""}</small></div><strong>{tx.amount == null ? "—" : money(tx.amount, tx.currency || "USD", locale)}</strong>{eligible ? <button className="abc-primary" disabled={busy} onClick={() => openRefundConfirm(tx)}>Refund {money(remaining, tx.currency || "USD", locale)}</button> : <span>{tx.status}</span>}</div>;
         })}</div>)}
         {!modalLoading && refundLoaded && refundTotal > 0 && <div className="abc-refund-pagination"><span>{refundQuery.offset + 1}–{Math.min(refundQuery.offset + nuveiRefundRows.length, refundTotal)} of {refundTotal} payments</span><button disabled={busy || !refundQuery.offset} onClick={() => loadNuveiRefunds({...refundQuery, offset: Math.max(0, refundQuery.offset-refundPageSize)})}>Previous</button><button disabled={busy || refundQuery.offset+refundPageSize >= refundTotal} onClick={() => loadNuveiRefunds({...refundQuery, offset:refundQuery.offset+refundPageSize})}>Next</button></div>}
       </div>}
 
-      {modal.type === "retry-results" && <div className="abc-modal-list">{(modal.data || []).map((r, i) => <div className="abc-retry-row" key={i}><span><b>{r.row?.customerName}</b><small>{r.error || r.message || "Paddle automatic recovery is active."}</small></span>{r.updatePaymentMethodUrl && <button onClick={() => window.open(r.updatePaymentMethodUrl, "_blank", "noopener,noreferrer")}>Open secure payment update</button>}</div>)}</div>}
     </Modal>}
-  <details className="abc-extra abc-charts-extra"><summary>Cortexa Charts Billing Calendar <ChevronDown size={17}/></summary><div className="apr-charts-calendar"><ChartsAdminPanel mode="calendar" /></div></details>
 </div>;
 }
