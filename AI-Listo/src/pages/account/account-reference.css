@@ -8,7 +8,7 @@
 .crm-account-reference *, .crm-account-reference *::before, .crm-account-reference *::after {box-sizing:border-box;}
 .crm-account-reference h1 {margin:0 0 0; font-size:clamp(28px,2.5vw,34px);font-weight:700;line-height:1.2;letter-spacing:-.6px;color:var(--car-ink);}
 .crm-account-reference h2 {font-size:21px;font-weight:650;line-height:1.25;margin:0 0 16px;color:var(--car-ink);}
-.car-card {padding:20px 23px;border:1px solid var(--car-line);border-radius:13px;background:var(--car-card);min-width:0;}
+.car-card {padding:20px 23px!important;border:1px solid var(--car-line);border-radius:13px;background:var(--car-card);min-width:0;text-align: left;}
 .car-muted {color:var(--car-muted);font-size:15px;margin:0;line-height:1.5;}
 .car-small {font-size:12px;margin-top:10px;}
 .car-profile-top {display:flex;align-items:center;gap:24px;min-height:82px;padding:0 0 17px;border-bottom:1px solid var(--car-line);flex-wrap:wrap;}
