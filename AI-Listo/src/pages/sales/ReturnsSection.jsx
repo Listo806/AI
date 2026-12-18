@@ -49,9 +49,11 @@ const columns = [
   { header: "Created", render: (r) => formatDate(r.createdAt) },
 ];
 
-export default function ReturnsSection() {
+export default function ReturnsSection({ searchRequest, onChanged }) {
   return (
     <SalesRecordSection
+      searchRequest={searchRequest}
+      onChanged={onChanged}
       title="Returns"
       subtitle="Create, manage and track all your returns"
       newLabel="New Return"

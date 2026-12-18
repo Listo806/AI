@@ -6,6 +6,8 @@ import {
   Trash2,
   FileText,
   Search,
+  Plus,
+  X,
 } from "lucide-react";
 import insuranceApi from "../../api/insuranceApi";
 import PolicyPicker from "./PolicyPicker";
@@ -29,11 +31,13 @@ function fmtDate(v) {
   return isNaN(d.getTime()) ? "-" : d.toLocaleDateString("en-US");
 }
 
-export default function DocumentsSection() {
+export default function DocumentsSection({ searchRequest, onChanged }) {
   const [docs, setDocs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState("");
@@ -43,26 +47,50 @@ export default function DocumentsSection() {
   const [uploading, setUploading] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const fileInputRef = useRef(null);
+  const uploadDialogRef = useRef(null);
+  const listRequest = useRef(0);
+  const latestSearch = useRef(search);
+  latestSearch.current = search;
 
-  const load = async (searchTerm = search) => {
+  useEffect(() => {
+    const dialog = uploadDialogRef.current;
+    if (!uploadOpen || !dialog) return undefined;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [uploadOpen]);
+
+  const load = async (searchTerm = latestSearch.current) => {
+    const requestId = ++listRequest.current;
+    setLoading(true);
+    setError("");
     try {
       const res = await insuranceApi.listDocuments({
-        search: searchTerm || undefined,
+        search: searchTerm.trim() || undefined,
         limit: 100,
       });
-      setDocs(res?.data || []);
-      setError("");
+      if (requestId === listRequest.current) setDocs(res?.data || []);
     } catch {
-      setError("Could not load documents.");
+      if (requestId === listRequest.current) setError("Could not load documents.");
     } finally {
-      setLoading(false);
+      if (requestId === listRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load();
+    if (searchRequest?.tab === "Documents") setSearch(searchRequest.query || "");
+  }, [searchRequest]);
+
+  // Update the list as the search changes, and discard stale responses.
+  useEffect(() => {
+    const timer = setTimeout(() => load(search), 250);
+    return () => {
+      clearTimeout(timer);
+      ++listRequest.current;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [search]);
 
   const resetForm = () => {
     setFile(null);
@@ -70,16 +98,29 @@ export default function DocumentsSection() {
     setDocType("Policy");
     setPolicy(null);
     setNotes("");
+    setUploadError("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const closeUpload = () => {
+    if (uploading) return;
+    resetForm();
+    uploadDialogRef.current?.close();
+    setUploadOpen(false);
+  };
+
   const upload = async () => {
+    if (uploading) return;
     if (!file) {
-      setError("Choose a file to upload.");
+      setUploadError("Choose a file to upload.");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      setUploadError("The file must be 20MB or smaller.");
       return;
     }
     setUploading(true);
-    setError("");
+    setUploadError("");
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -89,9 +130,12 @@ export default function DocumentsSection() {
       if (notes.trim()) fd.append("notes", notes.trim());
       await insuranceApi.uploadDocument(fd);
       resetForm();
+      uploadDialogRef.current?.close();
+      setUploadOpen(false);
+      onChanged?.();
       await load();
     } catch (e) {
-      setError(e?.message || "Upload failed.");
+      setUploadError(e?.message || "Upload failed.");
     } finally {
       setUploading(false);
     }
@@ -134,81 +178,76 @@ export default function DocumentsSection() {
   };
 
   return (
-    <section className="insurance-ws-policies">
-      <div className="insurance-ws-section-head">
-        <div>
-          <h2>Documents</h2>
-          <p>Store and share policy, claim and client files. Private to your account.</p>
-        </div>
-        <button className="insurance-ws-icon-btn" onClick={() => load()} title="Refresh">
-          <RefreshCw size={16} />
-        </button>
+    <section className="insurance-ws-policies iw-v4-documents">
+      <div className="iw-v4-toolbar iw-v4-simple-toolbar">
+        <form className="iw-v4-search" onSubmit={e=>{e.preventDefault();load(search);}}>
+          <Search size={18}/><input aria-label="Search documents" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search documents..."/>
+        </form>
+        <div className="iw-v4-toolbar-actions"><button type="button" className="iw-v4-refresh" title="Refresh documents" aria-label="Refresh documents" onClick={()=>load()}><RefreshCw size={20}/></button>
+        <button type="button" className="iw-v4-primary" aria-haspopup="dialog" onClick={()=>{resetForm();setUploadOpen(true);}}><Plus size={18}/> Upload Document</button></div>
       </div>
+      {error && <div className="insurance-doc-mobile-error" role="alert" style={ST.error}>{error}</div>}
 
-      {error && <div className="insurance-doc-mobile-error" style={ST.error}>{error}</div>}
-
-      {/* Upload card */}
-      <div className="insurance-doc-mobile-upload-card" style={ST.uploadCard}>
-        <div className="insurance-doc-mobile-upload-row" style={ST.uploadRow}>
-          <label className="insurance-doc-mobile-file-label" style={ST.fileLabel}>
-            <UploadCloud size={16} />
-            <span>{file ? file.name : "Choose file"}</span>
-            <input
-              ref={fileInputRef}
-              type="file"
-              style={{ display: "none" }}
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
-            />
-          </label>
-          <input
-            className="insurance-doc-mobile-input" style={ST.input}
-            placeholder="Title (optional)"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <select className="insurance-doc-mobile-select" style={ST.select} value={docType} onChange={(e) => setDocType(e.target.value)}>
-            {DOC_TYPES.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-        </div>
-        <div className="insurance-doc-mobile-upload-row" style={ST.uploadRow}>
-          <div className="insurance-doc-mobile-policy-picker" style={{ flex: 1, minWidth: 220 }}>
-            <PolicyPicker value={policy} onChange={setPolicy} />
+      {/* A real modal: never insert an upload card into the document list. */}
+      {uploadOpen && (
+        <dialog
+          ref={uploadDialogRef}
+          className="iw-v41-doc-dialog"
+          aria-labelledby="iw-v41-upload-title"
+          onCancel={(event) => { event.preventDefault(); closeUpload(); }}
+        >
+          <div className="iw-v41-doc-dialog-head">
+            <h2 id="iw-v41-upload-title">Upload Document</h2>
+            <button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={closeUpload}><X size={20}/></button>
           </div>
-          <input
-            className="insurance-doc-mobile-input insurance-doc-mobile-notes" style={{ ...ST.input, flex: 1 }}
-            placeholder="Notes (optional)"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <button className="insurance-doc-mobile-upload-btn" style={ST.uploadBtn} disabled={uploading || !file} onClick={upload}>
-            {uploading ? "Uploading…" : "Upload"}
-          </button>
-        </div>
-        <small className="insurance-doc-mobile-hint" style={ST.hint}>PDF, Word, Excel, CSV, text or images. Up to 20MB.</small>
-      </div>
-
-      {/* Search */}
-      <div className="insurance-doc-mobile-search" style={ST.searchWrap}>
-        <Search size={14} style={{ color: "#94a3b8" }} />
-        <input
-          className="insurance-doc-mobile-search-input" style={ST.searchInput}
-          placeholder="Search documents..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && load(search)}
-        />
-        <button className="insurance-doc-mobile-search-btn" style={ST.searchBtn} onClick={() => load(search)}>Search</button>
-      </div>
+          <div className="iw-v41-doc-dialog-content">
+            {uploadError && <p className="iw-v41-doc-error" role="alert">{uploadError}</p>}
+            <div className="iw-v41-doc-form">
+              <label className="iw-v41-doc-file iw-v41-doc-field">
+                <span>File</span>
+                <span className="iw-v41-doc-file-control">
+                  <UploadCloud size={19} aria-hidden="true"/>
+                  <span>{file ? file.name : "Choose file"}</span>
+                  <input ref={fileInputRef} aria-label="Choose document file" type="file"
+                    disabled={uploading} accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,image/*"
+                    onChange={e=>{setFile(e.target.files?.[0] || null);setUploadError("");}}/>
+                </span>
+                <small>PDF, Word, Excel, CSV, text or images. Up to 20MB.</small>
+              </label>
+              <label className="iw-v41-doc-field">
+                <span>Title (optional)</span>
+                <input type="text" placeholder="Document title" value={title} disabled={uploading} onChange={e=>setTitle(e.target.value)}/>
+              </label>
+              <label className="iw-v41-doc-field">
+                <span>Document type</span>
+                <select value={docType} disabled={uploading} onChange={e=>setDocType(e.target.value)}>
+                  {DOC_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
+                </select>
+              </label>
+              <div className="iw-v41-doc-field iw-v41-doc-full">
+                <span>Linked policy (optional)</span>
+                <fieldset disabled={uploading} className="iw-v41-doc-policy"><PolicyPicker value={policy} onChange={setPolicy} placeholder="Search policies to attach this document to..."/></fieldset>
+              </div>
+              <label className="iw-v41-doc-field iw-v41-doc-full">
+                <span>Notes (optional)</span>
+                <textarea rows={2} value={notes} disabled={uploading} onChange={e=>setNotes(e.target.value)} placeholder="Notes"/>
+              </label>
+            </div>
+          </div>
+          <div className="iw-v41-doc-dialog-actions">
+            <button type="button" className="iw-v41-doc-cancel" onClick={closeUpload} disabled={uploading}>Cancel</button>
+            <button type="button" className="iw-v41-doc-submit" onClick={upload} disabled={uploading || !file}>{uploading ? "Uploading…" : "Upload Document"}</button>
+          </div>
+        </dialog>
+      )}
 
       {/* List */}
       {loading ? (
         <p style={{ color: "#64748b", fontSize: 14 }}>Loading…</p>
-      ) : docs.length === 0 ? (
+      ) : error && docs.length === 0 ? null : docs.length === 0 ? (
         <div className="insurance-doc-mobile-empty" style={ST.empty}>
-          <FileText size={22} style={{ color: "#cbd5e1" }} />
-          <p>No documents yet. Upload your first file above.</p>
+          <FileText size={64} strokeWidth={1.65} aria-hidden="true" />
+          <p>{search.trim() ? "No documents match your search." : "No documents yet."}</p>
         </div>
       ) : (
         <div className="insurance-doc-mobile-table-wrap" style={ST.tableWrap}>
@@ -271,16 +310,6 @@ export default function DocumentsSection() {
 
 const ST = {
   error: { background: "#fef2f2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12 },
-  uploadCard: { border: "1px solid #e5e7eb", borderRadius: 12, background: "#fff", padding: 16, marginBottom: 16, display: "flex", flexDirection: "column", gap: 10 },
-  uploadRow: { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" },
-  fileLabel: { display: "inline-flex", alignItems: "center", gap: 8, border: "1px dashed #cbd5e1", borderRadius: 8, padding: "9px 14px", fontSize: 14, color: "#334155", cursor: "pointer", maxWidth: 280, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
-  input: { border: "1px solid #e5e7eb", borderRadius: 8, padding: "9px 12px", fontSize: 14, minWidth: 160 },
-  select: { border: "1px solid #e5e7eb", borderRadius: 8, padding: "9px 12px", fontSize: 14, background: "#fff" },
-  uploadBtn: { border: "none", background: "#0f172a", color: "#fff", borderRadius: 8, padding: "10px 18px", fontSize: 14, fontWeight: 600, cursor: "pointer" },
-  hint: { color: "#94a3b8", fontSize: 12 },
-  searchWrap: { display: "flex", alignItems: "center", gap: 8, border: "1px solid #e5e7eb", borderRadius: 8, padding: "6px 10px", marginBottom: 14, maxWidth: 460, background: "#fff" },
-  searchInput: { border: "none", outline: "none", flex: 1, fontSize: 14, background: "transparent" },
-  searchBtn: { border: "1px solid #e5e7eb", background: "#f8fafc", borderRadius: 6, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", color: "#334155" },
   empty: { border: "1px dashed #e5e7eb", borderRadius: 12, padding: "36px 16px", textAlign: "center", color: "#94a3b8", display: "flex", flexDirection: "column", alignItems: "center", gap: 8 },
   tableWrap: { border: "1px solid #e5e7eb", borderRadius: 12, overflowX: "auto", background: "#fff" },
   table: { width: "100%", borderCollapse: "collapse", fontSize: 14 },

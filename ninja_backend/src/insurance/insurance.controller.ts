@@ -56,6 +56,20 @@ export class InsuranceController {
     );
   }
 
+  @Get('policies-by-type')
+  @ApiOperation({ summary: 'Policies by type for the selected creation-date period' })
+  async policiesByType(
+    @CurrentUser() user: any,
+    @Query('period') period?: string,
+  ) {
+    return this.insurance.getPoliciesByType(
+      user.id,
+      user.teamId ?? null,
+      user.role ?? 'owner',
+      period,
+    );
+  }
+
   @Get('reports')
   @ApiOperation({
     summary: 'Analytics: premium by type, claims/loss, commissions, renewals, new business',

@@ -47,11 +47,17 @@ export class SalesController {
 
   @Get('stats')
   @ApiOperation({ summary: 'Sales Workspace Overview KPIs (real data)' })
-  async stats(@CurrentUser() user: any) {
+  async stats(
+    @CurrentUser() user: any,
+    @Query('pipelinePeriod') pipelinePeriod?: string,
+    @Query('repsPeriod') repsPeriod?: string,
+    @Query('activityType') activityType?: string,
+  ) {
     return this.sales.getStats(
       user.id,
       user.teamId ?? null,
       user.role ?? 'owner',
+      { pipelinePeriod, repsPeriod, activityType },
     );
   }
 
@@ -61,12 +67,13 @@ export class SalesController {
   async listActivity(
     @CurrentUser() user: any,
     @Query('limit') limit?: string,
+    @Query('type') type?: string,
   ) {
     return this.sales.listActivity(
       user.id,
       user.teamId ?? null,
       user.role ?? 'owner',
-      { limit },
+      { limit, type },
     );
   }
 

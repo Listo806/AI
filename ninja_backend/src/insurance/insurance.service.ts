@@ -1700,6 +1700,49 @@ export class InsuranceService {
 
   // ─── Dashboard stats ─────────────────────────────────────────────────────
 
+  // Dedicated overview card query. Scope and guards match getStats; dates
+  // are based on creation time (same calendar semantics as Sales Overview).
+  async getPoliciesByType(
+    userId: string,
+    userTeamId: string | null,
+    role: string,
+    requestedPeriod?: string,
+  ): Promise<{ period: string; totalPolicies: number; policiesByType: { type: string; count: number; percent: number }[] }> {
+    const period = requestedPeriod ?? 'all';
+    if (!['this_month', 'last_month', 'last_30_days', 'all'].includes(period)) {
+      throw new BadRequestException('Invalid policies-by-type period');
+    }
+    await this.ensureSchema();
+    const accessible = await this.getAccessibleTeamIds(userId, userTeamId, role);
+    if (!accessible.length) return { period, totalPolicies: 0, policiesByType: [] };
+    const { rows } = await this.db.query(
+      `SELECT COALESCE(NULLIF(TRIM(policy_type), ''), 'Other') AS type,
+              COUNT(*)::int AS count
+         FROM insurance_policies
+        WHERE team_id = ANY($1)
+          AND (CASE $2::text
+            WHEN 'this_month' THEN created_at >= date_trunc('month', CURRENT_DATE)
+              AND created_at < date_trunc('month', CURRENT_DATE) + interval '1 month'
+            WHEN 'last_month' THEN created_at >= date_trunc('month', CURRENT_DATE) - interval '1 month'
+              AND created_at < date_trunc('month', CURRENT_DATE)
+            WHEN 'last_30_days' THEN created_at >= CURRENT_DATE - interval '29 days'
+              AND created_at < CURRENT_DATE + interval '1 day'
+            ELSE TRUE END)
+        GROUP BY 1 ORDER BY count DESC, type ASC`,
+      [accessible, period],
+    );
+    const totalPolicies = rows.reduce((sum: number, row: any) => sum + (Number(row.count) || 0), 0);
+    return {
+      period,
+      totalPolicies,
+      policiesByType: rows.map((row: any) => ({
+        type: row.type,
+        count: Number(row.count) || 0,
+        percent: totalPolicies ? Math.round((Number(row.count) || 0) / totalPolicies * 100) : 0,
+      })),
+    };
+  }
+
   // All KPI cards, the policies-by-type breakdown, upcoming renewals and a
   // recent-activity feed, computed server-side and team-scoped in one call.
   async getStats(

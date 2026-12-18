@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Users, Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
+import { Package, Search, RotateCcw, ChevronLeft, ChevronRight } from "lucide-react";
 import salesApi from "../../api/salesApi";
 import { money, formatDate, initials } from "./salesFormat";
 
 // Customers tab: the account's existing Cortexa contacts (reused, not duplicated),
 // enriched with each customer's sales rollups. Read-only here; contacts are
 // managed in the CRM.
-export default function CustomersSection() {
+export default function CustomersSection({ searchRequest }) {
   const [search, setSearch] = useState("");
+  useEffect(() => {
+    if (searchRequest?.tab === "Customers") { setSearch(searchRequest.query); setPage(1); }
+  }, [searchRequest]);
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -52,7 +55,7 @@ export default function CustomersSection() {
   const to = Math.min(page * limit, total);
 
   return (
-    <section className="sales-ws-quotes">
+    <section className="sales-ws-quotes sales-v4-customers">
       <div className="sales-ws-section-head">
         <div>
           <h2>Customers</h2>
@@ -165,7 +168,7 @@ export default function CustomersSection() {
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={7} className="sales-ws-empty-row">
-                  <div className="sales-ws-empty-content"><Users size={32} />No customers yet.</div>
+                  <div className="sales-ws-empty-content"><Package size={44} /><strong>No customers yet.</strong></div>
                 </td>
               </tr>
             ) : (
@@ -203,7 +206,7 @@ export default function CustomersSection() {
         </table>
       </div>
 
-      <div className="sales-ws-pagination">
+      <div className={`sales-ws-pagination ${!total && page === 1 ? "sales-v4-empty-pagination" : ""}`}>
         <span>
           Showing {from} to {to} of {total.toLocaleString("en-US")} customers
         </span>

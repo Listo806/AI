@@ -15,6 +15,9 @@ const insuranceApi = {
   getStats() {
     return apiClient.request(`/insurance/stats`, { method: "GET" });
   },
+  getPoliciesByType(period = "all") {
+    return apiClient.request(`/insurance/policies-by-type${toQuery({ period })}`, { method: "GET" });
+  },
   getReports() {
     return apiClient.request(`/insurance/reports`, { method: "GET" });
   },

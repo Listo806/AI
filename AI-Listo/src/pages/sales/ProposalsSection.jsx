@@ -93,9 +93,11 @@ function ConvertAction({ row, refresh }) {
   );
 }
 
-export default function ProposalsSection() {
+export default function ProposalsSection({ searchRequest, onChanged }) {
   return (
     <SalesRecordSection
+      searchRequest={searchRequest}
+      onChanged={onChanged}
       title="Proposals"
       subtitle="Create, manage and track all your proposals"
       newLabel="New Proposal"

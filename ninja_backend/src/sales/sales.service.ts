@@ -10,6 +10,21 @@ import { UpdateSalesQuoteDto } from './dto/update-sales-quote.dto';
 
 const OWNER_ROLE = 'owner';
 
+const OVERVIEW_PERIODS = ['all', 'this_month', 'last_month', 'last_30_days'];
+const ACTIVITY_TYPES = ['all', 'quote', 'proposal', 'order', 'contract', 'invoice', 'commission', 'return', 'activity'];
+const normalizePeriod = (period?: string) => period && OVERVIEW_PERIODS.includes(period) ? period : 'all';
+const normalizeActivityType = (type?: string) => type && ACTIVITY_TYPES.includes(type) ? type : 'all';
+// Bound parameter; no caller-supplied SQL. Dates use the same database timezone
+// as the existing Orders This Month KPI.
+const OVERVIEW_PERIOD_SQL = `(CASE $2::text
+  WHEN 'this_month' THEN created_at >= date_trunc('month', CURRENT_DATE)
+    AND created_at < date_trunc('month', CURRENT_DATE) + interval '1 month'
+  WHEN 'last_month' THEN created_at >= date_trunc('month', CURRENT_DATE) - interval '1 month'
+    AND created_at < date_trunc('month', CURRENT_DATE)
+  WHEN 'last_30_days' THEN created_at >= CURRENT_DATE - interval '29 days'
+    AND created_at < CURRENT_DATE + interval '1 day'
+  ELSE TRUE END)`;
+
 // Sales Workspace backend. Reuses the Cortexa tenant model: the account boundary
 // is the TEAM, so every row carries team_id and every query is scoped to the
 // teams the caller can access. Contacts/leads/pipeline/users are reused, never
@@ -334,7 +349,7 @@ export class SalesService {
     userId: string,
     userTeamId: string | null,
     role: string,
-    params: { limit?: string },
+    params: { limit?: string; type?: string },
   ): Promise<{ data: any[] }> {
     await this.ensureSchema();
     const accessible = await this.getAccessibleTeamIds(userId, userTeamId, role);
@@ -344,6 +359,7 @@ export class SalesService {
     if (!Number.isFinite(limit) || limit < 1) limit = 50;
     if (limit > 100) limit = 100;
 
+    const activityType = normalizeActivityType(params.type);
     const { rows } = await this.db.query(
       `
       SELECT *
@@ -353,7 +369,8 @@ export class SalesService {
           'quote' AS type,
           CONCAT('Quote ', COALESCE(q.quote_number, '')) AS title,
           CONCAT_WS(' · ', NULLIF(q.customer_name, ''), NULLIF(q.status, '')) AS subtitle,
-          q.updated_at AS at
+          q.updated_at AS at,
+          'quote' AS source_kind
         FROM sales_quotes q
         WHERE q.team_id = ANY($1)
 
@@ -364,7 +381,8 @@ export class SalesService {
           'proposal',
           CONCAT('Proposal ', COALESCE(p.proposal_number, '')),
           CONCAT_WS(' · ', NULLIF(p.customer_name, ''), NULLIF(p.status, '')),
-          p.updated_at
+          p.updated_at,
+          'proposal'
         FROM sales_proposals p
         WHERE p.team_id = ANY($1)
 
@@ -375,7 +393,8 @@ export class SalesService {
           'order',
           CONCAT('Order ', COALESCE(o.order_number, '')),
           CONCAT_WS(' · ', NULLIF(o.customer_name, ''), NULLIF(o.status, '')),
-          o.updated_at
+          o.updated_at,
+          'order'
         FROM sales_orders o
         WHERE o.team_id = ANY($1)
 
@@ -386,7 +405,8 @@ export class SalesService {
           'invoice',
           CONCAT('Invoice ', COALESCE(i.invoice_number, '')),
           CONCAT_WS(' · ', NULLIF(i.customer_name, ''), NULLIF(i.status, '')),
-          i.updated_at
+          i.updated_at,
+          'invoice'
         FROM sales_invoices i
         WHERE i.team_id = ANY($1)
 
@@ -397,7 +417,8 @@ export class SalesService {
           'contract',
           CONCAT('Contract ', COALESCE(c.contract_number, '')),
           CONCAT_WS(' · ', NULLIF(c.customer_name, ''), NULLIF(c.status, '')),
-          c.updated_at
+          c.updated_at,
+          'contract'
         FROM sales_contracts c
         WHERE c.team_id = ANY($1)
 
@@ -408,7 +429,8 @@ export class SalesService {
           'return',
           CONCAT('Return ', COALESCE(r.return_number, '')),
           CONCAT_WS(' · ', NULLIF(r.customer_name, ''), NULLIF(r.status, '')),
-          r.updated_at
+          r.updated_at,
+          'return'
         FROM sales_returns r
         WHERE r.team_id = ANY($1)
 
@@ -419,7 +441,8 @@ export class SalesService {
           'commission',
           CONCAT('Commission ', COALESCE(cm.commission_number, '')),
           CONCAT_WS(' · ', NULLIF(cm.customer_name, ''), NULLIF(cm.status, '')),
-          cm.updated_at
+          cm.updated_at,
+          'commission'
         FROM sales_commissions cm
         WHERE cm.team_id = ANY($1)
 
@@ -430,14 +453,16 @@ export class SalesService {
           a.type,
           a.title,
           a.details,
-          a.created_at
+          a.created_at,
+          'activity'
         FROM sales_activity a
         WHERE a.team_id = ANY($1)
       ) activity
+      WHERE ($3::text = 'all' OR source_kind = $3::text)
       ORDER BY at DESC
       LIMIT $2
       `,
-      [accessible, limit],
+      [accessible, limit, activityType],
     );
 
     return { data: rows };
@@ -2180,10 +2205,15 @@ export class SalesService {
     userId: string,
     userTeamId: string | null,
     role: string,
+    filters: { pipelinePeriod?: string; repsPeriod?: string; activityType?: string } = {},
   ): Promise<any> {
     await this.ensureSchema();
     const accessible = await this.getAccessibleTeamIds(userId, userTeamId, role);
+    const pipelinePeriod = normalizePeriod(filters.pipelinePeriod);
+    const repsPeriod = normalizePeriod(filters.repsPeriod);
+    const activityType = normalizeActivityType(filters.activityType);
     const zero = {
+      overviewFilters: { pipelinePeriod, repsPeriod, activityType },
       openQuotes: { count: 0, value: 0 },
       openProposals: { count: 0, value: 0 },
       ordersThisMonth: { count: 0, value: 0 },
@@ -2247,9 +2277,13 @@ export class SalesService {
         `SELECT stage, COUNT(*)::int AS count, COALESCE(SUM(value),0) AS value
            FROM deals
           WHERE team_id = ANY($1) AND stage NOT IN ('won','lost')
+          AND ${OVERVIEW_PERIOD_SQL}
           GROUP BY stage`,
-        [accessible],
-      ).catch(() => ({ rows: [] })),
+        [accessible, pipelinePeriod],
+      ).catch((error) => {
+        if (pipelinePeriod !== 'all') throw error;
+        return { rows: [] };
+      }),
       // Top reps from confirmed order value.
       this.db.query(
         `SELECT owner_name AS name, COUNT(*)::int AS orders,
@@ -2258,8 +2292,9 @@ export class SalesService {
           WHERE team_id = ANY($1)
             AND owner_name IS NOT NULL AND TRIM(owner_name) <> ''
             AND status <> 'Cancelled'
+          AND ${OVERVIEW_PERIOD_SQL}
           GROUP BY owner_name ORDER BY amount DESC LIMIT 5`,
-        [accessible],
+        [accessible, repsPeriod],
       ),
       // Recent activity across the sales entities.
       this.db.query(
@@ -2272,8 +2307,9 @@ export class SalesService {
             UNION ALL SELECT 'Return', return_number, customer_name, status, updated_at FROM sales_returns WHERE team_id = ANY($1)
             UNION ALL SELECT 'Commission', commission_number, customer_name, status, updated_at FROM sales_commissions WHERE team_id = ANY($1)
             UNION ALL SELECT 'Activity', title, details, type, created_at FROM sales_activity WHERE team_id = ANY($1)
-         ) t ORDER BY updated_at DESC LIMIT 4`,
-        [accessible],
+         ) t WHERE ($2::text = 'all' OR lower(kind) = $2::text)
+         ORDER BY updated_at DESC LIMIT 4`,
+        [accessible, activityType],
       ),
     ]);
 
@@ -2317,6 +2353,7 @@ export class SalesService {
           ? [a.name, a.status].filter(Boolean).join(' · ')
           : [a.name, a.status].filter(Boolean).join(' · '),
       at: a.updated_at,
+      type: String(a.kind).toLowerCase(),
     }));
 
     const closed = num(conv.rows[0].closed);

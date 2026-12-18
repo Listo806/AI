@@ -12,8 +12,8 @@ function toQuery(params = {}) {
 }
 
 const salesApi = {
-  getStats() {
-    return apiClient.request(`/sales/stats`, { method: "GET" });
+  getStats(params = {}) {
+    return apiClient.request(`/sales/stats${toQuery(params)}`, { method: "GET" });
   },
   listActivity(params = {}) {
     return apiClient.request(`/sales/activity${toQuery(params)}`, {
