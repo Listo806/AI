@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { PlatformMailModule } from '../platform-mail/platform-mail.module';
 import { AdminListingsController } from './admin-listings.controller';
 import { AdminListingsService } from './admin-listings.service';
 import { AdminUsersController } from './admin-users.controller';
@@ -12,7 +13,7 @@ import { AdminBillingCalendarController } from './admin-billing-calendar.control
 import { AdminBillingCalendarService } from './admin-billing-calendar.service';
 
 @Module({
-  imports: [DatabaseModule, PaymentsModule],
+  imports: [DatabaseModule, PaymentsModule, PlatformMailModule],
   controllers: [
     AdminListingsController,
     AdminUsersController,

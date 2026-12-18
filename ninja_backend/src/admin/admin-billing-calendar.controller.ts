@@ -59,7 +59,7 @@ export class AdminBillingCalendarController {
   }
 
   @Get('activity')
-  @ApiOperation({ summary: 'Real Paddle/Cortexa billing activity' })
+  @ApiOperation({ summary: 'Real multi-provider billing activity' })
   activity(@Query('limit') limit?: string) {
     return this.billingCalendar.getActivity(Number(limit || 5));
   }
@@ -83,18 +83,18 @@ export class AdminBillingCalendarController {
   }
 
   @Post('subscriptions/:subscriptionId/reschedule')
-  @ApiOperation({ summary: 'Change next Paddle billing date; mirror only after Paddle confirms' })
+  @ApiOperation({ summary: 'Change selected live billing date after confirmation' })
   reschedule(
     @Param('subscriptionId') subscriptionId: string,
-    @Body() body: { date?: string; time?: string; nextBilledAt?: string; prorationBillingMode?: string },
+    @Body() body: { entryId?: string; previousBilledAt?: string; previousAmount?: number | null; date?: string; time?: string; nextBilledAt?: string; prorationBillingMode?: string },
   ) {
     return this.billingCalendar.reschedule(subscriptionId, body || {});
   }
 
   @Post('bulk/reschedule')
-  @ApiOperation({ summary: 'Change next Paddle billing date for selected subscriptions' })
+  @ApiOperation({ summary: 'Change confirmed billing dates for selected subscriptions' })
   bulkReschedule(
-    @Body() body: { subscriptionIds?: string[]; date?: string; time?: string; nextBilledAt?: string; prorationBillingMode?: string },
+    @Body() body: { subscriptionIds?: string[]; entries?: {subscriptionId:string;entryId:string;date:string;previousBilledAt:string;previousAmount:number|null}[]; date?: string; time?: string; nextBilledAt?: string; prorationBillingMode?: string },
   ) {
     if (!Array.isArray(body?.subscriptionIds) || body.subscriptionIds.length === 0) {
       throw new BadRequestException('subscriptionIds is required');
@@ -118,6 +118,18 @@ export class AdminBillingCalendarController {
     @Body() body: { immediately?: boolean } = {},
   ) {
     return this.billingCalendar.cancel(subscriptionId, body || {});
+  }
+
+  @Get('entries/:entryId/reminder')
+  @ApiOperation({ summary: 'Read live reminder details without sending an email' })
+  reminderPreview(@Param('entryId') entryId: string, @Query('date') date: string) {
+    return this.billingCalendar.reminderPreview(entryId, date);
+  }
+
+  @Post('entries/:entryId/reminder')
+  @ApiOperation({ summary: 'Send the explicitly composed billing reminder' })
+  sendReminder(@Param('entryId') entryId: string, @Body() body: any) {
+    return this.billingCalendar.sendEntryReminder(entryId, body || {});
   }
 
   @Post('subscriptions/:subscriptionId/reminder')

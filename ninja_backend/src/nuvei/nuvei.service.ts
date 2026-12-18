@@ -3095,14 +3095,38 @@ export class NuveiService {
    * Refund a Nuvei transaction (full or partial). Duplicate refunds are
    * prevented by a guard on the stored transaction row.
    */
-  async adminRefundTransactions(userId: string, limit?: string, offset?: string) {
+  async adminRefundTransactions(userId?: string, limit?: string, offset?: string, search?: string) {
+    // The controller has already enforced the platform-admin guard.
+    // Defensive validation prevents an explicitly invalid scope from ever
+    // becoming an unrestricted search.
+    if (userId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+      throw new BadRequestException('A valid user id is required.');
+    }
     await this.ensureSchema();
     const take = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 100)));
     const skip = Math.min(1000000, Math.max(0, Math.trunc(Number(offset) || 0)));
-    const scope = `FROM nuvei_transactions t WHERE t.user_id = $1 OR (t.user_id IS NULL AND EXISTS (SELECT 1 FROM nuvei_subscriptions s WHERE s.id = t.subscription_id AND s.user_id = $1))`;
-    const { rows } = await this.db.query(`SELECT t.id, t.provider_transaction_id AS "transactionId", t.kind, t.amount, t.refunded_amount AS "refundedAmount", t.currency, t.status, t.created_at AS "createdAt" ${scope} ORDER BY t.created_at DESC, t.id DESC LIMIT $2 OFFSET $3`, [userId, take, skip]);
-    const count = await this.db.query(`SELECT count(*) AS total ${scope}`, [userId]);
-    return { data: rows, total: Number(count.rows[0]?.total || 0) };
+    const needle = String(search || '').trim().slice(0, 200).toLowerCase();
+    const scope = `FROM nuvei_transactions t
+      LEFT JOIN nuvei_subscriptions s ON s.id=t.subscription_id
+      LEFT JOIN users u ON u.id=COALESCE(t.user_id,s.user_id)
+      WHERE ($1::uuid IS NULL OR COALESCE(t.user_id,s.user_id)=$1::uuid)
+        AND ($2::text='' OR strpos(lower(coalesce(t.provider_transaction_id,'')),$2)>0
+          OR strpos(lower(coalesce(t.dev_reference,'')),$2)>0
+          OR strpos(lower(coalesce(s.dev_reference,'')),$2)>0
+          OR strpos(lower(coalesce(u.name,'')),$2)>0
+          OR strpos(lower(coalesce(u.email,'')),$2)>0
+          OR strpos(lower(coalesce(s.email,'')),$2)>0)`;
+    const args = [userId ?? null, needle];
+    const { rows } = await this.db.query(`SELECT t.id, t.provider_transaction_id AS "transactionId",
+      COALESCE(t.dev_reference,s.dev_reference) AS reference, t.kind, t.amount,
+      t.refunded_amount AS "refundedAmount", t.currency, t.status, t.created_at AS "createdAt",
+      COALESCE(t.user_id,s.user_id) AS "customerId", u.name AS "customerName",
+      COALESCE(NULLIF(s.email,''),u.email) AS "customerEmail",
+      COALESCE((t.provider_transaction_id IS NOT NULL AND t.provider_transaction_id<>'' AND t.status IN ('success','partially_refunded')
+        AND t.amount>COALESCE(t.refunded_amount,0) AND COALESCE(t.message,'')<>'refund in progress'),false) AS "refundEligible"
+      ${scope} ORDER BY t.created_at DESC, t.id DESC LIMIT $3 OFFSET $4`, [...args, take, skip]);
+    const count = await this.db.query(`SELECT count(*) AS total ${scope}`, args);
+    return { data: rows, total: Number(count.rows[0]?.total || 0), limit:take, offset:skip };
   }
 
   async refund(input: {
@@ -3164,6 +3188,7 @@ export class NuveiService {
               message = 'refund in progress'
         WHERE id = $1
           AND status IN ('success','partially_refunded')
+          AND COALESCE(message,'') <> 'refund in progress'
           AND refunded_amount + $2 <= amount + 0.005
         RETURNING refunded_amount, status`,
       [txRow.id, amount],

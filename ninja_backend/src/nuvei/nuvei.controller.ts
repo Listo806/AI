@@ -393,9 +393,13 @@ export class NuveiController {
 
   @Get('admin/refund-transactions')
   @UseGuards(JwtAuthGuard)
-  async adminRefundTransactions(@CurrentUser() user: any, @Query('userId') userId: string, @Query('limit') limit: string, @Query('offset') offset: string) {
+  async adminRefundTransactions(@CurrentUser() user: any, @Query('userId') userId?: string,
+    @Query('limit') limit?: string, @Query('offset') offset?: string, @Query('search') search?: string) {
     this.requireTrueAdmin(user);
-    return this.nuvei.adminRefundTransactions(requireUuid(userId, 'user id'), limit, offset);
+    // The standalone Refund Payment dialog searches platform payment history.
+    // A supplied customer scope is still strictly validated and never ignored.
+    const customerId = userId === undefined ? undefined : requireUuid(userId, 'user id');
+    return this.nuvei.adminRefundTransactions(customerId, limit, offset, search);
   }
 
   // Admin: refund a transaction (full, or partial with `amount`).

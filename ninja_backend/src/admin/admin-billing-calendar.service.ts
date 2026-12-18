@@ -1,11 +1,15 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { PaddleService } from '../payments/paddle.service';
+import { PlatformMailerService } from '../platform-mail/platform-mailer.service';
+import { LIVE_BILLING_ENTRIES, CAN_REMIND } from './billing-calendar-entries';
+import { PLANS, normalizePlanId } from '../plans/plan-config';
 
 type DayQuery = {
   page?: number;
@@ -21,6 +25,7 @@ export class AdminBillingCalendarService {
   constructor(
     private readonly db: DatabaseService,
     private readonly paddle: PaddleService,
+    private readonly mailer: PlatformMailerService,
   ) {}
 
   private actionTableReady = false;
@@ -91,7 +96,7 @@ export class AdminBillingCalendarService {
     }
     const base = value ? `${value}-01T00:00:00.000Z` : new Date().toISOString();
     const d = new Date(base);
-    if (Number.isNaN(d.getTime())) throw new BadRequestException('Invalid month');
+    if (Number.isNaN(d.getTime()) || (value && d.toISOString().slice(0,7) !== value)) throw new BadRequestException('Invalid month');
     const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
     const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
     return { start: start.toISOString(), end: end.toISOString() };
@@ -102,22 +107,8 @@ export class AdminBillingCalendarService {
       throw new BadRequestException('date must be YYYY-MM-DD');
     }
     const d = new Date(`${date}T00:00:00.000Z`);
-    if (Number.isNaN(d.getTime())) throw new BadRequestException('Invalid date');
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0,10) !== date) throw new BadRequestException('Invalid date');
     return date;
-  }
-
-  private amountForPlan(plan: string | null | undefined, billingCycle?: string | null): number {
-    const p = String(plan || '').toLowerCase();
-    const annual = String(billingCycle || '').toLowerCase() === 'annual';
-    if (annual) {
-      if (['team', 'business'].includes(p)) return 3331.2;
-      if (['growth', 'scale'].includes(p)) return 4771.2;
-      if (p === 'solo') return 1219.2;
-    }
-    if (['team', 'business'].includes(p)) return 347;
-    if (['growth', 'scale'].includes(p)) return 497;
-    if (p === 'solo') return 127;
-    return 0;
   }
 
   private planLabel(plan: string | null | undefined): string {
@@ -126,18 +117,6 @@ export class AdminBillingCalendarService {
     if (['growth', 'scale'].includes(p)) return 'Scale Plan';
     if (p === 'solo') return 'Solo Plan';
     return plan ? String(plan) : 'Subscription';
-  }
-
-  private planPriceLabel(plan: string | null | undefined, billingCycle?: string | null): string {
-    const p = String(plan || '').toLowerCase();
-    const annual = String(billingCycle || '').toLowerCase() === 'annual';
-    if (annual) {
-      if (['team', 'business'].includes(p)) return '$3,331.20 / year';
-      if (['growth', 'scale'].includes(p)) return '$4,771.20 / year';
-      if (p === 'solo') return '$1,891.20 / year';
-    }
-    const amount = this.amountForPlan(plan, billingCycle);
-    return amount ? `$${amount} / month` : '—';
   }
 
   private async getLocalSubscription(subscriptionId: string): Promise<any> {
@@ -165,7 +144,7 @@ export class AdminBillingCalendarService {
       [subscriptionId],
     );
     if (!rows[0]) throw new NotFoundException('Subscription not found');
-    if (!rows[0].paddle_subscription_id) {
+    if (rows[0].provider !== 'paddle' || !rows[0].paddle_subscription_id) {
       throw new BadRequestException('This subscription is not connected to Paddle');
     }
     return rows[0];
@@ -180,7 +159,7 @@ export class AdminBillingCalendarService {
 
     await this.db.query(
       `UPDATE subscriptions
-          SET current_period_end = COALESCE($1::timestamptz, current_period_end),
+          SET current_period_end = COALESCE($1::timestamptz AT TIME ZONE 'UTC', current_period_end),
               status = COALESCE($2, status),
               paddle_customer_id = COALESCE($3, paddle_customer_id),
               updated_at = NOW()
@@ -189,348 +168,204 @@ export class AdminBillingCalendarService {
     );
   }
 
+  private addDays(date: string, count: number): string {
+    const d = new Date(date + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + count);
+    return d.toISOString().slice(0,10);
+  }
+
+  private async entries(start: string, end: string): Promise<any[]> {
+    const { rows } = await this.db.query(LIVE_BILLING_ENTRIES, [start.slice(0,10), end.slice(0,10)]);
+    return rows.map((r: any) => {
+      // A catalog quote is a forecast, never presented as a settled charge.
+      const catalog = PLANS[normalizePlanId(r.plan)]?.pricing;
+      const fallback = r.provider === 'paddle' && r.is_current && r.amount == null
+        ? (String(r.billing_cycle).toLowerCase() === 'annual' ? catalog?.annualCents : catalog?.monthlyCents)
+        : undefined;
+      const amount = r.amount == null ? (fallback ? fallback / 100 : null) : Number(r.amount);
+      const name = r.customer_name || r.email || 'Customer';
+      const live = r.source === 'subscription' && r.is_current;
+      const pending = CAN_REMIND.has(r.billing_status);
+      return {
+        id: r.entry_id, entryId: r.entry_id, subscriptionId: r.subscription_id,
+        paddleSubscriptionId: r.paddle_subscription_id, paddleCustomerId: r.paddle_customer_id,
+        provider: r.provider, source: r.source, isCurrent: r.is_current,
+        customerId: r.customer_id, customerName: name, billingEmail: r.email,
+        initials: name.split(/\s+/).filter(Boolean).slice(0,2).map((x: string) => x[0]).join('').toUpperCase(),
+        planName: r.source === 'workspace' ? r.plan : this.planLabel(r.plan),
+        planPriceLabel: amount == null ? '—' : amount + ' ' + r.currency + (r.billing_cycle==='annual'?' / year':' / month'),
+        billingAt: new Date(r.due_at).toISOString(), date: r.date,
+        status: r.billing_status, expectedAmount: amount, dueToday: amount,
+        currency: r.currency || 'USD', amountEstimated: r.is_current && ['paddle','stripe','paypal','manual'].includes(r.provider),
+        paymentId: r.payment_id, paddleTransactionId: r.paddle_transaction_id,
+        rescheduleEligible: pending && live && (r.provider === 'ecuador_bank' || (r.provider === 'paddle' && !!r.paddle_subscription_id) ||
+          (r.provider === 'nuvei' && r.billing_status === 'scheduled')),
+        reminderEligible: pending && amount != null && !!r.customer_id &&
+          (r.provider === 'paddle' ? !!r.paddle_customer_id : !!r.email),
+        refundEligible: r.billing_status === 'paid' && !!r.paddle_transaction_id,
+        retryEligible: r.provider === 'paddle' && ['failed','past_due'].includes(r.billing_status),
+      };
+    });
+  }
+
+  private totals(rows: any[]) {
+    const amounts: Record<string, number> = {};
+    let unknownAmountCount = 0;
+    for (const row of rows) {
+      if (row.expectedAmount == null) { unknownAmountCount++; continue; }
+      amounts[row.currency] = Math.round(((amounts[row.currency] || 0) + row.expectedAmount) * 100) / 100;
+    }
+    const currencies = Object.keys(amounts);
+    const currency = currencies.length === 1 ? currencies[0] : 'USD';
+    return { count: rows.length, amount: currencies.length > 1 || unknownAmountCount ? null : (amounts[currency] || 0), amounts, currency, unknownAmountCount };
+  }
+
+  private groupDays(entries: any[]) {
+    const groups = new Map<string, any[]>();
+    for (const entry of entries) {
+      const group = groups.get(entry.date) || [];
+      group.push(entry);
+      groups.set(entry.date, group);
+    }
+    return [...groups.entries()].map(([date, rows]) => {
+      const totals = this.totals(rows);
+      return { date, customerCount: rows.length, expectedAmount: totals.amount,
+        amounts: totals.amounts, unknownAmountCount: totals.unknownAmountCount,
+        currency: totals.currency, statuses: [...new Set(rows.map(row => row.status))] };
+    });
+  }
+
   async getOverview(month?: string) {
     const { start, end } = this.parseMonth(month);
-    const [revenue, active, forecast, failed, churn, sync] = await Promise.all([
-      this.db.query(
-        `SELECT COALESCE(SUM(p.amount), 0)::float AS value
-           FROM payments p
-          WHERE p.status IN ('succeeded','paid','completed')
-            AND p.payment_date >= $1::timestamptz
-            AND p.payment_date < $2::timestamptz`,
-        [start, end],
-      ),
-      this.db.query(
-        `SELECT COUNT(*)::int AS value
-           FROM subscriptions
-          WHERE provider = 'paddle' AND status IN ('active','trialing')`,
-      ),
-      this.db.query(
-        `SELECT COALESCE(SUM(CASE
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('business','team') THEN 3331.20
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('scale','growth') THEN 4771.20
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) = 'solo' THEN 1219.20
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('business','team') THEN 347
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('scale','growth') THEN 497
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) = 'solo' THEN 127
-                  ELSE 0 END),0)::float AS value
-           FROM subscriptions s
-           LEFT JOIN LATERAL (
-             SELECT selected_plan, plan, billing_cycle
-               FROM users ux
-              WHERE ux.paddle_subscription_id = s.paddle_subscription_id
-                 OR (s.team_id IS NOT NULL AND ux.team_id = s.team_id)
-              ORDER BY CASE WHEN ux.paddle_subscription_id = s.paddle_subscription_id THEN 0 ELSE 1 END,
-                       CASE WHEN ux.role = 'owner' THEN 0 ELSE 1 END
-              LIMIT 1
-           ) u ON TRUE
-          WHERE s.provider = 'paddle'
-            AND s.status IN ('active','trialing')
-            AND s.current_period_end >= NOW()
-            AND s.current_period_end < NOW() + INTERVAL '30 days'`,
-      ),
-      this.db.query(
-        `SELECT COUNT(*)::int AS value
-           FROM payments
-          WHERE status IN ('failed','declined','past_due')
-            AND created_at >= $1::timestamptz
-            AND created_at < $2::timestamptz`,
-        [start, end],
-      ),
-      this.db.query(
-        `SELECT
-           COUNT(*) FILTER (WHERE status = 'canceled' AND updated_at >= $1::timestamptz AND updated_at < $2::timestamptz)::int AS canceled,
-           COUNT(*) FILTER (WHERE created_at < $2::timestamptz)::int AS base
-         FROM subscriptions
-         WHERE provider = 'paddle'`,
-        [start, end],
-      ),
-      this.db.query(`SELECT MAX(updated_at) AS value FROM subscriptions WHERE provider = 'paddle'`),
+    const today = new Date().toISOString().slice(0,10);
+    const [monthRows, nextRows, active, churn, sync] = await Promise.all([
+      this.entries(start, end),
+      this.entries(today, this.addDays(today,30)),
+      this.db.query(`SELECT (SELECT count(*) FROM subscriptions WHERE provider IS DISTINCT FROM 'nuvei' AND status IN ('active','trialing')) +
+                    (SELECT count(*) FROM nuvei_subscriptions WHERE status IN ('active','trialing')) +
+                    (SELECT count(*) FROM workspace_recurring_contracts WHERE status='active') AS value`),
+      this.db.query(`SELECT count(*) FILTER(WHERE status='canceled' AND changed_at >= $1 AND changed_at < $2)::int canceled,
+                   count(*) FILTER(WHERE created_at < $2)::int base FROM (
+                     SELECT status, updated_at AT TIME ZONE 'UTC' AS changed_at, created_at AT TIME ZONE 'UTC' AS created_at
+                     FROM subscriptions WHERE provider IS DISTINCT FROM 'nuvei'
+                     UNION ALL SELECT status, COALESCE(canceled_at,updated_at),created_at FROM nuvei_subscriptions
+                   ) all_subscriptions`,[start,end]),
+      this.db.query(`SELECT greatest((SELECT max(updated_at) FROM subscriptions),
+        (SELECT max(updated_at) FROM cortexa_ec_bank_transfers),
+        (SELECT max(updated_at) FROM workspace_recurring_contracts),
+        (SELECT max(updated_at) FROM datafast_renewals),
+        (SELECT max(updated_at) FROM nuvei_subscriptions),
+        (SELECT max(created_at) FROM nuvei_transactions),
+        (SELECT max(created_at) FROM payments),
+        (SELECT max(created_at) FROM webhook_events WHERE provider='paddle')) AS value`),
     ]);
-
+    // Revenue KPI remains actual collection date, not the due date of a late
+    // payment. Bank/other native ledgers are the source; no duplicate mirror.
+    const revenue = await this.db.query(`SELECT COALESCE(sum(amount),0)::float AS value FROM (
+      SELECT p.amount FROM payments p JOIN subscriptions s ON s.id=p.subscription_id
+        WHERE s.provider NOT IN ('ecuador_bank','nuvei') AND p.currency='USD'
+        AND p.status IN ('succeeded','paid','completed') AND p.payment_date >= $1 AND p.payment_date < $2
+      UNION ALL SELECT b.amount_cents::numeric/100 FROM cortexa_ec_bank_transfers b
+        WHERE b.status='verified' AND b.currency='USD' AND b.reviewed_at >= $1 AND b.reviewed_at < $2
+      UNION ALL SELECT n.amount FROM nuvei_transactions n WHERE n.status IN ('success','partially_refunded','refund_pending') AND n.currency='USD'
+        AND n.kind IN ('activation','recurring') AND n.created_at >= $1 AND n.created_at < $2
+    ) x`,[start,end]);
     const canceled = Number(churn.rows[0]?.canceled || 0);
     const base = Number(churn.rows[0]?.base || 0);
     return {
+      apiVersion: '46.1', readAt: new Date().toISOString(),
       monthlyRevenue: Number(revenue.rows[0]?.value || 0),
       activeSubscriptions: Number(active.rows[0]?.value || 0),
-      mrrForecast: Number(forecast.rows[0]?.value || 0),
-      failedPayments: Number(failed.rows[0]?.value || 0),
-      churnRate: base > 0 ? (canceled / base) * 100 : 0,
-      lastSyncAt: sync.rows[0]?.value || null,
+      mrrForecast: nextRows.filter(r=>r.currency==='USD' && r.status==='scheduled').reduce((n,r)=>n+(r.expectedAmount ?? 0),0),
+      failedPayments: monthRows.filter(r=>r.status==='failed').length,
+      churnRate: base ? canceled/base*100 : 0, lastSyncAt: sync.rows[0]?.value || null,
       lastSyncLabel: sync.rows[0]?.value ? new Date(sync.rows[0].value).toLocaleString() : '—',
     };
   }
 
   async getMonth(month?: string) {
-    await this.ensureActionTable();
     const { start, end } = this.parseMonth(month);
-    const { rows } = await this.db.query(
-      `WITH scheduled AS (
-         SELECT s.current_period_end::date AS day,
-                COUNT(*)::int AS customer_count,
-                COALESCE(SUM(CASE
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('business','team') THEN 3331.20
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('scale','growth') THEN 4771.20
-                  WHEN LOWER(COALESCE(u.billing_cycle,'')) = 'annual' AND LOWER(COALESCE(u.selected_plan,u.plan,'')) = 'solo' THEN 1219.20
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('business','team') THEN 347
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('scale','growth') THEN 497
-                  WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) = 'solo' THEN 127
-                  ELSE 0 END),0)::float AS expected_amount
-           FROM subscriptions s
-           LEFT JOIN LATERAL (
-             SELECT selected_plan, plan, billing_cycle
-               FROM users ux
-              WHERE ux.paddle_subscription_id = s.paddle_subscription_id
-                 OR (s.team_id IS NOT NULL AND ux.team_id = s.team_id)
-              ORDER BY CASE WHEN ux.paddle_subscription_id = s.paddle_subscription_id THEN 0 ELSE 1 END,
-                       CASE WHEN ux.role = 'owner' THEN 0 ELSE 1 END
-              LIMIT 1
-           ) u ON TRUE
-          WHERE s.provider = 'paddle'
-            AND s.status IN ('active','trialing','past_due')
-            AND s.current_period_end >= $1::timestamptz
-            AND s.current_period_end < $2::timestamptz
-          GROUP BY 1
-       ), payment_statuses AS (
-         SELECT p.payment_date::date AS day,
-                ARRAY_AGG(DISTINCT CASE
-                  WHEN p.status IN ('succeeded','paid','completed') THEN 'paid'
-                  WHEN p.status IN ('past_due') THEN 'past_due'
-                  ELSE 'failed' END) AS statuses,
-                COUNT(DISTINCT p.subscription_id)::int AS customer_count,
-                COALESCE(SUM(p.amount),0)::float AS amount
-           FROM payments p
-          WHERE p.payment_date >= $1::timestamptz
-            AND p.payment_date < $2::timestamptz
-            AND p.status IN ('succeeded','paid','completed','failed','declined','past_due')
-          GROUP BY 1
-       ), rescheduled AS (
-         SELECT to_billed_at::date AS day, TRUE AS present
-           FROM billing_calendar_actions
-          WHERE action_type = 'rescheduled'
-            AND status = 'confirmed'
-            AND to_billed_at >= $1::timestamptz
-            AND to_billed_at < $2::timestamptz
-          GROUP BY 1
-       ), canceled AS (
-         SELECT updated_at::date AS day, TRUE AS present
-           FROM subscriptions
-          WHERE provider='paddle' AND status='canceled'
-            AND updated_at >= $1::timestamptz AND updated_at < $2::timestamptz
-          GROUP BY 1
-       ), all_days AS (
-         SELECT day FROM scheduled UNION SELECT day FROM payment_statuses UNION SELECT day FROM rescheduled UNION SELECT day FROM canceled
-       )
-       SELECT d.day::text AS date,
-              COALESCE(s.customer_count,p.customer_count,0)::int AS "customerCount",
-              COALESCE(s.expected_amount,p.amount,0)::float AS "expectedAmount",
-              ARRAY_REMOVE(ARRAY[
-                CASE WHEN s.day IS NOT NULL THEN 'scheduled' END,
-                CASE WHEN p.statuses @> ARRAY['paid']::text[] THEN 'paid' END,
-                CASE WHEN p.statuses @> ARRAY['failed']::text[] THEN 'failed' END,
-                CASE WHEN p.statuses @> ARRAY['past_due']::text[] THEN 'past_due' END,
-                CASE WHEN r.present THEN 'rescheduled' END,
-                CASE WHEN c.present THEN 'canceled' END
-              ], NULL) AS statuses,
-              'USD'::text AS currency
-         FROM all_days d
-         LEFT JOIN scheduled s ON s.day=d.day
-         LEFT JOIN payment_statuses p ON p.day=d.day
-         LEFT JOIN rescheduled r ON r.day=d.day
-         LEFT JOIN canceled c ON c.day=d.day
-        ORDER BY d.day`,
-      [start, end],
-    );
-    return { days: rows };
+    const days = this.groupDays(await this.entries(start, end));
+    let nearby: { previous_date?: string; next_date?: string } = {};
+    if (!days.length) {
+      // The nearest dates are from the same calendar projection, not guessed
+      // from a subscription's creation date or an unrelated webhook.
+      const result = await this.db.query(`SELECT max(date) FILTER (WHERE date < $3::text) AS previous_date,
+        min(date) FILTER (WHERE date >= $4::text) AS next_date
+        FROM (${LIVE_BILLING_ENTRIES}) entries`, ['2000-01-01','2100-01-01',start,end]);
+      nearby = result.rows[0] || {};
+    }
+    return { apiVersion: '46.1', readAt: new Date().toISOString(), days, timezone: 'UTC',
+      previousBillingDate: nearby.previous_date || null, nextBillingDate: nearby.next_date || null };
   }
 
   async getDay(date: string, query: DayQuery = {}) {
     this.assertDate(date);
-    const page = Math.max(1, Number(query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(query.limit || 7)));
-    const offset = (page - 1) * limit;
-    const status = String(query.status || '').trim().toLowerCase();
-    const search = String(query.search || '').trim();
-
-    const baseSql = `
-      WITH day_rows AS (
-        SELECT s.id::text AS subscription_id,
-               s.paddle_subscription_id,
-               s.current_period_end,
-               s.status AS subscription_status,
-               u.id::text AS customer_id,
-               COALESCE(NULLIF(u.name,''), u.email, 'Customer') AS customer_name,
-               u.email,
-               COALESCE(u.selected_plan,u.plan) AS plan,
-               u.billing_cycle,
-               dp.paddle_transaction_id,
-               dp.payment_id,
-               dp.payment_amount,
-               dp.payment_currency,
-               CASE
-                 WHEN s.status = 'past_due' THEN 'past_due'
-                 WHEN EXISTS (
-                   SELECT 1 FROM payments px
-                    WHERE px.subscription_id = s.id
-                      AND px.payment_date::date = $1::date
-                      AND px.status IN ('failed','declined','past_due')
-                 ) THEN 'failed'
-                 WHEN EXISTS (
-                   SELECT 1 FROM payments px
-                    WHERE px.subscription_id = s.id
-                      AND px.payment_date::date = $1::date
-                      AND px.status IN ('succeeded','paid','completed')
-                 ) THEN 'paid'
-                 ELSE 'scheduled'
-               END AS billing_status,
-               COALESCE((
-                 SELECT SUM(px.amount)::float FROM payments px
-                  WHERE px.subscription_id = s.id
-                    AND px.payment_date::date = $1::date
-                    AND px.status IN ('succeeded','paid','completed','failed','declined','past_due')
-               ),0)::float AS day_amount
-          FROM subscriptions s
-          LEFT JOIN LATERAL (
-            SELECT ux.* FROM users ux
-             WHERE ux.paddle_subscription_id = s.paddle_subscription_id
-                OR (s.team_id IS NOT NULL AND ux.team_id = s.team_id)
-             ORDER BY CASE WHEN ux.paddle_subscription_id = s.paddle_subscription_id THEN 0 ELSE 1 END,
-                      CASE WHEN ux.role = 'owner' THEN 0 ELSE 1 END,
-                      ux.created_at ASC
-             LIMIT 1
-          ) u ON TRUE
-          LEFT JOIN LATERAL (
-            SELECT px.id::text AS payment_id, px.paddle_transaction_id,
-                   px.amount::float AS payment_amount, px.currency AS payment_currency
-              FROM payments px
-             WHERE px.subscription_id = s.id
-               AND px.payment_date::date = $1::date
-             ORDER BY px.payment_date DESC NULLS LAST, px.created_at DESC
-             LIMIT 1
-          ) dp ON TRUE
-         WHERE s.provider = 'paddle'
-           AND (
-             s.current_period_end::date = $1::date
-             OR EXISTS (SELECT 1 FROM payments pp WHERE pp.subscription_id = s.id AND pp.payment_date::date = $1::date)
-             OR (s.status = 'past_due' AND s.current_period_end::date <= $1::date)
-           )
-      )`;
-
-    const params: any[] = [date];
-    const where: string[] = [];
-    if (status) {
-      params.push(status);
-      where.push(`billing_status = $${params.length}`);
-    }
-    if (search) {
-      params.push(`%${search}%`);
-      where.push(`(customer_name ILIKE $${params.length} OR email ILIKE $${params.length} OR customer_id ILIKE $${params.length})`);
-    }
-    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-
-    const countRes = await this.db.query(
-      `${baseSql} SELECT COUNT(*)::int AS total FROM day_rows ${whereSql}`,
-      params,
-    );
-
-    const summaryRes = await this.db.query(
-      `${baseSql}
-       SELECT billing_status AS status,
-              COUNT(*)::int AS count,
-              COALESCE(SUM(CASE WHEN day_amount > 0 THEN day_amount ELSE
-                CASE
-                  WHEN LOWER(COALESCE(billing_cycle,''))='annual' AND LOWER(COALESCE(plan,'')) IN ('business','team') THEN 3331.20
-                  WHEN LOWER(COALESCE(billing_cycle,''))='annual' AND LOWER(COALESCE(plan,'')) IN ('scale','growth') THEN 4771.20
-                  WHEN LOWER(COALESCE(billing_cycle,''))='annual' AND LOWER(COALESCE(plan,''))='solo' THEN 1219.20
-                  WHEN LOWER(COALESCE(plan,'')) IN ('business','team') THEN 347
-                  WHEN LOWER(COALESCE(plan,'')) IN ('scale','growth') THEN 497
-                  WHEN LOWER(COALESCE(plan,'')) = 'solo' THEN 127
-                  ELSE 0 END END),0)::float AS amount
-         FROM day_rows
-        GROUP BY billing_status`,
-      [date],
-    );
-
-    const listParams = [...params, limit, offset];
-    const listRes = await this.db.query(
-      `${baseSql}
-       SELECT * FROM day_rows
-       ${whereSql}
-       ORDER BY current_period_end ASC NULLS LAST, customer_name ASC
-       LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
-      listParams,
-    );
-
-    const summary: any = {
-      scheduled: { count: 0, amount: 0 },
-      paid: { count: 0, amount: 0 },
-      failed: { count: 0, amount: 0 },
-      past_due: { count: 0, amount: 0 },
-    };
-    for (const row of summaryRes.rows) {
-      if (summary[row.status]) summary[row.status] = { count: Number(row.count || 0), amount: Number(row.amount || 0) };
-    }
-
-    const customers = listRes.rows.map((r: any) => {
-      const amount = this.amountForPlan(r.plan, r.billing_cycle);
-      const billingAt = r.current_period_end ? new Date(r.current_period_end) : null;
-      return {
-        subscriptionId: r.subscription_id,
-        paddleSubscriptionId: r.paddle_subscription_id,
-        customerId: r.customer_id,
-        customerName: r.customer_name,
-        initials: String(r.customer_name || '?').split(/\s+/).filter(Boolean).slice(0,2).map((x: string) => x[0]).join('').toUpperCase(),
-        planName: this.planLabel(r.plan),
-        planPriceLabel: this.planPriceLabel(r.plan, r.billing_cycle),
-        billingAt: billingAt ? billingAt.toISOString() : null,
-        billingTime: billingAt ? billingAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—',
-        status: r.billing_status,
-        paymentId: r.payment_id || null,
-        paddleTransactionId: r.paddle_transaction_id || null,
-        currency: r.payment_currency || 'USD',
-        dueToday: Number(r.day_amount || amount || 0),
-        dueTodayDifferent: Number(r.day_amount || 0) > 0 && amount > 0 && Math.abs(Number(r.day_amount) - amount) > 0.01,
-        refundEligible: r.billing_status === 'paid' && !!r.paddle_transaction_id,
-        retryEligible: ['failed','past_due'].includes(r.billing_status),
-      };
-    });
-
-    const total = Number(countRes.rows[0]?.total || 0);
-    return { summary, customers, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) };
+    const page = Math.max(1, Math.trunc(Number(query.page) || 1));
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(query.limit) || 7)));
+    const rows = await this.entries(date,this.addDays(date,1));
+    const summary: Record<string, any> = {};
+    for (const status of ['scheduled','paid','failed','past_due'])
+      summary[status] = this.totals(rows.filter(r=>r.status===status));
+    const search = String(query.search || '').trim().toLowerCase();
+    const status = String(query.status || 'all').toLowerCase();
+    const filtered = rows.filter(r=>(status==='all' || r.status===status) &&
+      (!search || [r.customerName,r.billingEmail,r.customerId].some(x=>String(x||'').toLowerCase().includes(search))));
+    const totalPages = Math.max(1,Math.ceil(filtered.length/limit));
+    const actualPage = Math.min(page,totalPages);
+    return { summary, customers: filtered.slice((actualPage-1)*limit,actualPage*limit),
+      total: filtered.length, page: actualPage, totalPages, timezone: 'UTC', apiVersion: '46.1', readAt: new Date().toISOString() };
   }
 
   async getUpcoming(limit = 5) {
-    const safeLimit = Math.min(31, Math.max(1, Number(limit || 5)));
-    const { rows } = await this.db.query(
-      `SELECT s.current_period_end::date::text AS date,
-              COUNT(*)::int AS "customerCount",
-              COALESCE(SUM(CASE
-                WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('business','team') THEN 347
-                WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) IN ('scale','growth') THEN 497
-                WHEN LOWER(COALESCE(u.selected_plan,u.plan,'')) = 'solo' THEN 127
-                ELSE 0 END),0)::float AS "expectedAmount"
-         FROM subscriptions s
-         LEFT JOIN LATERAL (
-           SELECT selected_plan, plan, billing_cycle FROM users ux
-            WHERE ux.paddle_subscription_id = s.paddle_subscription_id
-               OR (s.team_id IS NOT NULL AND ux.team_id = s.team_id)
-            ORDER BY CASE WHEN ux.paddle_subscription_id = s.paddle_subscription_id THEN 0 ELSE 1 END,
-                     CASE WHEN ux.role = 'owner' THEN 0 ELSE 1 END
-            LIMIT 1
-         ) u ON TRUE
-        WHERE s.provider = 'paddle'
-          AND s.status IN ('active','trialing')
-          AND s.current_period_end >= NOW()
-        GROUP BY 1
-        ORDER BY 1
-        LIMIT $1`,
-      [safeLimit],
-    );
-    return rows.map((r: any) => ({
-      ...r,
-      label: new Date(`${r.date}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-      currency: 'USD',
-    }));
+    const today = new Date().toISOString().slice(0,10);
+    const rows = await this.entries(today,this.addDays(today,366));
+    return this.groupDays(rows.filter(r=>r.status==='scheduled')).slice(0,Math.min(90,Math.max(1,Math.trunc(Number(limit)||5))))
+      .map(r=>({...r,label: new Date(r.date+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})}));
+  }
+
+  private async selectedEntry(entryId: string, date: string) {
+    this.assertDate(date);
+    const row = (await this.entries(date,this.addDays(date,1))).find(r=>r.entryId===entryId);
+    if (!row) throw new ConflictException('Payment changed. Refresh the calendar and select it again.');
+    return row;
+  }
+
+  async reminderPreview(entryId: string, date: string) {
+    const row = await this.selectedEntry(entryId,date);
+    if (!row.reminderEligible) throw new BadRequestException('A reminder is not available for this payment.');
+    let email = row.billingEmail;
+    if (row.provider==='paddle') {
+      // Do not send to a guessed team email if Paddle has another billing address.
+      const c: any = await this.paddle.getCustomer(row.paddleCustomerId);
+      email = c?.email ?? c?.data?.email;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Billing email is unavailable.');
+    return {...row,billingEmail:email};
+  }
+
+  async sendEntryReminder(entryId: string, body: any) {
+    const row = await this.reminderPreview(entryId,String(body?.date||''));
+    // Require the exact preview to still match before sending the customer's
+    // edited message. The recipient is always resolved on the server.
+    if (body?.billingAt!==row.billingAt || body?.email!==row.billingEmail ||
+        body?.expectedAmount!==row.expectedAmount || body?.status!==row.status)
+      throw new ConflictException('Billing details changed. Reopen the reminder before sending.');
+    const subject = typeof body?.subject==='string' ? body.subject.trim() : '';
+    const message = typeof body?.message==='string' ? body.message.trim() : '';
+    if (!subject || subject.length>200 || /[\r\n]/.test(subject) || !message || message.length>10000)
+      throw new BadRequestException('Subject and message are required (maximum 200 / 10000 characters).');
+    const entities: Record<string,string> = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+    const escaped = message.replace(/[&<>"']/g,c=>entities[c]);
+    const result = await this.mailer.sendCustomEmail({
+      to: row.billingEmail, userId:row.customerId, subject, text:message,
+      html:'<p>'+escaped.replace(/\r?\n/g,'<br>')+'</p>', template:'billing_calendar_reminder',
+    });
+    if (result.sent) await this.recordAction({actionType:'reminder_sent',
+      local:{id:row.source==='subscription'?row.subscriptionId:null,user_id:row.customerId,paddle_subscription_id:row.paddleSubscriptionId},
+      metadata:{entryId,scheduledAt:row.billingAt,messageId:result.messageId}});
+    return {success:result.sent===true,sent:result.sent===true,status:result.status,
+      message:result.sent?'Reminder sent.':'Email provider did not accept the reminder.',reason:result.reason||null};
   }
 
   private timeAgo(value: any): string {
@@ -576,7 +411,7 @@ export class AdminBillingCalendarService {
   async getActivity(limit = 5) {
     await this.ensureActionTable();
     const safeLimit = Math.min(100, Math.max(1, Number(limit || 5)));
-    const [actionsRes, eventsRes] = await Promise.all([
+    const [actionsRes, eventsRes, nativeRes] = await Promise.all([
       this.db.query(
         `SELECT a.id::text AS id, a.action_type, a.status, a.created_at AS happened_at,
                 a.subscription_id::text AS subscription_id, a.paddle_subscription_id,
@@ -633,6 +468,20 @@ export class AdminBillingCalendarService {
           ORDER BY COALESCE(w.processed_at,w.created_at) DESC LIMIT $1`,
         [safeLimit * 4],
       ),
+      this.db.query(`SELECT * FROM (
+        SELECT 'nuvei:'||n.id AS id, 'nuvei' AS source, n.status,
+          n.created_at AS happened_at, n.amount, n.currency, n.provider_transaction_id AS transaction_id,
+          COALESCE(n.user_id,s.user_id) AS customer_id,
+          COALESCE(NULLIF(u.name,''),s.email,u.email,'Customer') AS customer_name
+        FROM nuvei_transactions n LEFT JOIN nuvei_subscriptions s ON s.id=n.subscription_id
+        LEFT JOIN users u ON u.id=COALESCE(n.user_id,s.user_id)
+        WHERE n.kind IN ('activation','recurring') AND n.status IN ('success','partially_refunded','failure','failed','declined')
+        UNION ALL
+        SELECT 'bank:'||b.id,'ecuador_bank', 'success', b.reviewed_at, b.amount_cents::numeric/100,
+          b.currency,b.reference,b.user_id,COALESCE(NULLIF(u.name,''),u.email,'Customer')
+        FROM cortexa_ec_bank_transfers b LEFT JOIN users u ON u.id=b.user_id
+        WHERE b.status='verified' AND b.reviewed_at IS NOT NULL AND b.offer_type IN ('regular','trial')
+      ) native ORDER BY happened_at DESC LIMIT $1`, [safeLimit]),
     ]);
 
     const actionMap: Record<string, { kind: string; title: string }> = {
@@ -672,14 +521,22 @@ export class AdminBillingCalendarService {
       })
       .filter(Boolean);
 
-    return [...actionRows, ...webhookRows]
+    const nativeRows = nativeRes.rows.map((r: any) => {
+      const paid = ['success','partially_refunded'].includes(r.status);
+      return { id:r.id, source:r.source, kind:paid?'payment_success':'payment_failed',
+        title:paid?'Payment received':'Payment failed', customerId:r.customer_id, customerName:r.customer_name,
+        transactionId:r.transaction_id, happenedAt:r.happened_at, timeAgo:this.timeAgo(r.happened_at),
+        currency:r.currency, amountLabel:r.amount == null ? '' : `${r.currency} ${Number(r.amount).toFixed(2)}` };
+    });
+    return [...actionRows, ...webhookRows, ...nativeRows]
       .sort((a: any, b: any) => new Date(b.happenedAt).getTime() - new Date(a.happenedAt).getTime())
       .slice(0, safeLimit);
   }
 
   async getExceptions() {
     await this.ensureActionTable();
-    const { rows } = await this.db.query(
+    const today = new Date().toISOString().slice(0,10);
+    const [live, { rows }] = await Promise.all([this.entries('2000-01-01',this.addDays(today,1)), this.db.query(
       `SELECT
          (SELECT COUNT(DISTINCT subscription_id) FROM payments WHERE status IN ('failed','declined','past_due') AND created_at >= NOW()-INTERVAL '30 days')::int AS failed_payments,
          (SELECT COUNT(*) FROM subscriptions WHERE provider='paddle' AND status='past_due')::int AS past_due,
@@ -687,11 +544,11 @@ export class AdminBillingCalendarService {
          (SELECT COUNT(*) FROM subscriptions WHERE provider='paddle' AND (paddle_subscription_id IS NULL OR current_period_end IS NULL OR status IS NULL))::int AS needs_review,
          (SELECT COUNT(*) FROM webhook_events WHERE provider='paddle' AND event_type IN ('adjustment.created','adjustment.updated')
              AND payload#>>'{data,action}'='refund' AND payload#>>'{data,status}'='pending_approval')::int AS refund_pending`,
-    );
+    )]);
     const r = rows[0] || {};
     return {
-      failedPayments: Number(r.failed_payments || 0),
-      pastDue: Number(r.past_due || 0),
+      failedPayments: live.filter(x=>x.status==='failed' && x.date>=this.addDays(today,-30)).length,
+      pastDue: live.filter(x=>x.status==='past_due').length,
       rescheduled: Number(r.rescheduled || 0),
       needsReview: Number(r.needs_review || 0),
       refundPending: Number(r.refund_pending || 0),
@@ -704,31 +561,19 @@ export class AdminBillingCalendarService {
     const key = String(type || 'all').toLowerCase();
     const result: any[] = [];
 
-    if (key === 'all' || key === 'failed_payments') {
-      const { rows } = await this.db.query(
-        `SELECT DISTINCT ON (p.subscription_id)
-                'failed_payments'::text AS exception_type, p.id::text AS record_id,
-                s.id::text AS subscription_id, s.paddle_subscription_id,
-                u.id::text AS customer_id, COALESCE(NULLIF(u.name,''),u.email,'Customer') AS customer_name,
-                p.paddle_transaction_id AS transaction_id, p.amount::float AS amount, p.currency,
-                COALESCE(p.payment_date,p.created_at) AS occurred_at, p.status
-           FROM payments p JOIN subscriptions s ON s.id=p.subscription_id
-           LEFT JOIN LATERAL (SELECT ux.* FROM users ux WHERE ux.paddle_subscription_id=s.paddle_subscription_id OR ux.team_id=s.team_id ORDER BY CASE WHEN ux.role='owner' THEN 0 ELSE 1 END LIMIT 1) u ON TRUE
-          WHERE p.status IN ('failed','declined','past_due') AND p.created_at>=NOW()-INTERVAL '30 days'
-          ORDER BY p.subscription_id, COALESCE(p.payment_date,p.created_at) DESC LIMIT $1`, [safeLimit]);
-      result.push(...rows);
-    }
-    if (key === 'all' || key === 'past_due') {
-      const { rows } = await this.db.query(
-        `SELECT 'past_due'::text AS exception_type, s.id::text AS record_id, s.id::text AS subscription_id,
-                s.paddle_subscription_id, u.id::text AS customer_id, COALESCE(NULLIF(u.name,''),u.email,'Customer') AS customer_name,
-                NULL::text AS transaction_id, NULL::float AS amount, 'USD'::text AS currency,
-                COALESCE(s.current_period_end,s.updated_at) AS occurred_at, s.status
-           FROM subscriptions s
-           LEFT JOIN LATERAL (SELECT ux.* FROM users ux WHERE ux.paddle_subscription_id=s.paddle_subscription_id OR ux.team_id=s.team_id ORDER BY CASE WHEN ux.role='owner' THEN 0 ELSE 1 END LIMIT 1) u ON TRUE
-          WHERE s.provider='paddle' AND s.status='past_due'
-          ORDER BY COALESCE(s.current_period_end,s.updated_at) DESC LIMIT $1`, [safeLimit]);
-      result.push(...rows);
+    if (['all','failed_payments','past_due'].includes(key)) {
+      const today = new Date().toISOString().slice(0,10);
+      const live = await this.entries(key==='failed_payments'?this.addDays(today,-30):'2000-01-01',this.addDays(today,1));
+      for (const r of live) {
+        const failed = r.status==='failed' && r.date>=this.addDays(today,-30) && key!=='past_due';
+        const pastDue = r.status==='past_due' && key!=='failed_payments';
+        if (failed || pastDue) result.push({
+          exception_type:failed?'failed_payments':'past_due',record_id:r.entryId,
+          subscription_id:r.subscriptionId,paddle_subscription_id:r.paddleSubscriptionId,customer_id:r.customerId,
+          customer_name:r.customerName,transaction_id:r.paddleTransactionId,amount:r.expectedAmount,currency:r.currency,
+          occurred_at:r.billingAt,status:r.status,
+        });
+      }
     }
     if (key === 'all' || key === 'rescheduled') {
       const { rows } = await this.db.query(
@@ -788,7 +633,7 @@ export class AdminBillingCalendarService {
   private buildNextBilledAt(body: { date?: string; time?: string; nextBilledAt?: string }): string {
     if (body.nextBilledAt) {
       const d = new Date(body.nextBilledAt);
-      if (Number.isNaN(d.getTime())) throw new BadRequestException('Invalid nextBilledAt');
+      if (Number.isNaN(d.getTime()) || d.getTime() <= Date.now()) throw new BadRequestException('New billing date must be in the future');
       return d.toISOString();
     }
     if (!body.date) throw new BadRequestException('date is required');
@@ -801,18 +646,62 @@ export class AdminBillingCalendarService {
   }
 
   async reschedule(subscriptionId: string, body: any) {
-    const local = await this.getLocalSubscription(subscriptionId);
-    const previousBilledAt = local.current_period_end || null;
-    const nextBilledAt = this.buildNextBilledAt(body || {});
-    const updated = await this.paddle.changeNextBillingDate(
-      local.paddle_subscription_id,
-      nextBilledAt,
-      body?.prorationBillingMode || 'prorated_next_billing_period',
-    );
-    // Paddle succeeded first. Only now mirror the confirmed result locally.
-    await this.syncConfirmedPaddleSubscription(local, updated);
-    await this.recordAction({ actionType: 'rescheduled', local, fromBilledAt: previousBilledAt, toBilledAt: nextBilledAt, metadata: { prorationBillingMode: body?.prorationBillingMode || 'prorated_next_billing_period' } });
-    return { success: true, subscriptionId: local.id, paddleSubscriptionId: local.paddle_subscription_id, previousBilledAt, nextBilledAt, subscription: updated };
+    const row = await this.selectedEntry(String(body?.entryId || ''),String(body?.date || ''));
+    if (row.subscriptionId!==subscriptionId || !row.rescheduleEligible || row.billingAt!==body?.previousBilledAt || row.expectedAmount!==body?.previousAmount)
+      throw new ConflictException('This payment cannot be rescheduled or its date changed. Refresh the calendar.');
+    const nextBilledAt = this.buildNextBilledAt({nextBilledAt:body?.nextBilledAt});
+    const previousBilledAt = row.billingAt;
+    let confirmedAt = nextBilledAt;
+    let updated: any = null;
+    if (row.provider==='ecuador_bank') {
+      // Manual payment collection date only. Never extend paid access, issue a
+      // transfer, change the price, or modify an entitlement here.
+      await this.db.transaction(async client => {
+        const s = (await client.query(`SELECT s.id,s.current_period_end,s.status,t.subscription_id AS current_id
+           FROM subscriptions s JOIN teams t ON t.id=s.team_id WHERE s.id=$1 AND s.provider='ecuador_bank' FOR UPDATE OF s`,[subscriptionId])).rows[0];
+        if (!s || s.current_id!==s.id || !['active','trialing','past_due'].includes(s.status) || !s.current_period_end)
+          throw new ConflictException('Bank subscription changed.');
+        const date = (await client.query(`SELECT COALESCE(d.scheduled_at,s.current_period_end AT TIME ZONE 'UTC') AS due
+          FROM subscriptions s LEFT JOIN billing_calendar_bank_dates d ON d.subscription_id=s.id AND d.period_end=s.current_period_end WHERE s.id=$1`,[subscriptionId])).rows[0]?.due;
+        if (!date || new Date(date).toISOString()!==previousBilledAt) throw new ConflictException('Bank billing date changed.');
+        const r = await client.query(`INSERT INTO billing_calendar_bank_dates(subscription_id,period_end,scheduled_at)
+          SELECT id,current_period_end,$2 FROM subscriptions WHERE id=$1
+          ON CONFLICT(subscription_id,period_end) DO UPDATE SET scheduled_at=excluded.scheduled_at,updated_at=now()
+          RETURNING scheduled_at`,[subscriptionId,nextBilledAt]);
+        confirmedAt=new Date(r.rows[0].scheduled_at).toISOString();
+      });
+    } else if (row.provider==='nuvei') {
+      // The existing Nuvei worker uses this DB schedule. Only future,
+      // unclaimed cycles can move; never race a due/in-flight charge.
+      await this.db.transaction(async client => {
+        const r = await client.query(`UPDATE nuvei_subscriptions n SET next_billing_date=$3,updated_at=now()
+          FROM subscriptions s WHERE s.id=$1 AND s.nuvei_subscription_id=n.id
+          AND n.next_billing_date=$2 AND n.next_billing_date>now()
+          AND n.status IN ('active','trialing') AND NOT COALESCE(n.cancel_at_period_end,false)
+          AND NOT EXISTS (SELECT 1 FROM nuvei_transactions tx WHERE tx.subscription_id=n.id AND tx.kind='recurring'
+            AND tx.period_key=to_char(n.next_billing_date AT TIME ZONE 'UTC','YYYY-MM-DD'))
+          RETURNING n.next_billing_date`,[subscriptionId,previousBilledAt,nextBilledAt]);
+        if (!r.rows.length) throw new ConflictException('Nuvei billing cycle is no longer available to move.');
+        confirmedAt=new Date(r.rows[0].next_billing_date).toISOString();
+        await client.query(`UPDATE subscriptions SET current_period_end=$2::timestamptz AT TIME ZONE 'UTC',updated_at=now() WHERE id=$1`,[subscriptionId,confirmedAt]);
+      });
+    } else if (row.provider==='paddle') {
+      const local=await this.getLocalSubscription(subscriptionId);
+      const current:any=await this.paddle.getSubscription(local.paddle_subscription_id);
+      const currentAt=current?.nextBilledAt ?? current?.next_billed_at ?? current?.data?.nextBilledAt ?? current?.data?.next_billed_at;
+      if (!currentAt || new Date(currentAt).toISOString()!==previousBilledAt)
+        throw new ConflictException('Paddle schedule changed. Refresh before trying again.');
+      updated=await this.paddle.changeNextBillingDate(local.paddle_subscription_id,nextBilledAt,body?.prorationBillingMode || 'prorated_next_billing_period');
+      const actual=updated?.nextBilledAt ?? updated?.next_billed_at ?? updated?.data?.nextBilledAt ?? updated?.data?.next_billed_at;
+      if (!actual || Number.isNaN(new Date(actual).getTime())) throw new ConflictException('Paddle did not confirm the new billing date. Check the provider before retrying.');
+      confirmedAt=new Date(actual).toISOString();
+      await this.syncConfirmedPaddleSubscription(local,updated);
+      if (confirmedAt!==nextBilledAt) throw new ConflictException('Paddle returned a different date. Calendar mirrored the provider; refresh.');
+    } else throw new BadRequestException('Rescheduling is not supported by this billing source.');
+    await this.recordAction({actionType:'rescheduled',local:{id:subscriptionId,user_id:row.customerId,paddle_subscription_id:row.paddleSubscriptionId},
+      fromBilledAt:previousBilledAt,toBilledAt:confirmedAt,metadata:{provider:row.provider}});
+    return {success:true,confirmed:true,subscriptionId,previousBilledAt,nextBilledAt:confirmedAt,provider:row.provider,
+      manualCollectionOnly:row.provider==='ecuador_bank'};
   }
 
   async bulkReschedule(body: any) {
@@ -822,7 +711,8 @@ export class AdminBillingCalendarService {
     const results: any[] = [];
     for (const id of ids) {
       try {
-        const result = await this.reschedule(id, body);
+        const selection = Array.isArray(body.entries) ? body.entries.find((x: any) => x.subscriptionId===id) : null;
+        const result = await this.reschedule(id, {...body,...selection});
         results.push({ subscriptionId: id, success: true, nextBilledAt: result.nextBilledAt });
       } catch (error: any) {
         this.logger.warn(`Bulk reschedule failed for ${id}: ${error?.message}`);
