@@ -83,7 +83,7 @@ export function upcomingReviews(rows, days, now = new Date()) {
 }
 
 const fields = {
-  applications: ["id", "status", "submittedDate", "createdAt"],
+  applications: ["id", "clientName", "clientNumber", "status", "submittedDate", "createdAt", "updatedAt"],
   investments: ["id", "status", "category", "amount", "asOfDate", "createdAt"],
   clients: ["id", "clientName", "clientNumber", "status", "createdAt", "updatedAt", "nextReviewDate"],
 };

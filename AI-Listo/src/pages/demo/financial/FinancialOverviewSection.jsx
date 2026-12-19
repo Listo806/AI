@@ -108,17 +108,20 @@ export default function FinancialOverviewSection({api,refreshKey,guardScope=fals
   useEffect(()=>{if(!desktop)setDialog(null);},[desktop]);
   const appRows=useMemo(()=>applicationBreakdown(apps.rows,appPeriod),[apps.rows,appPeriod]);
   const portfolioRows=useMemo(()=>portfolioBreakdown(investments.rows,portfolioPeriod),[investments.rows,portfolioPeriod]);
-  const activityRows=useMemo(()=>activities(clients.rows,activityFilter),[clients.rows,activityFilter]);
+  // The demo has historically shown application activity, using its seeded and edited
+  // applications rather than the client's unrelated Active/Inactive status.
+  const activityRows=useMemo(()=>activities(apps.rows,activityFilter),[apps.rows,activityFilter]);
   const reviewRows=useMemo(()=>upcomingReviews(clients.rows,reviewDays),[clients.rows,reviewDays]);
-  const statusOptions=useMemo(()=>[...new Set(clients.rows.map(r=>r.status).filter(Boolean))].sort().map(s=>["status:"+s,copy.status+": "+s]),[clients.rows,copy]);
+  const statusOptions=useMemo(()=>[...new Set(apps.rows.map(r=>r.status).filter(Boolean))].sort().map(s=>["status:"+s,copy.status+": "+s]),[apps.rows,copy]);
   useEffect(()=>{
-    if(!clients.loading&&!clients.error&&activityFilter.startsWith("status:")&&!statusOptions.some(([value])=>value===activityFilter))setActivityFilter("all");
-  },[clients.loading,clients.error,activityFilter,statusOptions]);
+    if(!apps.loading&&!apps.error&&activityFilter.startsWith("status:")&&!statusOptions.some(([value])=>value===activityFilter))setActivityFilter("all");
+  },[apps.loading,apps.error,activityFilter,statusOptions]);
   const activityOptions=[["all",copy.allActivity],["today",copy.today],["week",copy.week],["month",copy.month],...statusOptions];
   const periodOptions=PERIODS.map(([value])=>[value,copy[value]]);
   const reviewsOptions=REVIEW_PERIODS.map(([value])=>[value,copy.reviewDays(value)]);
   const titles={applications:t("financialWorkspace.mobileIntelligence.applicationsByStatus"),portfolio:t("financialWorkspace.mobileIntelligence.portfolioAllocation"),activity:t("financialWorkspace.mobileIntelligence.recentActivity"),reviews:t("financialWorkspace.mobileIntelligence.upcomingReviews")};
-  const ready=!clients.loading&&!clients.error;
+  const activityReady=!apps.loading&&!apps.error;
+  const reviewReady=!clients.loading&&!clients.error;
   return <section className="fsw-ref-overview" aria-label={t("financialWorkspace.tabs.overview")}>
     <SummaryCard title={titles.applications} source={apps} copy={copy} empty={copy.noApps} rows={appRows} format={v=>Number(v).toLocaleString(locale)}
       control={<Dropdown label={titles.applications} value={appPeriod} options={periodOptions} onChange={setAppPeriod} hint={copy.applicationHint}/>}/>
@@ -126,13 +129,13 @@ export default function FinancialOverviewSection({api,refreshKey,guardScope=fals
       control={<Dropdown label={titles.portfolio} value={portfolioPeriod} options={periodOptions} onChange={setPortfolioPeriod} hint={copy.portfolioHint}/>}/>
     <article className="fsw-ref-card fsw-ref-list-card">
       <header className="fsw-ref-card-head"><h2>{titles.activity}</h2><Dropdown label={titles.activity} value={activityFilter} options={activityOptions} onChange={setActivityFilter}/></header>
-      <ContentState source={clients} copy={copy} empty={activityRows.length===0?copy.noActivity:null}><RecordRows rows={activityRows.slice(0,3)} type="activity" copy={copy} locale={locale}/></ContentState>
-      <button type="button" className="fsw-ref-link" disabled={!ready} onClick={()=>setDialog("activity")}>{copy.viewActivity}<ArrowRight size={21}/></button>
+      <ContentState source={apps} copy={copy} empty={activityRows.length===0?copy.noActivity:null}><RecordRows rows={activityRows.slice(0,3)} type="activity" copy={copy} locale={locale}/></ContentState>
+      <button type="button" className="fsw-ref-link" disabled={!activityReady} onClick={()=>setDialog("activity")}>{copy.viewActivity}<ArrowRight size={21}/></button>
     </article>
     <article className="fsw-ref-card fsw-ref-list-card">
       <header className="fsw-ref-card-head"><h2>{titles.reviews}</h2><Dropdown label={titles.reviews} value={reviewDays} options={reviewsOptions} onChange={v=>setReviewDays(Number(v))}/></header>
       <ContentState source={clients} copy={copy} empty={reviewRows.length===0?copy.noReviews(reviewDays):null}><RecordRows rows={reviewRows.slice(0,3)} type="reviews" copy={copy} locale={locale}/></ContentState>
-      <button type="button" className="fsw-ref-link" disabled={!ready} onClick={()=>setDialog("reviews")}>{copy.viewReviews}<ArrowRight size={21}/></button>
+      <button type="button" className="fsw-ref-link" disabled={!reviewReady} onClick={()=>setDialog("reviews")}>{copy.viewReviews}<ArrowRight size={21}/></button>
     </article>
     {dialog&&<AllRecordsDialog key={dialog} type={dialog} title={titles[dialog]} rows={dialog==="activity"?activityRows:reviewRows} copy={copy} locale={locale} onClose={()=>setDialog(null)}/>}
   </section>;
