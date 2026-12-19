@@ -1,3 +1,6 @@
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { DatafastE2eService } from './datafast-e2e.service';
+import { DatafastSandboxCertificationService } from './datafast-sandbox-certification.service';
 import { DatafastReconciliationService } from './datafast-reconciliation.service';
 import { DatafastAdminController } from './datafast-admin.controller';
 import { DatafastRenewalConsentService } from './datafast-renewal-consent.service';
@@ -13,5 +16,5 @@ import { DatafastVerificationService } from './datafast-verification.service';
 import { DatafastActivationService } from "./datafast-activation.service";
 import { DatafastRegistrationService } from './datafast-registration.service';
 import { DatafastRecurringService } from "./datafast-recurring.service";
-@Module({ imports: [AuthModule], controllers: [DatafastController, DatafastAdminController], providers: [DatafastReconciliationService, DatafastRenewalConsentService, DatafastRecurringService, DatafastRegistrationService, DatafastActivationService, DatafastVerificationService, DatafastCheckoutService, DatafastConfigService, DatafastClientService], exports: [DatafastConfigService, DatafastClientService] })
+@Module({ imports: [AuthModule, AnalyticsModule], controllers: [DatafastController, DatafastAdminController], providers: [DatafastE2eService, DatafastSandboxCertificationService, DatafastReconciliationService, DatafastRenewalConsentService, DatafastRecurringService, DatafastRegistrationService, DatafastActivationService, DatafastVerificationService, DatafastCheckoutService, DatafastConfigService, DatafastClientService], exports: [DatafastConfigService, DatafastClientService] })
 export class DatafastModule {}

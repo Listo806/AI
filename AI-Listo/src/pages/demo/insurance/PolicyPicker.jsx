@@ -4,7 +4,7 @@ import insuranceApi from "./demoInsuranceApi";
 
 // Search and select an existing policy to attach a claim to. Reuses the policies
 // list endpoint (team-scoped). value: { id, label } | null
-export default function PolicyPicker({ value, onChange }) {
+export default function PolicyPicker({ value, onChange, placeholder = "Search policies to attach this claim to..." }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
@@ -77,7 +77,7 @@ export default function PolicyPicker({ value, onChange }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onFocus={() => setOpen(true)}
-          placeholder="Search policies to attach this claim to..."
+          placeholder={placeholder}
         />
       </div>
       {open && (

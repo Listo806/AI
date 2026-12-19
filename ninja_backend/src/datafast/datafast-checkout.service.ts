@@ -1,3 +1,4 @@
+import { e2eEnabled, quoteE2e } from './datafast-e2e-guard';
 import { phase2Fields } from './datafast-phase2.util';
 import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
@@ -10,7 +11,7 @@ import { datafastAmount, datafastTaxFields } from './datafast-tax.util';
 @Injectable()
 export class DatafastCheckoutService {
   constructor(private db: DatabaseService, private config: DatafastConfigService, private gateway: DatafastClientService) {}
-  productionAvailable(userId: string) { return this.config.enabled && process.env.DATAFAST_ENV === 'production' && process.env.DATAFAST_PRODUCTION_APPROVED === 'true' && process.env.DATAFAST_PRODUCTION_CHECKOUT_ENABLED === 'true' && process.env.DATAFAST_ACTIVATION_ENABLED === 'true' && process.env.DATAFAST_PHASE2_ENABLED === 'true' && (process.env.DATAFAST_PRODUCTION_TEST_USER_IDS || '').split(',').map(v=>v.trim()).includes(userId); }
+  productionAvailable(userId: string) { return !e2eEnabled() && this.config.enabled && process.env.DATAFAST_ENV === 'production' && process.env.DATAFAST_PRODUCTION_APPROVED === 'true' && process.env.DATAFAST_PRODUCTION_CHECKOUT_ENABLED === 'true' && process.env.DATAFAST_ACTIVATION_ENABLED === 'true' && process.env.DATAFAST_PHASE2_ENABLED === 'true' && (process.env.DATAFAST_PRODUCTION_TEST_USER_IDS || '').split(',').map(v=>v.trim()).includes(userId); }
   available(userId: string) { return this.productionAvailable(userId) || (process.env.DATAFAST_PHASE1_TEST_USER_IDS || '').split(',').map(v => v.trim()).includes(userId) && this.config.enabled && process.env.DATAFAST_ENV === 'sandbox' && process.env.DATAFAST_PHASE1_ENABLED === 'true'; }
   async quote(userId:string,plan:string,period:string) {
     if(!this.productionAvailable(userId)||!['solo','business','scale'].includes(plan)||!['monthly','annual'].includes(period)) throw new ServiceUnavailableException('Quote unavailable');
@@ -26,8 +27,8 @@ export class DatafastCheckoutService {
   async create(userId: string, input: any, ip: string) {
     if (!this.available(userId)) throw new ServiceUnavailableException('Datafast certification checkout disabled');
 
-    const phase2 = process.env.DATAFAST_PHASE2_ENABLED === 'true';
     const cfg = this.config.requireCheckout();
+    const phase2 = cfg.phase === 2;
     const production = cfg.env === 'production';
     if (production && !this.productionAvailable(userId)) throw new ServiceUnavailableException('Production unavailable');
     if (input?.consent !== true) throw new BadRequestException('Consent required');
@@ -37,7 +38,7 @@ export class DatafastCheckoutService {
     // Explicit certification quote, not a live subscription price. No tax assumptions.
     const brands = (process.env[production?'DATAFAST_PRODUCTION_BRANDS':'DATAFAST_SANDBOX_BRANDS'] || '').split(' ').filter(Boolean);
     if (!brands.length || brands.some(b => !['VISA','MASTER','AMEX','DINERS','DISCOVER'].includes(b))) throw new ServiceUnavailableException('Card brands not configured');
-    const tokenEnabled = !production && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
+    const tokenEnabled = !production && phase2 && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
     const save = tokenEnabled && input?.saveCard === true && !input?.savedMethodId;
     if (input?.savedMethodId && (!tokenEnabled || !/^[0-9a-f-]{36}$/i.test(input.savedMethodId))) throw new BadRequestException('Invalid saved method');
     const id = randomUUID();
@@ -45,7 +46,7 @@ export class DatafastCheckoutService {
       const u = await client.query('SELECT id,email,taboola_click_id,team_id FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',[userId]);
       if (!u.rows.length) throw new BadRequestException('Customer unavailable');
       let cents: number, tax: {zeroRatedCents:number;taxableCents:number;vatCents:number};
-      let teamId=null, planId=null, seats=null;
+      let teamId=null, planId=null, seats=null, e2eRun=null;
       if (production) {
         const team=(await client.query('SELECT id FROM teams WHERE id=$1 AND owner_id=$2 FOR UPDATE',[u.rows[0].team_id,userId])).rows[0];
         if(!team) throw new ConflictException('Team owner required');
@@ -70,21 +71,26 @@ export class DatafastCheckoutService {
         tax={zeroRatedCents:Number(process.env.DATAFAST_PHASE1_BASE0_CENTS),taxableCents:Number(process.env.DATAFAST_PHASE1_BASEIMP_CENTS),vatCents:Number(process.env.DATAFAST_PHASE1_VAT_CENTS)};
         if(!['AMOUNT','BASE0','BASEIMP','VAT'].every(k=>/^\d+$/.test(process.env[`DATAFAST_PHASE1_${k}_CENTS`]||''))||cents>5000) throw new ServiceUnavailableException('Certification quote not configured');
       }
+      if (!production && e2eEnabled()) {
+        const bound=await quoteE2e(client,userId,u.rows[0].team_id,plan);
+        teamId=bound.teamId;planId=bound.planId;seats=bound.seats;e2eRun=bound.run;
+      }
       const fields=datafastTaxFields(cents,tax);
       const extra = phase2 ? phase2Fields(input,userId,u.rows[0].email,ip,plan,period,tax.zeroRatedCents+tax.taxableCents) : {};
       const existing = await client.query("SELECT id FROM datafast_checkout_orders WHERE user_id=$1 AND environment=$2 AND status IN ('created','pending','review_required','verified') AND (environment='production' OR status<>'verified') LIMIT 1",[userId,cfg.env]);
       if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');
-      const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
+      const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL AND revoked_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
       if(input?.savedMethodId&&!method) throw new BadRequestException('Saved method unavailable');
-      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,u.rows[0].taboola_click_id,save,teamId,planId,seats])).rows[0];
+      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit,certification_phase,e2e_run_id) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,u.rows[0].taboola_click_id,save,teamId,planId,seats,cfg.phase,e2eRun])).rows[0];
       return {...order, registration:method?.registration_id, extra, cents, fields};
     });
     try {
-      const result = await this.gateway.createCheckout({amount:datafastAmount(row.cents),currency:'USD',paymentType:'DB',merchantTransactionId:id,...row.fields,...row.extra,...(row.registration ? {"registrations[0].id":row.registration} : {})});
+      const result = await this.gateway.createCheckout({amount:datafastAmount(row.cents),currency:'USD',paymentType:'DB',merchantTransactionId:id,...(phase2?row.fields:{}),...row.extra,...(row.registration ? {"registrations[0].id":row.registration} : {})});
       const checkoutId = result.id;
+      if ((result.result as {code?:string}|undefined)?.code !== '000.200.100') throw new Error('Checkout creation not confirmed');
       if (typeof checkoutId !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(checkoutId)) throw new Error('Invalid checkout response');
       await this.db.query("UPDATE datafast_checkout_orders SET checkout_id=$2,status='pending',updated_at=now() WHERE id=$1 AND status='created'",[row.id,checkoutId]);
-      return {id,checkoutId,environment:cfg.env,saveCard:save,amount:datafastAmount(row.cents),currency:'USD',brands:brands.join(' '),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(checkoutId)}`};
+      return {id,checkoutId,environment:cfg.env,saveCard:save,phase:cfg.phase,amount:datafastAmount(row.cents),currency:'USD',brands:brands.join(' '),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(checkoutId)}`,additionalValidationsUrl:'https://www.datafast.com.ec/js/dfAdditionalValidations1.js',checkoutExpiresInSeconds:1800};
     } catch {
       await this.db.query("UPDATE datafast_checkout_orders SET status='review_required',updated_at=now() WHERE id=$1 AND status='created'",[id]);
       throw new ServiceUnavailableException('Checkout requires reconciliation; do not retry');

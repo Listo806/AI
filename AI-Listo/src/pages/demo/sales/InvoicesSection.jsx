@@ -54,9 +54,11 @@ const columns = [
   { header: "Created", render: (r) => formatDate(r.createdAt) },
 ];
 
-export default function InvoicesSection() {
+export default function InvoicesSection({ searchRequest, onChanged }) {
   return (
     <SalesRecordSection
+      searchRequest={searchRequest}
+      onChanged={onChanged}
       title="Invoices"
       subtitle="Track invoices across the sales cycle"
       newLabel="New Invoice"

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
+import "./DemoIntegrationRequest.css";
 import {
   ArrowRight,
   BarChart3,
@@ -255,7 +256,7 @@ function SectionTitle({ eyebrow, title, description }) {
   return <header className="directory-section-title">{eyebrow && <span>{eyebrow}</span>}<h2>{title}</h2>{description && <p>{description}</p>}</header>;
 }
 
-export default function AppsIntegrationsHub({demo=true}={}) {
+export default function AppsIntegrationsHub({workspace="Core CRM"}={}) {
   const navigate = () => {};
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
@@ -264,46 +265,16 @@ export default function AppsIntegrationsHub({demo=true}={}) {
   const [states, setStates] = useState({});
   const [usage, setUsage] = useState(null);
   const [requestModal, setRequestModal] = useState(null);
-  const [requestContext, setRequestContext] = useState({ name: "", email: "", workspace: "" });
+  const [requestName, setRequestName] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
-  const [requestLoading, setRequestLoading] = useState(false);
-  const [requestError, setRequestError] = useState("");
   const [requestSuccess, setRequestSuccess] = useState("");
-  const [requestKey, setRequestKey] = useState("");
-
   useEffect(() => {
-    if (demo) return;
-    let alive = true;
-    Promise.allSettled([
-      apiClient.request("/integrations"),
-      apiClient.request("/integrations/email/config/status"),
-      apiClient.request("/webhooks"),
-      apiClient.request("/integrations/zapier/config/status"),
-      apiClient.request("/integrations/google-calendar/config/status"),
-      apiClient.request("/integrations/google-drive/config/status"),
-      apiClient.request("/integrations/make/config/status"),
-      apiClient.request("/integrations/google-ads/config/status"),
-      apiClient.request("/integrations/api-access/status"),
-      apiClient.request("/integrations/mls/status"),
-      apiClient.request("/integrations/tiktok/status"),
-    ]).then((results) => {
-      if (!alive) return;
-      const next = {};
-      const db = results[0].status === "fulfilled" ? results[0].value?.integrations || [] : [];
-      db.forEach((row) => { if (row?.key) next[row.key] = row.status; });
-      const configuredKeys = ["email_provider", "webhooks", "zapier", "google_calendar", "google_drive", "make", "google_ads", "api_access", "mls_idx_feed", "tiktok"];
-      results.slice(1).forEach((result, i) => {
-        if (result.status !== "fulfilled") return;
-        const value = result.value;
-        const configured = Array.isArray(value) ? value.length > 0 : Boolean(value?.isConfigured || value?.configured || value?.active || value?.hasKey);
-        if (configured) next[configuredKeys[i]] = "connected";
-      });
-      setStates(next);
-    });
-    getPlanUsage().then((data) => alive && setUsage(data)).catch(() => {});
-    return () => { alive = false; };
-  }, []);
-
+    if (!requestModal) return;
+    const close = e => { if(e.key === "Escape") setRequestModal(null); };
+    document.addEventListener("keydown",close);
+    return () => document.removeEventListener("keydown",close);
+  }, [requestModal]);
+  
   const hydrated = useMemo(() => {
     const seen = new Set();
     return ALL_APPS.map((item) => {
@@ -320,69 +291,19 @@ export default function AppsIntegrationsHub({demo=true}={}) {
   const searchResults = query ? hydrated.filter((item) => `${item.title} ${item.description} ${item.category}`.toLowerCase().includes(query)) : [];
   const connectedCount = hydrated.filter((item) => item.status === "connected").length;
 
-  const requestIntegration = async (item = null) => {
-    setRequestModal(item || { key: "custom", title: t("integrations.directory.request.customIntegration") });
-    setRequestKey(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    setRequestError("");
-    setRequestSuccess("");
-    try {
-      if (demo) { setRequestContext({name:"Alex Demo",email:"alex@example.test",workspace:"Insurance"}); return; }
-      const res = await apiClient.request("/integrations/request-context");
-      setRequestContext(res?.customer || { name: "", email: "", workspace: "" });
-    } catch (error) {
-      setRequestError(error?.message || t("integrations.directory.request.loadAccountError"));
-    }
-  };
-
-  const closeRequestModal = () => {
-    if (requestLoading) return;
-    setRequestModal(null);
+  const requestIntegration = (item = null) => {
+    setRequestName(item?.title || "");
     setRequestMessage("");
-    setRequestError("");
     setRequestSuccess("");
-    setRequestKey("");
+    setRequestModal(item || {key:"custom"});
   };
-
-  const submitIntegrationRequest = async (e) => {
+  const closeRequestModal = () => setRequestModal(null);
+  const submitIntegrationRequest = e => {
     e.preventDefault();
-    if (!requestModal || !requestMessage.trim()) return;
-    setRequestLoading(true);
-    setRequestError("");
-    try {
-      if (demo) { setRequestSuccess("Demo preview only — no request sent."); return; }
-      const res = await apiClient.request("/integrations/request", {
-        method: "POST",
-        body: JSON.stringify({
-          integrationKey: requestModal.key,
-          integrationName: requestModal.title,
-          message: requestMessage.trim(),
-          requestKey,
-        }),
-      });
-      setRequestSuccess(t("integrations.directory.request.success"));
-    } catch (error) {
-      // Deliberately keep requestMessage unchanged so the customer can retry.
-      setRequestError(error?.message || t("integrations.directory.request.submitError"));
-    } finally {
-      setRequestLoading(false);
-    }
+    if (!requestName.trim() || !requestMessage.trim()) return;
+    setRequestSuccess("Demo preview only — no request sent.");
   };
-
-  const onAction = async (item) => {
-    if (demo) return requestIntegration(item);
-    if (item.status === "request" || item.status === "coming_soon") return requestIntegration(item);
-    const actionKey = item.action || item.key;
-    if (actionKey === "google_calendar") {
-      try {
-        const res = await apiClient.request("/integrations/google-calendar/auth-url");
-        if (res?.url) window.location.href = res.url;
-      } catch (error) { console.error(error); }
-      return;
-    }
-    if (ROUTES[actionKey]) return navigate(ROUTES[actionKey]);
-    // Twilio/Mailchimp are intentionally not pointed at guessed routes. Their cards
-    // remain truthful directory entries until their existing route is supplied here.
-  };
+  const onAction = item => requestIntegration(item);
 
   const groups = [
     { key: "all", label: "All integrations", icon: Boxes, items: ALL_APPS },
@@ -412,26 +333,22 @@ export default function AppsIntegrationsHub({demo=true}={}) {
         </section>
       </div>
       <div className="ir-footer"><strong>{t("integrations.reference.needTool", {defaultValue: "Need a different tool?"})}</strong><button type="button" onClick={() => requestIntegration()}>{t("integrations.directory.actions.requestAnIntegration")} <ArrowRight size={16}/></button></div>
-      {requestModal && <div className="integration-request-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeRequestModal(); }}>
-        <div className="integration-request-modal" role="dialog" aria-modal="true" aria-labelledby="integration-request-title">
-          <button type="button" className="integration-request-close" onClick={closeRequestModal} aria-label={t("integrations.directory.request.close")}><X size={20} /></button>
-          <span className="integration-request-kicker">{t("integrations.directory.request.kicker")}</span>
-          <h3 id="integration-request-title">{t("integrations.directory.request.title", { integration: requestModal.title })}</h3>
-          <p className="integration-request-intro">{t("integrations.directory.request.intro")}</p>
-          {requestSuccess ? <div className="integration-request-success">{requestSuccess}</div> : <form onSubmit={submitIntegrationRequest}>
-            <div className="integration-request-details">
-              <label><span>{t("integrations.directory.request.integration")}</span><input value={requestModal.title} readOnly /></label>
-              <label><span>{t("integrations.directory.request.name")}</span><input value={requestContext.name || ""} readOnly /></label>
-              <label><span>{t("integrations.directory.request.email")}</span><input value={requestContext.email || ""} readOnly /></label>
-              <label><span>{t("integrations.directory.request.workspace")}</span><input value={requestContext.workspace || ""} readOnly /></label>
-            </div>
-            <label className="integration-request-message"><span>{t("integrations.directory.request.messageLabel")}</span><textarea rows="4" maxLength="3000" value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder={t("integrations.directory.request.messagePlaceholder")} required /></label>
-            {requestError && <div className="integration-request-error">{requestError}</div>}
-            <div className="integration-request-actions"><button type="button" className="secondary" onClick={closeRequestModal}>{t("integrations.directory.request.cancel")}</button><button type="submit" disabled={requestLoading || !requestMessage.trim()}>{requestLoading ? t("integrations.directory.request.sending") : t("integrations.directory.request.send")}</button></div>
-          </form>}
-        </div>
-      </div>}
-
+      {requestModal && createPortal(
+        <div className="integration-request-overlay integration-request-reference" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closeRequestModal();}}>
+          <div className="integration-request-modal" role="dialog" aria-modal="true" aria-labelledby="integration-request-title">
+            <button type="button" className="integration-request-close" onClick={closeRequestModal} aria-label="Close"><X size={20}/></button>
+            <h3 id="integration-request-title">Request an integration</h3>
+            {requestSuccess ? <><div className="integration-request-success" role="status">{requestSuccess}</div><div className="integration-request-actions"><button className="secondary" onClick={closeRequestModal}>Close</button></div></> :
+            <form onSubmit={submitIntegrationRequest}>
+              <label className="integration-request-app"><span>App or service</span><input autoFocus value={requestName} onChange={e=>setRequestName(e.target.value)} maxLength={160} placeholder="e.g. QuickBooks Online" required/></label>
+              <label className="integration-request-message"><span>What should it connect or sync?</span><textarea rows={3} maxLength={3000} value={requestMessage} onChange={e=>setRequestMessage(e.target.value)} placeholder="Describe what you want to connect or automate." required/></label>
+              <p className="integration-request-context"><span><strong>Workspace:</strong> {workspace}</span><span aria-hidden="true" className="integration-request-context-separator">·</span><span><strong>Reply to:</strong> alex@example.invalid</span></p>
+              <p className="integration-request-followup">Demo preview — no integration request or email will be sent.</p>
+              <div className="integration-request-actions"><button type="button" className="secondary" onClick={closeRequestModal}>Cancel</button><button type="submit" disabled={!requestName.trim()||!requestMessage.trim()}>Send request</button></div>
+            </form>}
+          </div>
+        </div>, document.querySelector(".demo-root"))}
+      
       {usage?.isFree && <div className="directory-plan-note"><b>{t("integrations.directory.plan.freePlan")}</b> {usage.usage?.integrationsConnected ?? 0} {t("integrations.directory.plan.of")} {usage.limits?.integrations ?? 1} {t("integrations.directory.plan.connectedUsed")}. <button onClick={() => navigate("/pricing")}>{t("integrations.directory.plan.viewPlans")}</button></div>}
 
     </div>

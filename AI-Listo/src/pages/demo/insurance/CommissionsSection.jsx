@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Search,
+  Coins,
   Plus,
   Eye,
   Pencil,
@@ -62,13 +63,16 @@ const EMPTY_CELL_STYLE = {
   color: "#64748b",
 };
 
-export default function CommissionsSection() {
+export default function CommissionsSection({ searchRequest, onChanged }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  useEffect(()=>{
+    if(searchRequest?.tab === "Commissions"){setSearch(searchRequest.query);setPage(1);}
+  },[searchRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -142,10 +146,14 @@ export default function CommissionsSection() {
     setModalOpen(true);
   };
   const closeModal = () => setModalOpen(false);
-  const handleSaved = () => setRefreshTick((t) => t + 1);
+  const handleSaved = () => { setRefreshTick((t) => t + 1); onChanged?.(); };
 
   return (
-    <section className="insurance-ws-policies">
+    <section className="insurance-ws-policies iw-v4-record iw-v4-commissions">
+      <div className="iw-v4-toolbar iw-v4-simple-toolbar">
+        <label className="iw-v4-search"><Search size={18}/><input value={search} aria-label="Search commissions" onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search commissions..."/></label>
+        <button type="button" className="iw-v4-primary" onClick={openCreate}><Plus size={18}/> New Commission</button>
+      </div>
       <div className="insurance-ws-section-head">
         <div>
           <h2>Commissions</h2>
@@ -224,9 +232,7 @@ export default function CommissionsSection() {
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={8} style={EMPTY_CELL_STYLE}>
-                  {search.trim()
-                    ? "No commissions match your search."
-                    : "No commissions yet. Create one against a policy to get started."}
+                  <div className="iw-v4-empty"><Coins size={54}/><strong>{search.trim() ? "No commissions match your search." : "No commissions yet"}</strong></div>
                 </td>
               </tr>
             ) : (
@@ -269,7 +275,7 @@ export default function CommissionsSection() {
         </table>
       </div>
 
-      <div className="insurance-ws-pagination">
+      <div className={`insurance-ws-pagination ${!total && page===1 ? "iw-v4-empty-pagination" : ""}`}>
         <span>
           {total === 0
             ? "No commissions"

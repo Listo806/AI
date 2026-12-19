@@ -48,7 +48,7 @@ export default function ReportsSection() {
 
   if (loading) {
     return (
-      <section className="insurance-ws-policies">
+      <section className="insurance-ws-policies iw-v4-reports iw-v4-reports-loading">
         <div className="insurance-ws-section-head">
           <div>
             <h2>Reports</h2>
@@ -72,7 +72,7 @@ export default function ReportsSection() {
   const maxBizPremium = Math.max(1, ...newBiz.map((r) => Number(r.premium) || 0));
 
   return (
-    <section className="insurance-ws-policies">
+    <section className="insurance-ws-policies iw-v4-reports">
       <div className="insurance-ws-section-head">
         <div>
           <h2>Reports</h2>
@@ -96,6 +96,8 @@ export default function ReportsSection() {
       <div className="insurance-report-mobile-grid" style={ST.cols}>
         {/* Premium by type */}
         <Card title="Premium by policy type">
+          <ReportTable headers={["Policy Type", "Premium"]} rows={premiumByType.map(r=>[r.type,money(r.premium)])} empty="No active policies yet"/>
+          <div className="iw-v4-mobile-report-rows">
           {premiumByType.length === 0 ? (
             <Empty text="No active policies yet" />
           ) : (
@@ -109,10 +111,13 @@ export default function ReportsSection() {
               />
             ))
           )}
+        </div>
         </Card>
 
         {/* Policies by status */}
         <Card title="Policies by status">
+          <ReportTable headers={["Status", "Policies"]} rows={byStatus.map(r=>[r.status,r.count])} empty="No policies yet"/>
+          <div className="iw-v4-mobile-report-rows">
           {byStatus.length === 0 ? (
             <Empty text="No policies yet" />
           ) : (
@@ -126,6 +131,7 @@ export default function ReportsSection() {
               />
             ))
           )}
+        </div>
         </Card>
 
         {/* Claims */}
@@ -142,9 +148,15 @@ export default function ReportsSection() {
 
         {/* Commissions */}
         <Card title="Commissions">
+          <ReportTable headers={["Commission Status","Amount"]} rows={[
+            ["Pending",`${money(comm.pendingAmount)} (${comm.pendingCount || 0})`],
+            ["Paid",`${money(comm.paidAmount)} (${comm.paidCount || 0})`],
+            ["Total booked",money(comm.totalAmount)]]} strongLast/>
+          <div className="iw-v4-mobile-report-rows">
           <Line label="Pending" value={`${money(comm.pendingAmount)} (${comm.pendingCount || 0})`} />
           <Line label="Paid" value={`${money(comm.paidAmount)} (${comm.paidCount || 0})`} />
           <Line label="Total booked" value={money(comm.totalAmount)} strong />
+        </div>
         </Card>
 
         {/* Renewals funnel */}
@@ -160,6 +172,8 @@ export default function ReportsSection() {
 
         {/* New business */}
         <Card title="New business (last 6 months)">
+          <ReportTable headers={["Month", "New Policies"]} rows={newBiz.map(r=>[r.month,r.count])} empty="No new policies in this window"/>
+          <div className="iw-v4-mobile-report-rows">
           {newBiz.length === 0 ? (
             <Empty text="No new policies in this window" />
           ) : (
@@ -173,10 +187,18 @@ export default function ReportsSection() {
               />
             ))
           )}
+        </div>
         </Card>
       </div>
     </section>
   );
+}
+
+function ReportTable({headers,rows,empty,strongLast=false}){
+ return <div className="iw-v4-report-table-wrap"><table className="iw-v4-report-table">
+   <thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+   {rows.length?rows.map((r,i)=><tr key={i} className={strongLast&&i===rows.length-1?"strong":""}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>):<tr><td colSpan={headers.length}>{empty}</td></tr>}
+   </tbody></table></div>;
 }
 
 function Card({ title, children }) {

@@ -1,0 +1,178 @@
+/* Demo-only mirror of CRM UX; selectors scoped to the demo root. */
+.demo-root .cm-overview-v4{
+  --cmov-bg:#F6F8FC;
+  --cmov-card:#fff;
+  --cmov-border:#dce2ee;
+  --cmov-divider:#e6eaf2;
+  --cmov-ink:#10162d;
+  --cmov-muted:#667085;
+  --cmov-blue:#064cff;
+  --cmov-header-row:#e8ecf3;
+  --cmov-hover:#f6f8ff;
+  width:100%;max-width:none;min-width:0;box-sizing:border-box;
+  min-height:calc(100vh - 64px);
+  background:var(--cmov-bg);color:var(--cmov-ink);
+  font-family:inherit;font-size:15px;text-align:left;
+}
+.demo-root .cm-overview-v4 *,
+.demo-root .cm-overview-v4 *::before,
+.demo-root .cm-overview-v4 *::after{box-sizing:border-box;}
+.demo-root .cm-overview-v4 button{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  border:1px solid var(--cmov-border);border-radius:9px;background:var(--cmov-card);color:var(--cmov-ink);
+  font:inherit;font-size:14px;font-weight:600;line-height:1.25;padding:10px 13px;min-height:42px;
+  cursor:pointer;text-align:center;white-space:nowrap;
+}
+.demo-root .cm-overview-v4 button:disabled{opacity:.5;cursor:not-allowed;}
+.demo-root .cm-overview-v4 button:not(:disabled):hover{border-color:var(--cmov-blue);}
+.demo-root .cm-overview-v4 :is(button,select,[tabindex]):focus-visible{outline:2px solid var(--cmov-blue);outline-offset:2px;}
+.demo-root .cm-overview-v4 button svg{width:18px;height:18px;flex:0 0 auto;}
+.demo-root .cm-overview-v4 button.cmov-primary{background:var(--cmov-blue);border-color:var(--cmov-blue);color:#fff;}
+.demo-root .cm-overview-v4 button.cmov-primary:not(:disabled):hover{filter:brightness(.95);}
+.demo-root .cm-overview-v4 .cmov-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;margin:0 0 22px;padding:0;}
+.demo-root .cm-overview-v4 .cmov-heading{display:flex;align-items:center;gap:15px;min-width:0;}
+.demo-root .cm-overview-v4 .cmov-heading svg{width:32px;height:32px;color:var(--cmov-blue);flex:0 0 32px;}
+.demo-root .cm-overview-v4 .cmov-heading h1{font-size:clamp(24px,2.15vw,30px);font-weight:700;line-height:1.18;letter-spacing:-.015em;color:var(--cmov-ink);margin:0;}
+.demo-root .cm-overview-v4 .cmov-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;min-width:0;max-width:100%;}
+.demo-root .cm-overview-v4 .cmov-date-select{
+  position:relative;display:flex;align-items:center;gap:8px;height:42px;
+  color:var(--cmov-ink);background:var(--cmov-card);border:1px solid var(--cmov-border);
+  border-radius:9px;padding:0 12px;width:135px;min-width:135px;
+}
+.demo-root .cm-overview-v4 .cmov-date-select > svg{width:17px;height:17px;pointer-events:none;flex:none;}
+.demo-root .cm-overview-v4 .cmov-date-select > svg:last-child{position:absolute;right:12px;width:14px;}
+.demo-root .cm-overview-v4 .cmov-date-select select{appearance:none;background:transparent;border:0;border-radius:0;color:var(--cmov-ink);font:inherit;font-size:14px;font-weight:600;padding:0 22px 0 0;height:40px;flex:1;min-width:0;cursor:pointer;}
+.demo-root .cm-overview-v4 select option{background:var(--cmov-card);color:var(--cmov-ink);}
+.demo-root .cm-overview-v4 .cmov-filter-anchor{position:relative;}
+.demo-root .cm-overview-v4 button.cmov-filter-active{border-color:var(--cmov-blue);color:var(--cmov-blue);}
+.demo-root .cm-overview-v4 .cmov-filters{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:50;
+  display:grid;gap:13px;width:260px;max-width:calc(100vw - 28px);padding:14px;
+  border:1px solid var(--cmov-border);border-radius:12px;background:var(--cmov-card);box-shadow:0 12px 30px #0f172a26;
+}
+.demo-root .cm-overview-v4 .cmov-filters label{display:grid;gap:6px;color:var(--cmov-ink);font-size:13px;font-weight:600;min-width:0;}
+.demo-root .cm-overview-v4 .cmov-filters select{
+  width:100%;min-width:0;min-height:37px;background:var(--cmov-card);color:var(--cmov-ink);
+  border:1px solid var(--cmov-border);border-radius:7px;padding:7px;font:inherit;
+}
+.demo-root .cm-overview-v4 .cmov-filter-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.demo-root .cm-overview-v4 .cmov-tabs{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+  margin:0 0 20px;min-width:0;border:1px solid var(--cmov-border);border-radius:12px;background:var(--cmov-card);overflow:hidden;
+}
+.demo-root .cm-overview-v4 .cmov-tabs button{
+  border:0;border-radius:0;border-bottom:3px solid transparent;background:transparent;
+  min-width:0;min-height:53px;padding:10px 8px 8px;color:var(--cmov-ink);font-size:16px;font-weight:600;
+}
+.demo-root .cm-overview-v4 .cmov-tabs button:hover:not(.is-active){background:var(--cmov-hover);border-bottom-color:transparent;}
+.demo-root .cm-overview-v4 .cmov-tabs button.is-active{border-bottom-color:var(--cmov-blue);color:var(--cmov-blue);}
+.demo-root .cm-overview-v4 .cmov-tabs button:focus-visible{outline-offset:-3px;}
+.demo-root .cm-overview-v4 .cmov-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 20px;}
+.demo-root .cm-overview-v4 section.cmov-metric,
+.demo-root .cm-overview-v4 section.cmov-panel{
+  max-width:none;width:100%;min-width:0;margin:0;text-align:left;
+  border:1px solid var(--cmov-border);border-radius:12px;background:var(--cmov-card);
+  box-shadow:0 1px 1px #10182805;
+}
+.demo-root .cm-overview-v4 section.cmov-metric{padding:17px !important;min-height:120px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;}
+.demo-root .cm-overview-v4 .cmov-metric h3{display:flex;align-items:center;gap:11px;margin:0;color:var(--cmov-ink);font-size:15px;font-weight:600;line-height:1.3;min-width:0;text-align:left;}
+.demo-root .cm-overview-v4 .cmov-metric h3 svg{width:25px;height:25px;color:var(--cmov-blue);flex:0 0 25px;}
+.demo-root .cm-overview-v4 .cmov-metric strong{display:block;margin:0;text-align:center;color:var(--cmov-ink);font-size:36px;line-height:1.2;font-weight:700;overflow-wrap:anywhere;}
+.demo-root .cm-overview-v4 .cmov-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin:0;min-width:0;}
+.demo-root .cm-overview-v4 section.cmov-panel{padding:18px 18px 25px !important;}
+.demo-root .cm-overview-v4 section.cmov-panel > header{display:flex;align-items:center;gap:12px;margin:0 0 24px;padding:0;text-align:left;}
+.demo-root .cm-overview-v4 section.cmov-panel > header svg{width:28px;height:28px;flex:none;color:var(--cmov-blue);}
+.demo-root .cm-overview-v4 section.cmov-panel h2{margin:0;color:var(--cmov-ink);font-size:22px;font-weight:650;line-height:1.25;letter-spacing:-.015em;}
+.demo-root .cm-overview-v4 .cmov-table-scroll{width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;border-radius:8px 8px 0 0;}
+.demo-root .cm-overview-v4 table.cmov-table{width:100%;margin:0;min-width:680px;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:left;color:var(--cmov-ink);}
+.demo-root .cm-overview-v4 .cmov-schedule-table col:nth-child(1){width:15%;}
+.demo-root .cm-overview-v4 .cmov-schedule-table col:nth-child(2){width:20%;}
+.demo-root .cm-overview-v4 .cmov-schedule-table col:nth-child(3){width:26.5%;}
+.demo-root .cm-overview-v4 .cmov-schedule-table col:nth-child(4){width:22%;}
+.demo-root .cm-overview-v4 .cmov-schedule-table col:nth-child(5){width:16.5%;}
+.demo-root .cm-overview-v4 .cmov-follow-table col:nth-child(1){width:26%;}
+.demo-root .cm-overview-v4 .cmov-follow-table col:nth-child(2){width:28%;}
+.demo-root .cm-overview-v4 .cmov-follow-table col:nth-child(3){width:23%;}
+.demo-root .cm-overview-v4 .cmov-follow-table col:nth-child(4){width:23%;}
+.demo-root .cm-overview-v4 .cmov-table th,
+.demo-root .cm-overview-v4 .cmov-table td{
+  text-align:left;vertical-align:middle;padding:12px clamp(10px,2vw,32px);min-width:0;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.demo-root .cm-overview-v4 .cmov-table thead th{
+  background:var(--cmov-header-row);color:var(--cmov-ink);height:46px;
+  font-size:16px;line-height:1.3;font-weight:650;border:0;
+}
+.demo-root .cm-overview-v4 .cmov-table th:first-child{border-radius:8px 0 0 8px;}
+.demo-root .cm-overview-v4 .cmov-table th:last-child{border-radius:0 8px 8px 0;}
+.demo-root .cm-overview-v4 .cmov-table tbody td{
+  height:70px;color:var(--cmov-ink);font-size:16px;line-height:1.4;
+  border:0;border-bottom:1px solid var(--cmov-divider);background:transparent;
+}
+.demo-root .cm-overview-v4 .cmov-table tbody tr:hover td{background:var(--cmov-hover);}
+.demo-root .cm-overview-v4 .cmov-table :is(th,td):last-child{padding-right:4px;}
+.demo-root .cm-overview-v4 .cmov-table .cmov-patient-link{
+  display:inline-flex;justify-content:flex-start;text-align:left;white-space:normal;
+  min-height:0;min-width:0;max-width:100%;overflow-wrap:anywhere;padding:0;
+  border:0;background:transparent;color:var(--cmov-blue);font-size:16px;font-weight:600;line-height:1.4;
+}
+.demo-root .cm-overview-v4 .cmov-table .cmov-patient-link:hover{text-decoration:underline;}
+.demo-root .cm-overview-v4 .cmov-table .cmov-follow-link{color:var(--cmov-ink);}
+.demo-root .cm-overview-v4 .cmov-pill,
+.demo-root .cm-overview-v4 .cmov-due{
+  display:inline-flex;align-items:center;justify-content:center;max-width:100%;text-align:center;
+  padding:4px 13px;border-radius:8px;font-size:14px;line-height:1.35;font-weight:500;
+}
+.demo-root .cm-overview-v4 .cmov-pill.scheduled{background:#eae8ff;color:#4038d5;}
+.demo-root .cm-overview-v4 .cmov-pill.success{background:#e4f7eb;color:#087a45;}
+.demo-root .cm-overview-v4 .cmov-pill.muted,
+.demo-root .cm-overview-v4 .cmov-pill.neutral{background:#edf0f5;color:#59657a;}
+.demo-root .cm-overview-v4 .cmov-due{min-width:min(144px,100%);font-size:16px;font-weight:600;padding:6px 13px;}
+.demo-root .cm-overview-v4 .cmov-due.today{background:#fff0d3;color:#966000;}
+.demo-root .cm-overview-v4 .cmov-due.overdue{background:#ffe4e8;color:#b42318;}
+.demo-root .cm-overview-v4 .cmov-due.other{background:#eef1f7;color:#59657a;}
+.demo-root .cm-overview-v4 .cmov-reminder{width:100%;min-height:44px;font-size:15px;white-space:normal;padding:9px 10px;}
+.demo-root .cm-overview-v4 .cmov-table tbody td.cmov-empty{height:116px;text-align:center;color:var(--cmov-muted);font-size:14px;padding:18px;}
+.demo-root .cm-overview-v4 .cmov-more{display:flex;justify-content:flex-end;padding:12px 0 0;}
+.demo-root .cm-overview-v4 .cmov-more button{background:transparent;border:0;color:var(--cmov-blue);font-size:14px;padding:0;min-height:24px;}
+.demo-root .cm-overview-v4 .cmov-error{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px;border:1px solid #f5bdc1;background:#fff0f2;color:#a61c28;border-radius:9px;overflow-wrap:anywhere;}
+.demo-root .cm-overview-v4 .cmov-error button{min-height:32px;padding:5px 10px;}
+@media (max-width:1050px){
+.demo-root .cm-overview-v4 .cmov-kpis{gap:10px;}
+.demo-root .cm-overview-v4 section.cmov-metric{padding:14px !important;min-height:108px;}
+.demo-root .cm-overview-v4 .cmov-metric h3{font-size:13px;gap:8px;}
+.demo-root .cm-overview-v4 .cmov-metric h3 svg{width:22px;height:22px;flex-basis:22px;}
+.demo-root .cm-overview-v4 .cmov-metric strong{font-size:31px;}
+.demo-root .cm-overview-v4 .cmov-table th,
+.demo-root .cm-overview-v4 .cmov-table td{padding-left:14px;padding-right:12px;}
+.demo-root .cm-overview-v4 .cmov-table thead th,
+.demo-root .cm-overview-v4 .cmov-table tbody td,
+.demo-root .cm-overview-v4 .cmov-table .cmov-patient-link{font-size:14px;}
+}
+@media (max-width:760px){
+.demo-root .cm-overview-v4 .cmov-header{margin-bottom:16px;}
+.demo-root .cm-overview-v4 .cmov-actions{width:100%;justify-content:flex-start;gap:8px;}
+.demo-root .cm-overview-v4 .cmov-tabs{margin-bottom:15px;}
+.demo-root .cm-overview-v4 .cmov-tabs button{font-size:13px;flex-direction:column;gap:5px;min-height:58px;padding:8px 4px;}
+.demo-root .cm-overview-v4 .cmov-tabs button svg{width:17px;height:17px;}
+.demo-root .cm-overview-v4 .cmov-kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:15px;}
+.demo-root .cm-overview-v4 .cmov-panels{gap:15px;}
+.demo-root .cm-overview-v4 section.cmov-panel{padding:12px 12px 16px !important;}
+.demo-root .cm-overview-v4 section.cmov-panel > header{margin-bottom:15px;gap:8px;}
+.demo-root .cm-overview-v4 section.cmov-panel > header svg{width:24px;height:24px;}
+.demo-root .cm-overview-v4 section.cmov-panel h2{font-size:19px;}
+.demo-root .cm-overview-v4 .cmov-table tbody td{height:56px;}
+.demo-root .cm-overview-v4 .cmov-filters{right:auto;left:0;}
+}
+@media (max-width:400px){
+.demo-root .cm-overview-v4 .cmov-heading{gap:8px;}
+.demo-root .cm-overview-v4 .cmov-heading svg{width:26px;height:26px;flex-basis:26px;}
+.demo-root .cm-overview-v4 .cmov-heading h1{font-size:22px;}
+.demo-root .cm-overview-v4 .cmov-actions button,
+.demo-root .cm-overview-v4 .cmov-date-select select{font-size:12px;}
+.demo-root .cm-overview-v4 .cmov-date-select{width:110px;min-width:110px;}
+.demo-root .cm-overview-v4 .cmov-filters{position:fixed;top:auto;left:12px;right:12px;width:auto;max-width:none;margin-top:7px;}
+.demo-root .cm-overview-v4 .cmov-tabs button{font-size:11px;}
+.demo-root .cm-overview-v4 section.cmov-metric{padding:11px !important;}
+.demo-root .cm-overview-v4 .cmov-metric strong{font-size:28px;}
+}

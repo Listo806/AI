@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Search,
+  FileText,
   Plus,
   Bell,
   Settings2,
@@ -47,6 +48,9 @@ import {
 } from "lucide-react";
 import "./InsuranceWorkspace.css";
 import "./InsuranceWorkspace.mobile.css";
+import "./InsuranceReferenceV4.css";
+import InsurancePolicyToolbar, { hasPolicyFilters, InsurancePolicyAlternateView } from "./InsurancePolicyToolbar";
+import InsuranceOverviewDesktop from "./InsuranceOverviewDesktop";
 import insuranceApi from "./demoInsuranceApi";
 import PolicyModal from "./PolicyModal";
 import ClaimsSection from "./ClaimsSection";
@@ -178,6 +182,8 @@ function toPolicyRow(p) {
     premium: Number(p.premium) || 0,
     status: p.status || "Pending",
     billing: formatDate(p.nextBilling) || "-",
+    billingDate: String(p.nextBilling || "").slice(0,10),
+    endDate: String(p.coverageEnd || "").slice(0,10),
     billingNote: p.nextBilling ? relativeNote(p.nextBilling) : "",
     agent: p.agentName || "Unassigned",
   };
@@ -217,13 +223,36 @@ const EMPTY_CELL_STYLE = {
 
 export default function InsuranceWorkspace({onNavigate = () => {}}) {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState("Overview");
+  const [activeTab, setActiveTab] = useState("Policies");
   const [search, setSearch] = useState("");
+  const [policyFilters, setPolicyFilters] = useState({status:"",policyType:"",carrier:null});
+  const [policyView, setPolicyView] = useState("table");
+  const [headerSearch, setHeaderSearch] = useState("");
+  const [searchRequest, setSearchRequest] = useState(null);
+  const globalSearchRef = useRef(null);
 
   const [policies, setPolicies] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  const updateSearch = value => { setSearch(value); setPage(1); };
+  const updateFilters = value => { setPolicyFilters(value); setPage(1); };
+  const submitHeaderSearch = event => {
+    event.preventDefault();
+    const tab = ["Overview","Reports","Connections","Actions"].includes(activeTab) ? "Policies" : activeTab;
+    setActiveTab(tab);
+    if(tab==="Policies") updateSearch(headerSearch);
+    else setSearchRequest({tab,query:headerSearch});
+  };
+  useEffect(()=>{
+    const handler=event=>{
+      if((event.metaKey||event.ctrlKey) && event.key.toLowerCase()==="k" && globalSearchRef.current?.offsetWidth){
+        event.preventDefault();globalSearchRef.current.focus();
+      }
+    };
+    window.addEventListener("keydown",handler);
+    return()=>window.removeEventListener("keydown",handler);
+  },[]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -236,6 +265,7 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
   const [modalNonce, setModalNonce] = useState(0);
 
   const [stats, setStats] = useState(null);
+  const [statsError,setStatsError] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
   useEffect(() => {
@@ -245,7 +275,7 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
     setError(null);
     const handle = setTimeout(() => {
       insuranceApi
-        .listPolicies({ search: search.trim() || undefined, page, limit })
+        .listPolicies({ search: search.trim() || undefined, status: policyFilters.status || undefined, policyType: policyFilters.policyType || undefined, carrierId: policyFilters.carrier?.id || undefined, page, limit })
         .then((res) => {
           if (cancelled) return;
           const data = Array.isArray(res?.data)
@@ -269,7 +299,7 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [search, page, limit, refreshTick, activeTab]);
+  }, [search, policyFilters, page, limit, refreshTick, activeTab]);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const safePage = Math.min(page, totalPages);
@@ -314,10 +344,10 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
     insuranceApi
       .getStats()
       .then((s) => {
-        if (!cancelled) setStats(s);
+        if (!cancelled) { setStats(s); setStatsError(false); }
       })
       .catch(() => {
-        /* keep the last-good stats on a transient error */
+        if (!cancelled) setStatsError(true); // preserve last good metrics on transient failure
       });
     return () => {
       cancelled = true;
@@ -364,7 +394,7 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
   };
 
   return (
-    <div className={`insurance-ws ${activeTab === "Overview" ? "is-overview" : ""}`}>
+    <div className={`insurance-ws insurance-ws-layout-v4 ${activeTab === "Overview" ? "is-overview" : ""}`}>
       <div className="insurance-ws-header">
         <div>
           <h1>Insurance</h1>
@@ -372,11 +402,11 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
         </div>
 
         <div className="insurance-ws-header-actions">
-          <label className="insurance-ws-global-search">
+          <form className="insurance-ws-global-search" onSubmit={submitHeaderSearch}>
             <Search size={15} />
-            <input placeholder="Search policies, claims, clients, documents..." />
+            <input ref={globalSearchRef} value={headerSearch} onChange={e=>setHeaderSearch(e.target.value)} title="Search the active tab (Enter)" aria-label="Search insurance workspace" placeholder="Search policies, claims, clients, documents..." />
             <kbd>⌘ K</kbd>
-          </label>
+          </form>
           <button className="insurance-ws-new" onClick={openCreate}>
             <Plus size={15} />
             New
@@ -478,7 +508,11 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
       </div>
 
       {activeTab === "Policies" && (
-      <section className="insurance-ws-policies">
+      <section className={`insurance-ws-policies iw-v4-policies iw-v4-view-${policyView}`}>
+        <InsurancePolicyToolbar search={search} onSearch={updateSearch} filters={policyFilters} onFilters={updateFilters}
+          types={[...new Set((stats?.policiesByType || []).map(r=>r.type).filter(Boolean))]} view={policyView} onView={setPolicyView}
+          onCreate={openCreate} rows={policies} loading={loading} error={error}/>
+        {hasPolicyFilters(policyFilters) && <button type="button" className="iw-v4-mobile-clear-filter" onClick={()=>updateFilters({status:"",policyType:"",carrier:null})}>Clear active filters ×</button>}
         <div className="insurance-ws-section-head">
           <div>
             <h2>{activeTab}</h2>
@@ -632,9 +666,11 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
               ) : policies.length === 0 ? (
                 <tr>
                   <td colSpan={11} style={EMPTY_CELL_STYLE}>
-                    {search.trim()
-                      ? "No policies match your search."
-                      : "No policies yet. Create your first policy to get started."}
+                    <div className="iw-v4-empty">
+                      <FileText size={46}/>
+                      <strong>{search.trim() || hasPolicyFilters(policyFilters) ? "No policies match your filters." : "No policies yet"}</strong>
+                      {!search.trim() && !hasPolicyFilters(policyFilters) && <><p>Create your first policy to get started.</p><button type="button" className="iw-v4-primary" onClick={openCreate}><Plus size={16}/> New Policy</button></>}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -724,7 +760,8 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
           </table>
         </div>
 
-        <div className="insurance-ws-pagination">
+        <InsurancePolicyAlternateView view={policyView} rows={policies} loading={loading} error={error} onView={openView} onEdit={openEdit} onCreate={openCreate}/>
+        <div className={`insurance-ws-pagination ${!total && page===1 ? "iw-v4-empty-pagination" : ""}`}>
           <span>
             {total === 0
               ? "No policies"
@@ -773,22 +810,25 @@ export default function InsuranceWorkspace({onNavigate = () => {}}) {
       )}
 
       {activeTab === "Overview" && (
-        <OverviewSection stats={stats} onGoTo={setActiveTab} />
+        <>
+          <div className="iw-v4-mobile-overview"><OverviewSection stats={stats} onGoTo={setActiveTab} /></div>
+          <InsuranceOverviewDesktop stats={stats} statsError={statsError} onRetry={handleSaved} onGoTo={setActiveTab} onViewPolicy={openView}/>
+        </>
       )}
 
-      {activeTab === "Claims" && <ClaimsSection />}
+      {activeTab === "Claims" && <ClaimsSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
-      {activeTab === "Quotes" && <QuotesSection />}
+      {activeTab === "Quotes" && <QuotesSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
-      {activeTab === "Renewals" && <RenewalsSection />}
+      {activeTab === "Renewals" && <RenewalsSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
-      {activeTab === "Carriers" && <CarriersSection />}
+      {activeTab === "Carriers" && <CarriersSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
-      {activeTab === "Commissions" && <CommissionsSection />}
+      {activeTab === "Commissions" && <CommissionsSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
       {activeTab === "Reports" && <ReportsSection />}
 
-      {activeTab === "Documents" && <DocumentsSection />}
+      {activeTab === "Documents" && <DocumentsSection searchRequest={searchRequest} onChanged={handleSaved} />}
 
       {(activeTab === "Connections" || activeTab === "Actions") && (
         <>

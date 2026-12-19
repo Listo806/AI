@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./FinancialServicesWorkspace.css";
+import "./FinancialOverviewReference.css";
+import { Users, CalendarDays, ShieldCheck, CircleDollarSign, ChartNoAxesCombined, Settings, FileText, WalletCards, ReceiptText, ChartPie, Files, Network, FileChartColumn, Search } from "lucide-react";
 import financialApi from "./demoFinancialApi";
 import ClientModal from "./ClientModal";
 import ApplicationsSection from "./ApplicationsSection";
@@ -36,6 +38,13 @@ const TABS = [
   ["network", "Commissions", "commissions"],
   ["file-chart-column", "Reports", "reports"],
 ];
+
+// Compact KPI labels for the desktop overview; mobile and translations keep their existing labels.
+const DESKTOP_KPI_LABELS = {totalClients:"Clients", applicationsInProgress:"In-Progress Apps", accountsUnderManagement:"Managed Accounts", assetsUnderManagement:"AUM", revenueThisMonth:"Monthly Revenue", conversionRate:"Conversion Rate"};
+const OVERVIEW_ICONS = {"users":Users, "calendar-days":CalendarDays, "shield-check":ShieldCheck, "circle-dollar-sign":CircleDollarSign, "badge-dollar-sign":CircleDollarSign, "chart-no-axes-combined":ChartNoAxesCombined, "settings":Settings, "file-text":FileText, "wallet-cards":WalletCards, "receipt-text":ReceiptText, "chart-pie":ChartPie, "files":Files, "network":Network, "file-chart-column":FileChartColumn, "search":Search};
+function OverviewIcon({name,size=20}) {
+  const Component=OVERVIEW_ICONS[name]; return Component ? <Component size={size} aria-hidden="true"/> : <Icon name={name} size={size}/>;
+}
 
 const RISK_FILTERS = ["Conservative", "Moderate Low", "Moderate", "Moderate High", "High"];
 
@@ -150,6 +159,7 @@ export default function FinancialServicesWorkspace() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [stats, setStats] = useState(null);
+  const [statsError, setStatsError] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [mobileView, setMobileView] = useState("content");
   const [mobileHub, setMobileHub] = useState(null);
@@ -171,9 +181,10 @@ export default function FinancialServicesWorkspace() {
 
   useEffect(() => {
     let alive = true;
-    financialApi.getStats().then((s) => { if (alive) setStats(s); }).catch(() => {});
+    setStatsError(false);
+    financialApi.getStats().then((s) => { if (alive) setStats(s); }).catch(() => { if (alive) { setStats(null); setStatsError(true); } });
     return () => { alive = false; };
-  }, [refreshTick]);
+  }, [refreshTick, tab]);
 
   useEffect(() => {
     let alive = true;
@@ -294,7 +305,7 @@ export default function FinancialServicesWorkspace() {
   );
 
   return (
-    <div className={`fsw-page fsw-tab-${tab.toLowerCase()} fsw-mobile-view-${mobileView}`}>
+    <div className={`fsw-page fsw-overview-reference-v5 fsw-tab-${tab.toLowerCase()} fsw-mobile-view-${mobileView}`}>
       <header className="fsw-header">
         <div>
           <h1>{(i18n.resolvedLanguage || i18n.language || "en").startsWith("en") ? "Financial Services" : t("financialWorkspace.title")}</h1>
@@ -302,7 +313,7 @@ export default function FinancialServicesWorkspace() {
         </div>
         <div className="fsw-header-actions">
           <div className="fsw-global-search">
-            <Icon name="search" />
+            <OverviewIcon name="search" size={20} />
             <input placeholder={t("financialWorkspace.searchGlobal")} />
             <kbd>⌘ K</kbd>
           </div>
@@ -315,13 +326,13 @@ export default function FinancialServicesWorkspace() {
           return (
             <div className="fsw-stat" key={key}>
               <div className="fsw-stat-top">
-                <span>{t(`financialWorkspace.stats.${labelKey}`)}</span>
+                <span className="fsw-ref-kpi-label"><span className="fsw-ref-label-mobile">{t(`financialWorkspace.stats.${labelKey}`)}</span><span className="fsw-ref-label-desktop">{(i18n.resolvedLanguage || i18n.language || "en").startsWith("en") ? DESKTOP_KPI_LABELS[key] : t(`financialWorkspace.stats.${labelKey}`)}</span></span>
                 <span className="fsw-stat-icon">
-                  <Icon name={icon} size={20} />
+                  <OverviewIcon name={icon} size={24} />
                 </span>
               </div>
               <div className="fsw-stat-mobile-content">
-                <strong>{value}</strong>
+                <strong>{stats ? value : "—"}</strong>
                 <small>{sub}</small>
               </div>
               <span className="fsw-stat-mobile-arrow"><Icon name="chevron-right" size={22} /></span>
@@ -330,10 +341,11 @@ export default function FinancialServicesWorkspace() {
         })}
       </section>
 
+      {tab === "Overview" && statsError && <div className="fsw-ref-kpi-error" role="alert">{t("financialWorkspace.overviewLoadError", { defaultValue:"Could not load financial data." })} <button type="button" onClick={()=>setRefreshTick(tick=>tick+1)}>{t("financialWorkspace.actions.refresh")}</button></div>}
       <nav className="fsw-tabs">
         {TABS.map(([icon, label, labelKey]) => (
           <button key={label} className={tab === label ? "active" : ""} onClick={() => { setTab(label); setMobileView("content"); }}>
-            <Icon name={icon} />
+            <OverviewIcon name={icon} size={20} />
             {t(`financialWorkspace.tabs.${labelKey}`)}
           </button>
         ))}
@@ -342,7 +354,7 @@ export default function FinancialServicesWorkspace() {
       {tab === "Overview" ? (
         <>
           <div className="fsw-desktop-overview">
-            <FinancialOverviewSection stats={stats} />
+            <FinancialOverviewSection api={financialApi} refreshKey={refreshTick} />
           </div>
 
           <section className="fsw-mobile-financial-intelligence">

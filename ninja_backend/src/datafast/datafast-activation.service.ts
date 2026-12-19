@@ -1,6 +1,7 @@
 import { Injectable, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { DatafastConfigService } from './datafast-config.service';
+import { writeDatafastSubscription } from './datafast-activation-write';
 import { recordDatafastFirstPayment } from '../taboola/taboola.service';
 
 // Internal only. A future production checkout must persist an authoritative quote
@@ -15,7 +16,7 @@ export class DatafastActivationService {
       if (!user) throw new NotFoundException('Customer unavailable');
       const order = (await client.query('SELECT * FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 FOR UPDATE',[orderId,userId])).rows[0];
       if (!order) throw new NotFoundException('Order unavailable');
-      if (order.environment !== 'production') throw new ConflictException('Sandbox cannot activate subscriptions');
+      if (order.environment !== 'production' || order.e2e_run_id) throw new ConflictException('Sandbox cannot activate subscriptions');
       if (order.status === 'activated' && order.subscription_id) return {subscriptionId:order.subscription_id,alreadyProcessed:true};
       if (order.status !== 'verified' || !order.verified_at || !order.provider_payment_id || order.result_code !== '000.000.000' || order.currency !== 'USD' || !order.quoted_team_id || !order.quoted_plan_id || !order.quoted_seat_limit || Number(order.amount_cents)<=0 || !['monthly','annual'].includes(order.billing_period) || !['solo','business','scale'].includes(order.plan_key)) throw new ConflictException('Verified production subscription quote required');
       const team = (await client.query('SELECT id,owner_id FROM teams WHERE id=$1 FOR UPDATE',[order.quoted_team_id])).rows[0];
@@ -31,13 +32,10 @@ export class DatafastActivationService {
         EXISTS(SELECT 1 FROM payments p JOIN subscriptions s ON s.id=p.subscription_id JOIN teams t ON t.id=s.team_id WHERE t.owner_id=$1 AND p.amount>0 AND p.status IN ('succeeded','refunded')) OR
         EXISTS(SELECT 1 FROM taboola_conversion_events WHERE customer_id=$1 AND event_name='first_paid_subscription')
       ) AS paid`,[userId])).rows[0].paid;
-      const sub = (await client.query(`INSERT INTO subscriptions(team_id,plan_id,provider,status,seat_limit,current_period_start,current_period_end) VALUES($1,$2,'datafast','active',$3,now(),now()+CASE WHEN $4='annual' THEN interval '1 year' ELSE interval '1 month' END) RETURNING id`,[team.id,plan.id,order.quoted_seat_limit,order.billing_period])).rows[0];
-      await client.query("INSERT INTO payments(subscription_id,datafast_order_id,amount,currency,status,payment_date) VALUES($1,$2,$3::numeric/100,'USD','succeeded',now())",[sub.id,order.id,order.amount_cents]);
-      await client.query('UPDATE teams SET subscription_id=$2,seat_limit=$3,token_version=token_version+1,updated_at=now() WHERE id=$1',[team.id,sub.id,order.quoted_seat_limit]);
-      await client.query("UPDATE users SET is_active=true,payment_status='active',checkout_status='paid',plan=$2,updated_at=now() WHERE id=$1",[userId,order.plan_key]);
-      await client.query("UPDATE datafast_checkout_orders SET status='activated',subscription_id=$2,updated_at=now() WHERE id=$1",[order.id,sub.id]);
+      const sub = await writeDatafastSubscription(client,userId,order,team.id,plan.id);
+      await client.query("UPDATE datafast_checkout_orders SET status='activated',subscription_id=$2,updated_at=now() WHERE id=$1",[order.id,sub.subscriptionId]);
       if (!prior) await recordDatafastFirstPayment(client, userId, order.id);
-      return {subscriptionId:sub.id,alreadyProcessed:false};
+      return {subscriptionId:sub.subscriptionId,alreadyProcessed:false};
     });
   }
 }

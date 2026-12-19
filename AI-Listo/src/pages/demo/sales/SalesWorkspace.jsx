@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Search,
   Plus,
@@ -13,6 +13,7 @@ import {
   FileText,
   ClipboardList,
   PackageCheck,
+  Package,
   BadgeDollarSign,
   ShoppingCart,
   Percent,
@@ -41,6 +42,8 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import "./SalesWorkspace.css";
+import "./SalesReferenceV4.css";
+import SalesListToolbar from "./SalesListToolbar";
 import salesApi from "./demoSalesApi";
 import QuoteModal from "./QuoteModal";
 import ProposalsSection from "./ProposalsSection";
@@ -199,6 +202,34 @@ const TABS = [
   { key: "Commissions", labelKey: "tabs.commissions" },
   { key: "Returns", labelKey: "tabs.returns" },
 ];
+const OVERVIEW_PERIOD_OPTIONS = [
+  ["this_month", "This Month", "Este mes", "Este mês"],
+  ["last_month", "Last Month", "Mes pasado", "Mês passado"],
+  ["last_30_days", "Last 30 Days", "Últimos 30 días", "Últimos 30 dias"],
+  ["all", "All time", "Todo el período", "Todo o período"],
+];
+const OVERVIEW_ACTIVITY_OPTIONS = [
+  ["all", "All Activity", "Toda la actividad", "Todas as atividades"],
+  ["quote", "Quotes", "Cotizaciones", "Cotações"],
+  ["proposal", "Proposals", "Propuestas", "Propostas"],
+  ["order", "Orders", "Pedidos", "Pedidos"],
+  ["contract", "Contracts", "Contratos", "Contratos"],
+  ["invoice", "Invoices", "Facturas", "Faturas"],
+  ["commission", "Commissions", "Comisiones", "Comissões"],
+  ["return", "Returns", "Devoluciones", "Devoluções"],
+  ["activity", "Logged Activity", "Actividad registrada", "Atividade registrada"],
+];
+function SalesOverviewSelect({ label, value, onChange, options, locale }) {
+  const languageIndex = locale === "es-ES" ? 2 : locale === "pt-BR" ? 3 : 1;
+  return (
+    <label className="sales-v4-overview-select">
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((item) => <option key={item[0]} value={item[0]}>{item[languageIndex]}</option>)}
+      </select>
+      <ChevronDown size={15} aria-hidden="true" />
+    </label>
+  );
+}
 function getSalesActivityVisual(activity) {
   const type = String(activity?.type || "").toLowerCase();
   const title = String(activity?.title || "").toLowerCase();
@@ -309,6 +340,33 @@ export default function SalesWorkspace({onNavigate}) {
   const [activityDetails, setActivityDetails] = useState("");
   const [activitySaving, setActivitySaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [compact, setCompact] = useState(false);
+  const [headerSearch, setHeaderSearch] = useState("");
+  const [searchRequest, setSearchRequest] = useState(null);
+  const globalSearchRef = useRef(null);
+  useEffect(() => {
+    const focusSearch = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" &&
+          globalSearchRef.current?.offsetWidth) {
+        event.preventDefault();
+        globalSearchRef.current.focus();
+      }
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
+  const submitHeaderSearch = (event) => {
+    event.preventDefault();
+    const tab = activeTab === "Overview" ? "Quotes" : activeTab;
+    setActiveTab(tab);
+    if (tab === "Quotes") {
+      setSearch(headerSearch);
+      setPage(1);
+    } else {
+      setSearchRequest({ tab, query: headerSearch });
+    }
+  };
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -318,6 +376,12 @@ export default function SalesWorkspace({onNavigate}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [stats, setStats] = useState(null);
+  const [pipelinePeriod, setPipelinePeriod] = useState("this_month");
+  const [repsPeriod, setRepsPeriod] = useState("this_month");
+  const [activityType, setActivityType] = useState("all");
+  const [overviewStats, setOverviewStats] = useState(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewError, setOverviewError] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -333,7 +397,7 @@ export default function SalesWorkspace({onNavigate}) {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, limit]);
+  }, [debouncedSearch, limit, status]);
 
   // Overview KPIs + summary cards (keep last-good on transient error).
   useEffect(() => {
@@ -349,13 +413,26 @@ export default function SalesWorkspace({onNavigate}) {
     };
   }, [refreshTick]);
 
+  // Desktop summary filters are independent; keep mobile and global KPIs unchanged.
+  useEffect(() => {
+    if (activeTab !== "Overview") return undefined;
+    let alive = true;
+    setOverviewLoading(true);
+    setOverviewError(false);
+    salesApi.getStats({ pipelinePeriod, repsPeriod, activityType })
+      .then((result) => { if (alive) setOverviewStats(result); })
+      .catch(() => { if (alive) setOverviewError(true); })
+      .finally(() => { if (alive) setOverviewLoading(false); });
+    return () => { alive = false; };
+  }, [activeTab, pipelinePeriod, repsPeriod, activityType, refreshTick]);
+
   // Live quotes for the Quotes tab.
   useEffect(() => {
     if (activeTab !== "Quotes") return undefined;
     let alive = true;
     setLoading(true);
     salesApi
-      .listQuotes({ search: debouncedSearch || undefined, page, limit })
+      .listQuotes({ search: debouncedSearch || undefined, status: status || undefined, page, limit })
       .then((res) => {
         if (!alive) return;
         setQuotes(res?.data || []);
@@ -371,7 +448,7 @@ export default function SalesWorkspace({onNavigate}) {
     return () => {
       alive = false;
     };
-  }, [activeTab, debouncedSearch, page, limit, refreshTick, t]);
+  }, [activeTab, debouncedSearch, status, page, limit, refreshTick, t]);
 
   const openModal = (mode, id = null) => {
     setModalMode(mode);
@@ -399,11 +476,11 @@ export default function SalesWorkspace({onNavigate}) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const openAllSalesActivity = async () => {
+  const openAllSalesActivity = async (type = "all") => {
     setActivityModalOpen(true);
     setActivityLoading(true);
     try {
-      const res = await salesApi.listActivity({ limit: 50 });
+      const res = await salesApi.listActivity({ limit: 50, type: typeof type === "string" ? type : "all" });
       setActivityRows(Array.isArray(res?.data) ? res.data : []);
     } catch (e) {
       setActivityRows([]);
@@ -443,6 +520,23 @@ export default function SalesWorkspace({onNavigate}) {
     (sum, p) => sum + (Number(p.value) || 0),
     0,
   );
+  const appliedFilters = overviewStats?.overviewFilters;
+  const desktopReady = !overviewLoading && !overviewError && (
+    appliedFilters
+      ? appliedFilters.pipelinePeriod === pipelinePeriod &&
+        appliedFilters.repsPeriod === repsPeriod &&
+        appliedFilters.activityType === activityType
+      : !!overviewStats && pipelinePeriod === "all" && repsPeriod === "all" && activityType === "all"
+  );
+  const desktopPipeline = desktopReady ? overviewStats?.pipeline || [] : [];
+  const desktopReps = desktopReady ? overviewStats?.topReps || [] : [];
+  const desktopActivity = desktopReady ? overviewStats?.recentActivity || [] : [];
+  const desktopPipelineTotal = desktopPipeline.reduce((sum, row) => sum + (Number(row.value) || 0), 0);
+  const desktopStatus = overviewError
+    ? (locale === "es-ES" ? "No se pudo cargar el resumen." : locale === "pt-BR" ? "Não foi possível carregar o resumo." : "Could not load overview.")
+    : !overviewLoading && overviewStats && !appliedFilters
+      ? (locale === "es-ES" ? "Actualice la API de ventas." : locale === "pt-BR" ? "Atualize a API de vendas." : "Update the sales API to enable filtering.")
+      : t("common.loading");
   const openDeals = pipeline.reduce(
     (sum, item) => sum + (Number(item.dealCount) || 0),
     0,
@@ -478,7 +572,7 @@ export default function SalesWorkspace({onNavigate}) {
   };
 
   return (
-    <div className="sales-ws">
+    <div className="sales-ws sales-ws-layout-v4">
       <div className="sales-ws-header">
         <div>
           <h1>{t("salesWorkspace.title")}</h1>
@@ -486,11 +580,15 @@ export default function SalesWorkspace({onNavigate}) {
         </div>
 
         <div className="sales-ws-header-actions">
-          <label className="sales-ws-global-search">
+          <form className="sales-ws-global-search" onSubmit={submitHeaderSearch}>
             <Search size={15} />
-            <input placeholder={t("salesWorkspace.searchAnything")} />
+            <input ref={globalSearchRef} value={headerSearch}
+              onChange={(event) => setHeaderSearch(event.target.value)}
+              aria-label="Search active sales tab"
+              title="Search the active tab (Enter)"
+              placeholder={t("salesWorkspace.searchAnything")} />
             <kbd>⌘ K</kbd>
-          </label>
+          </form>
           <button
             className="sales-ws-quick-create"
             onClick={() => openModal("create")}
@@ -582,11 +680,20 @@ export default function SalesWorkspace({onNavigate}) {
       </div>
 
       {activeTab === "Overview" ? (
-        <SalesOverviewSection stats={stats} onGoTo={setActiveTab} />
+        <div className="sales-v4-mobile-overview"><SalesOverviewSection stats={stats} onGoTo={setActiveTab} /></div>
       ) : activeTab === "Customers" ? (
-        <CustomersSection />
+        <CustomersSection searchRequest={searchRequest} />
       ) : activeTab === "Quotes" ? (
-        <section className="sales-ws-quotes">
+        <section className={`sales-ws-quotes sales-v4-record-section ${compact ? "sales-v4-compact" : ""}`}>
+          <SalesListToolbar title="Quotes" search={search} onSearch={setSearch}
+            placeholder={t("salesWorkspace.quotes.searchPlaceholder")}
+            status={status} onStatus={(value) => { setStatus(value); setPage(1); }}
+            compact={compact} onCompact={setCompact}
+            onRefresh={handleSaved} canExport={!loading && !error && quotes.length > 0}
+            newLabel={t("salesWorkspace.actions.newQuote")} onCreate={() => openModal("create")}
+            labels={{ filters: t("salesWorkspace.filters.filters"), view: t("salesWorkspace.filters.view"),
+              more: t("salesWorkspace.tabs.more"), reset: t("salesWorkspace.filters.reset"),
+              table: t("salesWorkspace.filters.table"), status: t("salesWorkspace.filters.status") }} />
           <div className="sales-ws-section-head">
             <div>
               <h2>{t("salesWorkspace.quotes.title")}</h2>
@@ -668,9 +775,9 @@ export default function SalesWorkspace({onNavigate}) {
                 placeholder={t("salesWorkspace.quotes.searchPlaceholder")}
               />
             </label>
-            <button type="button">
+            <button type="button" onClick={status ? () => { setStatus(""); setPage(1); } : undefined}>
               <Filter size={20} />
-              {t("salesWorkspace.filters.filters")}
+              {status ? `${status} ×` : t("salesWorkspace.filters.filters")}
             </button>
           </div>
 
@@ -821,7 +928,7 @@ export default function SalesWorkspace({onNavigate}) {
                 ) : quotes.length === 0 ? (
                   <tr>
                     <td colSpan={11} className="sales-ws-empty-row">
-                      <div className="sales-ws-empty-content"><FileText size={32} />{t("salesWorkspace.quotes.empty")}</div>
+                      <div className="sales-ws-empty-content"><Package size={44} /><strong>{t("salesWorkspace.quotes.empty")}</strong></div>
                     </td>
                   </tr>
                 ) : (
@@ -946,7 +1053,7 @@ export default function SalesWorkspace({onNavigate}) {
             </table>
           </div>
 
-          <div className="sales-ws-pagination">
+          <div className={`sales-ws-pagination ${!total && page === 1 ? "sales-v4-empty-pagination" : ""}`}>
             <span>
               {t("salesWorkspace.pagination.showingQuotes", {
                 from,
@@ -986,17 +1093,17 @@ export default function SalesWorkspace({onNavigate}) {
           </div>
         </section>
       ) : activeTab === "Proposals" ? (
-        <ProposalsSection />
+        <ProposalsSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : activeTab === "Orders" ? (
-        <OrdersSection />
+        <OrdersSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : activeTab === "Contracts" ? (
-        <ContractsSection />
+        <ContractsSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : activeTab === "Returns" ? (
-        <ReturnsSection />
+        <ReturnsSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : activeTab === "Invoices" ? (
-        <InvoicesSection />
+        <InvoicesSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : activeTab === "Commissions" ? (
-        <CommissionsSection />
+        <CommissionsSection searchRequest={searchRequest} onChanged={handleSaved} />
       ) : (
         <section className="sales-ws-quotes">
           <div className="sales-ws-section-head">
@@ -1356,20 +1463,20 @@ export default function SalesWorkspace({onNavigate}) {
         </section>
       )}
 
-      <div className="sales-ws-bottom">
+      {activeTab === "Overview" && <div className="sales-ws-bottom">
         <div className="sales-ws-bottom-card pipeline">
           <div className="sales-ws-card-head">
             <strong>{t("salesWorkspace.pipelineSummary")}</strong>
-            <span>{t("common.thisMonth")}⌄</span>
+            <SalesOverviewSelect label="Pipeline period" value={pipelinePeriod} onChange={setPipelinePeriod} options={OVERVIEW_PERIOD_OPTIONS} locale={locale} />
           </div>
 
           <div className="sales-ws-pipeline">
-            {pipeline.length === 0 ? (
+            {desktopPipeline.length === 0 ? (
               <div>
-                <span>{t("salesWorkspace.noPipelineData")}</span>
+                <span>{desktopReady ? t("salesWorkspace.noPipelineData") : desktopStatus}</span>
               </div>
             ) : (
-              pipeline.map((p) => (
+              desktopPipeline.map((p) => (
                 <div key={p.label}>
                   <span>{p.label}</span>
                   <strong>{money(p.value, locale)}</strong>
@@ -1382,25 +1489,25 @@ export default function SalesWorkspace({onNavigate}) {
 
           <div className="sales-ws-pipeline-total">
             {t("salesWorkspace.intelligence.totalPipelineValue")}:{" "}
-            <strong>{money(pipelineTotal, locale)}</strong>
+            <strong>{desktopReady ? money(desktopPipelineTotal, locale) : "—"}</strong>
           </div>
         </div>
 
-        <div className="sales-ws-bottom-card">
+        <div className="sales-ws-bottom-card sales-v4-activity">
           <div className="sales-ws-card-head">
             <strong>{t("salesWorkspace.recentActivity")}</strong>
-            <span>{t("salesWorkspace.intelligence.allActivity")}⌄</span>
+            <SalesOverviewSelect label="Activity type" value={activityType} onChange={setActivityType} options={OVERVIEW_ACTIVITY_OPTIONS} locale={locale} />
           </div>
 
           <div className="sales-ws-activity-list">
-            {activity.length === 0 ? (
+            {desktopActivity.length === 0 ? (
               <div className="sales-ws-activity-row">
                 <div>
-                  <small>{t("salesWorkspace.noRecentActivity")}</small>
+                  <small>{desktopReady ? t("salesWorkspace.noRecentActivity") : desktopStatus}</small>
                 </div>
               </div>
             ) : (
-              activity.map((a, i) => {
+              desktopActivity.map((a, i) => {
                 const { Icon, tone } = getSalesActivityVisual(a);
 
                 return (
@@ -1422,24 +1529,24 @@ export default function SalesWorkspace({onNavigate}) {
             )}
           </div>
 
-          <button className="sales-ws-link-btn" onClick={openAllSalesActivity}>
+          <button className="sales-ws-link-btn" disabled={!desktopReady} onClick={() => openAllSalesActivity(activityType)}>
             {t("salesWorkspace.viewAllActivity")} →
           </button>
         </div>
 
-        <div className="sales-ws-bottom-card">
+        <div className="sales-ws-bottom-card sales-v4-reps">
           <div className="sales-ws-card-head">
             <strong>{t("salesWorkspace.topPerformingReps")}</strong>
-            <span>{t("common.thisMonth")}⌄</span>
+            <SalesOverviewSelect label="Rep performance period" value={repsPeriod} onChange={setRepsPeriod} options={OVERVIEW_PERIOD_OPTIONS} locale={locale} />
           </div>
 
           <div className="sales-ws-reps">
-            {reps.length === 0 ? (
+            {desktopReps.length === 0 ? (
               <div>
-                <span>{t("salesWorkspace.noDataYet")}</span>
+                <span>{desktopReady ? t("salesWorkspace.noDataYet") : desktopStatus}</span>
               </div>
             ) : (
-              reps.map((r, index) => (
+              desktopReps.map((r, index) => (
                 <div key={r.name || index}>
                   <b>{index + 1}</b>
                   <span className="avatar">{initials(r.name)}</span>
@@ -1463,7 +1570,7 @@ export default function SalesWorkspace({onNavigate}) {
             {t("salesWorkspace.viewFullLeaderboard")} →
           </button>
         </div>
-      </div>
+      </div>}
 
       {activityModalOpen && (
         <div

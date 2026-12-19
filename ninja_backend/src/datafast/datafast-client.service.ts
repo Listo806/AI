@@ -16,16 +16,26 @@ export class DatafastClientService {
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(token)) throw new Error("Invalid registration");
     return this.request(`/v1/registrations/${encodeURIComponent(token)}`, undefined, "DELETE");
   }
-  private async request(path: string, fields?: Record<string, string>, method?: string): Promise<Record<string, unknown>> {
-    const cfg = this.config.requireCheckout();
+  async sandboxRecurring(token: string, fields: Record<string, string>) {
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(token)) throw new Error('Invalid registration');
+    const cfg = this.config.requireSandboxRecurring();
+    return this.request(`/v1/registrations/${encodeURIComponent(token)}/payments`, fields, 'POST', cfg);
+  }
+
+  async sandboxRecurringStatus(merchantTransactionId: string) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(merchantTransactionId)) throw new Error('Invalid transaction ID');
+    return this.request(`/v1/query?merchantTransactionId=${encodeURIComponent(merchantTransactionId)}`, undefined, 'GET', this.config.requireSandboxRecurring());
+  }
+
+  private async request(path: string, fields?: Record<string, string>, method?: string, cfg = this.config.requireCheckout()): Promise<Record<string, unknown>> {
     const url = new URL(path, cfg.baseUrl);
     const body = fields ? new URLSearchParams(fields) : undefined;
     if (body) {
       body.set('entityId', cfg.entityId);
-      body.set('customParameters[SHOPPER_MID]', cfg.mid);
-      body.set('customParameters[SHOPPER_TID]', cfg.tid);
+      if (cfg.mid) body.set('customParameters[SHOPPER_MID]', cfg.mid);
+      if (cfg.tid) body.set('customParameters[SHOPPER_TID]', cfg.tid);
       body.delete('testMode');
-      if (cfg.env === 'sandbox') body.set('testMode', 'EXTERNAL');
+      if (cfg.env === 'sandbox' && cfg.phase === 2) body.set('testMode', 'EXTERNAL');
     } else url.searchParams.set('entityId', cfg.entityId);
     try {
       const response = await fetch(url, { method: method || (body ? 'POST' : 'GET'), body, headers: { Authorization: `Bearer ${cfg.token}`, ...(body ? {'Content-Type': 'application/x-www-form-urlencoded'} : {}) }, redirect: 'error', signal: AbortSignal.timeout(20000) });

@@ -30,9 +30,13 @@ import {
   Columns3,
   CircleUserRound,
   BarChart3,
+  ClipboardList,
+  Layers,
+  ChevronDown,
 } from "lucide-react";
 
 import "./team.css";
+import "./TeamReferenceV4.css";
 
 /* =========================================================
   COMPONENTS
@@ -136,6 +140,28 @@ const SEAT_BTN_PRIMARY = {
   borderRadius: 9,
   cursor: "pointer",
 };
+
+function TeamLayoutEmpty({icon: Icon, text, detail}) {
+  return <div className="tw-v4-empty"><Icon aria-hidden="true" size={32}/><span className={detail ? "tw-v4-empty-title" : ""}>{text}</span>{detail && <small>{detail}</small>}</div>;
+}
+
+function TeamToolbarMenu({label, icon: Icon, panelClass = "", filtered = false, children}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const trigger = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = event => { if (!root.current?.contains(event.target)) setOpen(false); };
+    const onKey = event => { if (event.key === "Escape") { setOpen(false); trigger.current?.focus(); } };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onPointer); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return <div className="tw-v4-menu" ref={root}>
+    <button ref={trigger} type="button" className={`tw-v4-control ${filtered ? "is-filtered" : ""}`} aria-expanded={open} onClick={() => setOpen(value => !value)}><Icon size={16}/> {label}<ChevronDown size={14}/></button>
+    {open && <div className={`tw-v4-menu-panel ${panelClass}`} onClick={event => { if (label !== "Filters" && event.target.closest("button") && !event.target.closest("button").disabled) setOpen(false); }}>{children}</div>}
+  </div>;
+}
 
 export default function TeamWorkspace() {
   /* =====================================================
@@ -280,6 +306,11 @@ export default function TeamWorkspace() {
   const [workspaceTab, setWorkspaceTab] = useState("Tasks");
   const [workspaceMobileMoreOpen, setWorkspaceMobileMoreOpen] = useState(false);
   const [workspaceTaskView, setWorkspaceTaskView] = useState("table");
+  const [overviewBreakdown, setOverviewBreakdown] = useState("Status");
+  const [reportBreakdown, setReportBreakdown] = useState("Status");
+  const [reportDelivery, setReportDelivery] = useState("Project");
+  const [timeChart, setTimeChart] = useState("Time by Member");
+  const [teamChart, setTeamChart] = useState("Team Workload");
 
   const [workspaceOverview, setWorkspaceOverview] = useState(null);
   const [workspaceProjects, setWorkspaceProjects] = useState([]);
@@ -2455,7 +2486,7 @@ export default function TeamWorkspace() {
     setAddSeatConfirmOpen(true);
   };
 
-  const handleOpenInvite = () => window.dispatchEvent(new CustomEvent("cortexa:open-invite-team", {detail:{teamId:selectedTeamId}}));
+  const handleOpenInvite = () => setInviteModalOpen(true);
 
 
   const handleKeepSeat = () => setKeepRemoveSeatOpen(false);
@@ -2570,7 +2601,7 @@ export default function TeamWorkspace() {
   const mobileProjectTone = (index = 0) => ["blue", "green", "orange", "purple", "cyan"][index % 5];
 
   return (
-    <div className="team-workspace tw-reference-layout">
+    <div className="team-workspace tw-reference-layout tw-layout-v4">
       <div className="tw-mobile-shell">
         <section className="tw-mobile-hero">
           <div className="tw-mobile-hero-icon"><Users size={32} /></div>
@@ -2816,10 +2847,7 @@ export default function TeamWorkspace() {
 
       </div>
       <div className="tw-new-header">
-        <div>
-          <h1>Team</h1>
-          <p>Plan, organize, and execute internal projects with your team.</p>
-        </div>
+        <h1>Team</h1>
         <div className="tw-header-actions">
           <div
             className="tw-global-search-wrap"
@@ -3457,6 +3485,7 @@ export default function TeamWorkspace() {
             key={label}
             type="button"
             className={workspaceTab === label ? "active" : ""}
+            aria-pressed={workspaceTab === label}
             onClick={() => {
               setWorkspaceTab(label);
 
@@ -3480,60 +3509,8 @@ export default function TeamWorkspace() {
       </div>
 
       {["Tasks", "My Tasks", "Board", "Calendar"].includes(workspaceTab) && (
-        <section className="tw-tasks-section">
-          <div className="tw-section-head">
-            <div>
-              <h2>
-                {workspaceTab === "My Tasks"
-                  ? "My Tasks"
-                  : workspaceTab === "Board"
-                    ? "Board"
-                    : workspaceTab === "Calendar"
-                      ? "Calendar"
-                      : "Tasks"}
-              </h2>
-              <p>
-                {workspaceTab === "My Tasks"
-                  ? "Tasks assigned to you"
-                  : workspaceTab === "Board"
-                    ? "Move tasks between statuses using the same task data"
-                    : workspaceTab === "Calendar"
-                      ? "Tasks organized automatically by due date"
-                      : "Manage and track all team tasks"}
-              </p>
-            </div>
-            <div className="tw-section-actions">
-              <input
-                ref={taskImportInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                hidden
-                onChange={importWorkspaceTasks}
-              />
-              <button
-                type="button"
-                onClick={() => taskImportInputRef.current?.click()}
-                disabled={taskImporting}
-              >
-                <Upload size={14} /> {taskImporting ? "Importing..." : "Import"}
-              </button>
-              <button
-                type="button"
-                onClick={exportWorkspaceTasks}
-                disabled={taskExporting}
-              >
-                <Download size={14} /> {taskExporting ? "Exporting..." : "Export"}
-              </button>
-              <button>
-                <SlidersHorizontal size={14} />
-              </button>
-              <button className="primary" onClick={openNewWorkspaceTask}>
-                <Plus size={14} /> New Task
-              </button>
-            </div>
-          </div>
-
-          <div className="tw-filters tw-task-filters">
+        <section className={`tw-tasks-section tw-v4-task-page ${workspaceTab === "My Tasks" ? "tw-v4-my-tasks" : ""} ${workspaceTab === "Calendar" ? "tw-v4-calendar-page" : ""}`}>
+          <div className="tw-v4-toolbar tw-v4-task-toolbar">
             <label>
               <Search size={14} />
               <input
@@ -3542,7 +3519,8 @@ export default function TeamWorkspace() {
                 placeholder="Search tasks..."
               />
             </label>
-            <select className="cxc-select" 
+            <TeamToolbarMenu key={`filters-${workspaceTab}`} label="Filters" icon={SlidersHorizontal} panelClass="tw-v4-filter-menu" filtered={[workspaceStatus, workspacePriority, workspaceAssignee, workspaceProject, workspaceTaskType].some(value => value !== "all") || Boolean(workspaceDateFrom || workspaceDateTo)}>
+            <select className="cxc-select" aria-label="Task status"
               value={workspaceStatus}
               onChange={(e) => {
                 setWorkspaceStatus(e.target.value);
@@ -3558,7 +3536,7 @@ export default function TeamWorkspace() {
               <option value="cancelled">Cancelled</option>
             </select>
 
-            <select className="cxc-select" 
+            <select className="cxc-select" aria-label="Task priority"
               value={workspacePriority}
               onChange={(e) => {
                 setWorkspacePriority(e.target.value);
@@ -3572,7 +3550,7 @@ export default function TeamWorkspace() {
               <option value="low">Low</option>
             </select>
 
-            <select className="cxc-select" 
+            <select className="cxc-select" aria-label="Assignee"
               value={workspaceAssignee}
               onChange={(e) => {
                 setWorkspaceAssignee(e.target.value);
@@ -3587,7 +3565,7 @@ export default function TeamWorkspace() {
               ))}
             </select>
 
-            <select className="cxc-select" 
+            <select className="cxc-select" aria-label="Project"
               value={workspaceProject}
               onChange={(e) => {
                 setWorkspaceProject(e.target.value);
@@ -3602,7 +3580,7 @@ export default function TeamWorkspace() {
               ))}
             </select>
 
-            <select className="cxc-select" 
+            <select className="cxc-select" aria-label="Task type"
               value={workspaceTaskType}
               onChange={(e) => {
                 setWorkspaceTaskType(e.target.value);
@@ -3640,9 +3618,8 @@ export default function TeamWorkspace() {
             <button className="reset" onClick={resetWorkspaceFilters}>
               <RotateCcw size={13} /> Reset
             </button>
-
-            <span className="tw-view-label"></span>
-
+            </TeamToolbarMenu>
+            <TeamToolbarMenu key={`view-${workspaceTab}`} label="View" icon={LayoutGrid}>
             <button
               className={workspaceTaskView === "table" ? "active" : ""}
               onClick={() => {
@@ -3652,7 +3629,7 @@ export default function TeamWorkspace() {
                 }
               }}
             >
-              <Table2 size={13} />
+              <Table2 size={14} /> List
             </button>
 
             <button
@@ -3662,7 +3639,7 @@ export default function TeamWorkspace() {
                 setWorkspaceTab("Board");
               }}
             >
-              <LayoutGrid size={13} />
+              <LayoutGrid size={14} /> Board
             </button>
 
             <button
@@ -3672,8 +3649,33 @@ export default function TeamWorkspace() {
                 setWorkspaceTab("Calendar");
               }}
             >
-              <CalendarDays size={13} />
+              <CalendarDays size={14} /> Calendar
             </button>
+            </TeamToolbarMenu>
+            <TeamToolbarMenu key={`more-${workspaceTab}`} label="More" icon={MoreVertical}>
+              <button
+                type="button"
+                onClick={() => taskImportInputRef.current?.click()}
+                disabled={taskImporting}
+              >
+                <Upload size={14} /> {taskImporting ? "Importing..." : "Import"}
+              </button>
+              <button
+                type="button"
+                onClick={exportWorkspaceTasks}
+                disabled={taskExporting}
+              >
+                <Download size={14} /> {taskExporting ? "Exporting..." : "Export"}
+              </button>
+            </TeamToolbarMenu>
+              <input
+                ref={taskImportInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                hidden
+                onChange={importWorkspaceTasks}
+              />
+            <button type="button" className="tw-new-btn tw-v4-primary" onClick={openNewWorkspaceTask}><Plus size={16}/> New Task</button>
           </div>
 
           {(workspaceTaskView === "table" || workspaceTab === "My Tasks") && (
@@ -3682,9 +3684,7 @@ export default function TeamWorkspace() {
                 <table className="tw-task-table">
                   <thead>
                     <tr>
-                      <th>
-                        <input type="checkbox" />
-                      </th>
+                      {workspaceTab !== "My Tasks" && <th><input type="checkbox" aria-label="Select tasks" /></th>}
                       <th>Task Name</th>
                       <th>Project</th>
                       <th>Status</th>
@@ -3701,10 +3701,11 @@ export default function TeamWorkspace() {
                   </thead>
 
                   <tbody>
+                    {workspaceLoading && !workspaceTasks.length && <tr><td colSpan={workspaceTab === "My Tasks" ? 12 : 13}>Loading tasks...</td></tr>}
                     {!workspaceLoading && workspaceTasks.length === 0 && (
                       <tr>
                         <td
-                          colSpan="13"
+                          colSpan={workspaceTab === "My Tasks" ? 12 : 13}
                           style={{
                             textAlign: "center",
                             padding: 32,
@@ -3712,17 +3713,15 @@ export default function TeamWorkspace() {
                           }}
                         >
                           {workspaceTab === "My Tasks"
-                            ? "No tasks are currently assigned to you."
-                            : "No tasks yet. Create a task to start using Team Workspace."}
+                            ? <TeamLayoutEmpty icon={ClipboardList} text="No tasks are currently assigned to you." />
+                            : "No tasks yet."}
                         </td>
                       </tr>
                     )}
 
                     {workspaceTasks.map((task) => (
                       <tr key={task.id}>
-                        <td>
-                          <input type="checkbox" />
-                        </td>
+                        {workspaceTab !== "My Tasks" && <td><input type="checkbox" aria-label={`Select ${task.name}`} /></td>}
                         <td className="task-name">{task.name}</td>
                         <td>{task.project || "—"}</td>
                         <td>
@@ -3935,7 +3934,7 @@ export default function TeamWorkspace() {
                   </tbody>
                 </table>
               </div>
-              <div className="tw-pagination">
+              {(workspaceTaskPagination.total > 0 || workspaceTaskPage > 1) && <div className="tw-pagination">
                 <span>
                   {workspaceTaskPagination.total
                     ? `Showing ${(workspaceTaskPagination.page - 1) * workspaceTaskPagination.limit + 1} to ${Math.min(workspaceTaskPagination.page * workspaceTaskPagination.limit, workspaceTaskPagination.total)} of ${workspaceTaskPagination.total} tasks`
@@ -3976,8 +3975,7 @@ export default function TeamWorkspace() {
                   <option value="20">20 / page</option>
                   <option value="50">50 / page</option>
                 </select>
-              </div>{" "}
-              {/* tw-pagination */}
+              </div>}
             </>
           )}
 
@@ -3989,36 +3987,6 @@ export default function TeamWorkspace() {
                 overflowX: "auto",
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  marginBottom: 14,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <strong style={{ display: "block", fontSize: 15 }}>
-                    Task Board
-                  </strong>
-                  <span style={{ color: "#64748b", fontSize: 12 }}>
-                    Drag tasks between columns to update their status everywhere.
-                  </span>
-                </div>
-
-                <span
-                  style={{
-                    color: "#64748b",
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                >
-                  {workspaceBoardTasks.length} task
-                  {workspaceBoardTasks.length === 1 ? "" : "s"}
-                </span>
-              </div>
 
               {workspaceBoardLoading ? (
                 <div
@@ -4031,16 +3999,7 @@ export default function TeamWorkspace() {
                   Loading board...
                 </div>
               ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "repeat(6, minmax(190px, 1fr))",
-                    gap: 12,
-                    minWidth: 1200,
-                    alignItems: "start",
-                  }}
-                >
+                <div className="tw-v4-board-grid" style={{ "--tw-board-columns": workspaceStatus === "cancelled" || workspaceBoardTasks.some(task => task.status === "cancelled") ? 6 : 5 }}>
                   {[
                     {
                       status: "pending",
@@ -4078,7 +4037,7 @@ export default function TeamWorkspace() {
                       accent: "#dc2626",
                       background: "#fef2f2",
                     },
-                  ].map((column) => {
+                  ].filter(column => column.status !== "cancelled" || workspaceStatus === "cancelled" || workspaceBoardTasks.some(task => task.status === "cancelled")).map((column) => {
                     const items = workspaceBoardTasks.filter(
                       (task) => task.status === column.status,
                     );
@@ -4089,6 +4048,7 @@ export default function TeamWorkspace() {
 
                     return (
                       <section
+                        className="tw-v4-board-column"
                         key={column.status}
                         onDragEnter={(event) => {
                           event.preventDefault();
@@ -4440,7 +4400,7 @@ export default function TeamWorkspace() {
                           })}
 
                           {!items.length && (
-                            <div
+                            <div className={`tw-v4-board-empty ${isOver ? "is-over" : ""}`}
                               style={{
                                 minHeight: 110,
                                 display: "grid",
@@ -4476,7 +4436,7 @@ export default function TeamWorkspace() {
 
           {workspaceTaskView === "calendar" && workspaceTab !== "My Tasks" && (
             <div className="tw-calendar-shell" style={{ padding: 14 }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+              <div className="tw-v4-calendar-nav" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <button className="cxc-select" type="button" onClick={() => changeCalendarMonth(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
                   <button className="cxc-select" type="button" onClick={goCalendarToday}>Today</button>
@@ -4485,7 +4445,7 @@ export default function TeamWorkspace() {
                 <strong style={{ fontSize: 18 }}>{calendarMonthLabel}</strong>
                 <div style={{ display: "flex", gap: 12, fontSize: 12, color: "#64748b" }}>
                   <span>● Task due</span>
-                  <span>◆ Project date</span>
+                  <span>● Project date</span>
                 </div>
               </div>
 
@@ -4514,7 +4474,7 @@ export default function TeamWorkspace() {
                             const task = calendarTasks.find((item) => String(item.id) === String(taskId));
                             if (task) moveTaskToCalendarDate(task, day.dateKey);
                           }}
-                          style={{ minHeight: 126, padding: 7, borderRight: "1px solid #e5e7eb", borderBottom: "1px solid #e5e7eb", background: day.currentMonth ? "#fff" : "#f8fafc", cursor: "pointer", overflow: "hidden" }}
+                          style={{ minHeight: 66, padding: 7, borderRight: "1px solid #e5e7eb", borderBottom: "1px solid #e5e7eb", background: day.currentMonth ? "#fff" : "#f8fafc", cursor: "pointer", overflow: "hidden" }}
                         >
                           <div style={{ width: 26, height: 26, display: "grid", placeItems: "center", borderRadius: "50%", fontSize: 12, fontWeight: 700, marginBottom: 5, background: isToday ? "#2563eb" : "transparent", color: isToday ? "#fff" : day.currentMonth ? "#334155" : "#94a3b8" }}>{day.date.getDate()}</div>
 
@@ -4567,58 +4527,39 @@ export default function TeamWorkspace() {
       )}
 
       {workspaceTab === "Overview" && (
-        <section className="tw-tasks-section tw-overview-section" style={{ padding: 18 }}>
-          <h2>Overview</h2>
-          <p style={{ color: "#64748b" }}>
-            Live project, task, workload, activity, and deadline data for this
-            team.
-          </p>
-          <div className="tw-bottom-dashboard" style={{ marginTop: 16 }}>
-            <div className="tw-mini-card">
-              <div className="tw-mini-head">
-                <strong>Active Projects</strong>
-                <span>Live</span>
-              </div>
-              <strong style={{ fontSize: 28 }}>
-                {workspaceMetrics.activeProjects || 0}
-              </strong>
+        <section className="tw-tasks-section tw-overview-section tw-v4-overview">
+          <div className="tw-mini-card deadlines">
+            <div className="tw-mini-head">
+              <strong>Upcoming Deadlines</strong>
+              <button type="button" className="tw-v4-outline-link" onClick={() => switchWorkspaceTab("Calendar")}><CalendarDays size={15}/> View Calendar</button>
             </div>
+            {upcomingDeadlines.map(t => <div className="tw-deadline" key={t.id}><div><b>{t.name}</b><span>{t.project || "No project"}</span></div><span>{formatDate(t.dueDate)}</span><em>{deadlineDistance(t.dueDate)}</em></div>)}
+            {!upcomingDeadlines.length && <TeamLayoutEmpty icon={CalendarDays} text="No upcoming deadlines. You're all caught up!" />}
+          </div>
+          <div className="tw-v4-overview-grid">
             <div className="tw-mini-card">
-              <div className="tw-mini-head">
-                <strong>Open Tasks</strong>
-                <span>Live</span>
-              </div>
-              <strong style={{ fontSize: 28 }}>
-                {Math.max(
-                  0,
-                  Number(workspaceMetrics.tasksAssigned || 0) -
-                    Number(workspaceMetrics.tasksCompleted || 0),
-                )}
-              </strong>
+              <div className="tw-mini-head"><strong>Task Breakdown</strong><div className="tw-v4-segment" role="group" aria-label="Chart view">{["Status", "Priority"].map(label => <button type="button" key={label} className={overviewBreakdown === label ? "active" : ""} aria-pressed={overviewBreakdown === label} onClick={() => setOverviewBreakdown(label)}>{label}</button>)}</div></div>
+              {Number(workspaceMetrics.tasksAssigned || 0) > 0 && (overviewBreakdown === "Status" ? statusBreakdown : priorityBreakdown).some(item => Number(item.count || 0) > 0) ? (
+                <div className="tw-v4-breakdown">
+                  {(overviewBreakdown === "Status" ? statusBreakdown : priorityBreakdown).map(item => {
+                    const total = Number(workspaceMetrics.tasksAssigned || 0);
+                    const percent = Math.max(0, Math.min(100, Number(item.count || 0) / total * 100));
+                    return <div className="tw-work-row" key={item.key}><span>{formatTaskStatus(item.key)}</span><i><b style={{width:`${percent}%`}} /></i><em>{item.count} ({percent.toFixed(1)}%)</em></div>;
+                  })}
+                </div>
+              ) : <TeamLayoutEmpty icon={CheckCircle2} text="No open tasks" detail="Tasks will appear here once they're assigned." />}
+            </div>
+            <div className="tw-mini-card workload">
+              <div className="tw-mini-head"><strong>Team Workload</strong></div>
+              {memberNames.length ? memberNames.map(m => <div className="tw-work-row" key={m.name}><span>{m.name}</span><i><b style={{width:`${m.value}%`}}/></i><em>{m.value}%</em></div>) : <TeamLayoutEmpty icon={Users} text="No workload data" detail="Team workload will appear here once tasks are assigned." />}
             </div>
           </div>
+          <TeamActivityCard activity={activities} teamId={selectedTeamId} referenceLayout />
         </section>
       )}
 
       {workspaceTab === "Projects" && (
         <section className="tw-tasks-section tw-projects-section">
-          <div className="tw-section-head">
-            <div>
-              <h2>Projects</h2>
-              <p>
-                Manage project delivery, ownership, tasks, files, deadlines,
-                and tracked time.
-              </p>
-            </div>
-
-            <button
-              className="primary tw-new-btn"
-              onClick={openNewWorkspaceProject}
-            >
-              <Plus size={14} /> New Project
-            </button>
-          </div>
-
           <div className="tw-project-toolbar">
             <label className="tw-project-search">
               <Search size={15} />
@@ -4662,6 +4603,12 @@ export default function TeamWorkspace() {
               }}
             >
               <RotateCcw size={13} /> Reset
+            </button>
+            <button
+              className="primary tw-new-btn"
+              onClick={openNewWorkspaceProject}
+            >
+              <Plus size={14} /> New Project
             </button>
           </div>
 
@@ -4869,14 +4816,7 @@ export default function TeamWorkspace() {
       )}
 
       {workspaceTab === "Time Tracking" && (
-        <section className="tw-tasks-section">
-          <div className="tw-section-head">
-            <div>
-              <h2>Time Tracking</h2>
-              <p>Live tracked time by member, project, and task.</p>
-            </div>
-          </div>
-
+        <section className="tw-tasks-section tw-v4-time-page">
           <div className="tw-filters tw-time-filters">
             <label>
               <Search size={14}/>
@@ -4886,6 +4826,11 @@ export default function TeamWorkspace() {
                 placeholder="Search time entries..."
               />
             </label>
+            <input className="cxc-select" type="date" aria-label="From" value={workspaceTimeDateFrom}
+              onChange={(e) => { setWorkspaceTimeDateFrom(e.target.value); setWorkspaceTimePage(1); }}/>
+            <span className="tw-v4-date-dash">—</span>
+            <input className="cxc-select" type="date" aria-label="To" value={workspaceTimeDateTo}
+              onChange={(e) => { setWorkspaceTimeDateTo(e.target.value); setWorkspaceTimePage(1); }}/>
             <select className="cxc-select" value={workspaceTimeMember}
               onChange={(e) => { setWorkspaceTimeMember(e.target.value); setWorkspaceTimePage(1); }}>
               <option value="all">All Members</option>
@@ -4901,10 +4846,6 @@ export default function TeamWorkspace() {
               <option value="all">All Tasks</option>
               {workspaceFileTaskOptions.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
-            <input className="cxc-select" type="date" value={workspaceTimeDateFrom}
-              onChange={(e) => { setWorkspaceTimeDateFrom(e.target.value); setWorkspaceTimePage(1); }}/>
-            <input className="cxc-select" type="date" value={workspaceTimeDateTo}
-              onChange={(e) => { setWorkspaceTimeDateTo(e.target.value); setWorkspaceTimePage(1); }}/>
             <button className="reset" onClick={() => {
               setWorkspaceTimeSearch(""); setWorkspaceTimeMember("all");
               setWorkspaceTimeProject("all"); setWorkspaceTimeTask("all");
@@ -4926,40 +4867,6 @@ export default function TeamWorkspace() {
             ))}
           </div>
 
-          <div className="tw-bottom-dashboard tw-three-panels" style={{marginTop:16}}>
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head"><strong>Time by Member</strong><span>Live</span></div>
-              {!(workspaceTimeData?.byMember || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
-              {(workspaceTimeData?.byMember || []).slice(0,8).map((row) => (
-                <div className="tw-work-row" key={row.id}>
-                  <span className="tw-avatar">{String(row.name || "TM").split(" ").map(x=>x[0]).join("").slice(0,2)}</span>
-                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byMember||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
-                  <em>{minutesToText(row.minutes)}</em>
-                </div>
-              ))}
-            </div>
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head"><strong>Time by Project</strong><span>Live</span></div>
-              {!(workspaceTimeData?.byProject || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
-              {(workspaceTimeData?.byProject || []).slice(0,8).map((row) => (
-                <div className="tw-work-row" key={row.id || row.name}>
-                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byProject||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
-                  <em>{minutesToText(row.minutes)}</em>
-                </div>
-              ))}
-            </div>
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head"><strong>Top Tasks by Time</strong><span>Live</span></div>
-              {!(workspaceTimeData?.byTask || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
-              {(workspaceTimeData?.byTask || []).slice(0,8).map((row) => (
-                <div className="tw-work-row" key={row.id || row.name}>
-                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byTask||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
-                  <em>{minutesToText(row.minutes)}</em>
-                </div>
-              ))}
-            </div>
-          </div>
-
           <div className="tw-table-wrap" style={{marginTop:16}}>
             <table className="tw-task-table">
               <thead><tr><th>Member</th><th>Project</th><th>Task</th><th>Time</th><th>Note</th><th>Started</th><th>Logged</th></tr></thead>
@@ -4973,13 +4880,14 @@ export default function TeamWorkspace() {
                     <td>{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"}</td>
                   </tr>
                 ))}
+                {workspaceTimeLoading && !(workspaceTimeData?.data || []).length && <tr><td colSpan="7">Loading time entries...</td></tr>}
                 {!workspaceTimeLoading && !(workspaceTimeData?.data || []).length && (
                   <tr><td colSpan="7" style={{textAlign:"center",padding:32,color:"#64748b"}}>No time entries yet.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
-          <div className="tw-pagination">
+          {(workspaceTimeData?.pagination?.total > 0 || workspaceTimePage > 1) && <div className="tw-pagination">
             <span>{workspaceTimeData?.pagination?.total ? `${workspaceTimeData.pagination.total} time entries` : "No entries"}</span>
             <div>
               <button disabled={workspaceTimePage <= 1} onClick={() => setWorkspaceTimePage(p=>Math.max(1,p-1))}><ChevronLeft size={14}/></button>
@@ -4988,36 +4896,43 @@ export default function TeamWorkspace() {
               <button disabled={workspaceTimePage >= (workspaceTimeData?.pagination?.totalPages || 1)}
                 onClick={() => setWorkspaceTimePage(p=>Math.min(workspaceTimeData?.pagination?.totalPages || 1,p+1))}><ChevronRight size={14}/></button>
             </div>
+          </div>}
+          <div className="tw-mini-card tw-v4-chart-panel">
+            <div className="tw-v4-panel-tabs" role="group" aria-label="Chart view">{["Time by Member", "Time by Project", "Top Tasks by Time"].map(label => <button type="button" key={label} className={timeChart === label ? "active" : ""} aria-pressed={timeChart === label} onClick={() => setTimeChart(label)}>{label}</button>)}</div>
+            {timeChart === "Time by Member" && <div className="tw-v4-chart-content">
+              {!(workspaceTimeData?.byMember || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
+              {(workspaceTimeData?.byMember || []).slice(0,8).map((row) => (
+                <div className="tw-work-row" key={row.id}>
+                  <span className="tw-avatar">{String(row.name || "TM").split(" ").map(x=>x[0]).join("").slice(0,2)}</span>
+                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byMember||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
+                  <em>{minutesToText(row.minutes)}</em>
+                </div>
+              ))}
+            </div>}
+            {timeChart === "Time by Project" && <div className="tw-v4-chart-content">
+              {!(workspaceTimeData?.byProject || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
+              {(workspaceTimeData?.byProject || []).slice(0,8).map((row) => (
+                <div className="tw-work-row" key={row.id || row.name}>
+                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byProject||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
+                  <em>{minutesToText(row.minutes)}</em>
+                </div>
+              ))}
+            </div>}
+            {timeChart === "Top Tasks by Time" && <div className="tw-v4-chart-content">
+              {!(workspaceTimeData?.byTask || []).length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No time data yet.</span></div>}
+              {(workspaceTimeData?.byTask || []).slice(0,8).map((row) => (
+                <div className="tw-work-row" key={row.id || row.name}>
+                  <span>{row.name}</span><i><b style={{width:`${Math.min(100,(Number(row.minutes||0)/Math.max(1,...(workspaceTimeData?.byTask||[]).map(x=>Number(x.minutes||0))))*100)}%`}}/></i>
+                  <em>{minutesToText(row.minutes)}</em>
+                </div>
+              ))}
+            </div>}
           </div>
         </section>
       )}
 
       {workspaceTab === "Files" && (
-        <section className="tw-tasks-section">
-          <div className="tw-section-head">
-            <div>
-              <h2>Files</h2>
-              <p>Store and share files connected to this team's projects and tasks.</p>
-            </div>
-            <div className="tw-section-actions">
-              <input
-                ref={workspaceFileInputRef}
-                type="file"
-                accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.jpg,.jpeg,.png,.webp"
-                style={{ display: "none" }}
-                onChange={uploadWorkspaceFile}
-              />
-              <button
-                className="primary"
-                disabled={workspaceFileUploading}
-                onClick={() => workspaceFileInputRef.current?.click()}
-              >
-                <Upload size={14}/>
-                {workspaceFileUploading ? "Uploading..." : "Upload File"}
-              </button>
-            </div>
-          </div>
-
+        <section className="tw-tasks-section tw-v4-files-page">
           <div className="tw-filters tw-file-filters">
             <label>
               <Search size={14}/>
@@ -5068,6 +4983,22 @@ export default function TeamWorkspace() {
             >
               <RotateCcw size={13}/> Reset
             </button>
+              <input
+                ref={workspaceFileInputRef}
+                type="file"
+                accept=".pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.jpg,.jpeg,.png,.webp"
+                style={{ display: "none" }}
+                onChange={uploadWorkspaceFile}
+              />
+              <button
+                className="tw-new-btn tw-v4-primary"
+                disabled={workspaceFileUploading}
+                onClick={() => workspaceFileInputRef.current?.click()}
+              >
+                <Upload size={14}/>
+                {workspaceFileUploading ? "Uploading..." : "Upload File"}
+              </button>
+
           </div>
 
           <div className="tw-table-wrap">
@@ -5125,7 +5056,7 @@ export default function TeamWorkspace() {
                 {!workspaceFilesLoading && !workspaceFiles.length && (
                   <tr>
                     <td colSpan="7" style={{ textAlign: "center", padding: 36, color: "#64748b" }}>
-                      No files yet. Upload a file and optionally associate it with a project or task.
+                      <TeamLayoutEmpty icon={FileText} text="No files yet." />
                     </td>
                   </tr>
                 )}
@@ -5144,16 +5075,9 @@ export default function TeamWorkspace() {
       )}
 
       {workspaceTab === "Team" && (
-        <section className="tw-tasks-section">
-          <div className="tw-section-head">
-            <div>
-              <h2>Team</h2>
-              <p>
-                Live assignments, project ownership, workload, delivery,
-                productivity, and tracked time for active team members.
-              </p>
-            </div>
-
+        <section className="tw-tasks-section tw-v4-team-page">
+          <div className="tw-section-head tw-v4-team-toolbar">
+            <div className="tw-v4-active-members"><span>Active Members</span><strong>{workspaceMembers.length}</strong></div>
             <div className="tw-section-actions">
               <button
                 type="button"
@@ -5170,39 +5094,6 @@ export default function TeamWorkspace() {
                 <Plus size={14} /> Invite Member
               </button>
             </div>
-          </div>
-
-          <div className="tw-stat-strip" style={{ marginBottom: 16 }}>
-            {[
-              [
-                "Active Members",
-                workspaceMembers.length,
-                "Current team",
-              ],
-              [
-                "Tasks Assigned",
-                workspaceTeamTotals.assigned,
-                "Across members",
-              ],
-              [
-                "Tasks Completed",
-                workspaceTeamTotals.completed,
-                "Delivered work",
-              ],
-              [
-                "Hours Logged",
-                `${(
-                  workspaceTeamTotals.loggedMinutes / 60
-                ).toFixed(1)}h`,
-                "Tracked time",
-              ],
-            ].map(([label, value, sub]) => (
-              <div className="tw-stat" key={label}>
-                <span>{label}</span>
-                <strong>{value}</strong>
-                <small>{sub}</small>
-              </div>
-            ))}
           </div>
 
           <div className="tw-table-wrap">
@@ -5382,16 +5273,9 @@ export default function TeamWorkspace() {
             </table>
           </div>
 
-          <div
-            className="tw-bottom-dashboard tw-three-panels"
-            style={{ marginTop: 16 }}
-          >
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head">
-                <strong>Team Workload</strong>
-                <span>Live</span>
-              </div>
-
+          <div className="tw-mini-card tw-v4-chart-panel">
+            <div className="tw-v4-panel-tabs" role="group" aria-label="Chart view">{["Team Workload", "Productivity", "Tracked Time"].map(label => <button type="button" key={label} className={teamChart === label ? "active" : ""} aria-pressed={teamChart === label} onClick={() => setTeamChart(label)}>{label === "Team Workload" ? <BarChart3 size={18}/> : label === "Productivity" ? <Flag size={18}/> : <Clock3 size={18}/>} {label}</button>)}</div>
+            {teamChart === "Team Workload" && <div className="tw-v4-chart-content">
               {workspaceTeamPerformanceRows
                 .slice(0, 8)
                 .map((member) => (
@@ -5418,24 +5302,9 @@ export default function TeamWorkspace() {
                   </div>
                 ))}
 
-              {!workspaceTeamPerformanceRows.length && (
-                <div
-                  style={{
-                    padding: 18,
-                    color: "#64748b",
-                    textAlign: "center",
-                  }}
-                >
-                  No workload data yet.
-                </div>
-              )}
-            </div>
-
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head">
-                <strong>Productivity</strong>
-                <span>Live</span>
-              </div>
+              {!workspaceTeamPerformanceRows.length && <TeamLayoutEmpty icon={BarChart3} text="No workload data yet." />}
+            </div>}
+            {teamChart === "Productivity" && <div className="tw-v4-chart-content">
               {!workspaceTeamPerformanceRows.length && <div className="tw-reference-empty"><BarChart3 size={38}/><span>No productivity data yet.</span></div>}
 
               {workspaceTeamPerformanceRows
@@ -5470,13 +5339,8 @@ export default function TeamWorkspace() {
                     </em>
                   </div>
                 ))}
-            </div>
-
-            <div className="tw-mini-card workload">
-              <div className="tw-mini-head">
-                <strong>Tracked Time</strong>
-                <span>Live</span>
-              </div>
+            </div>}
+            {teamChart === "Tracked Time" && <div className="tw-v4-chart-content">
               {!workspaceTeamPerformanceRows.length && <div className="tw-reference-empty"><Clock3 size={38}/><span>No tracked time data yet.</span></div>}
 
               {workspaceTeamPerformanceRows
@@ -5516,7 +5380,7 @@ export default function TeamWorkspace() {
                     <em>{minutesToText(member.loggedMinutes)}</em>
                   </div>
                 ))}
-            </div>
+            </div>}
           </div>
         </section>
       )}
@@ -5524,11 +5388,6 @@ export default function TeamWorkspace() {
       {workspaceTab === "Reports" && (
         <section className="tw-tasks-section tw-reports-section">
           <div className="tw-section-head tw-report-head">
-            <div>
-              <h2>Reports</h2>
-              <p>Live task, delivery, workload, activity, and time analytics.</p>
-            </div>
-
             <div className="tw-section-actions tw-report-actions">
               <label className="tw-report-date">
                 <span>From</span>
@@ -5574,14 +5433,14 @@ export default function TeamWorkspace() {
 
           <div className="tw-stat-strip tw-report-stat-strip">
             {[
-              ["Tasks Created", workspaceReports?.summary?.tasksCreated || 0, "Total created"],
-              ["Tasks Completed", workspaceReports?.summary?.tasksCompleted || 0, "Completed work"],
-              ["Completion Rate", `${workspaceReports?.summary?.completionRate || 0}%`, "Delivery rate"],
-              ["On Time", `${workspaceReports?.summary?.onTimeRate || 0}%`, "Completed on time"],
-              ["Avg. Progress", `${workspaceReports?.summary?.avgProgress || 0}%`, "Across tasks"],
-              ["Hours Logged", `${workspaceReports?.summary?.hoursLogged || 0}h`, "Tracked work"],
-            ].map(([label, value, sub]) => (
-              <div className="tw-stat" key={label}>
+              ["Tasks Created", workspaceReports?.summary?.tasksCreated || 0, "In selected period", Plus],
+              ["Tasks Completed", workspaceReports?.summary?.tasksCompleted || 0, "In selected period", CheckCircle2],
+              ["Completion Rate", `${Number(workspaceReports?.summary?.completionRate || 0).toFixed(1)}%`, "Completed / Created", Flag],
+              ["On Time", `${Number(workspaceReports?.summary?.onTimeRate || 0).toFixed(1)}%`, "Completed on time", Clock3],
+              ["Avg. Progress", `${Number(workspaceReports?.summary?.avgProgress || 0).toFixed(1)}%`, "Average task progress", BarChart3],
+              ["Hours Logged", `${workspaceReports?.summary?.hoursLogged || 0}h`, "Total tracked time", Timer],
+            ].map(([label, value, sub, Icon], index) => (
+              <div className="tw-stat" key={label}><div className={`tw-stat-icon i-${index + 1}`}><Icon size={17}/></div>
                 <span>{label}</span>
                 <strong>{value}</strong>
                 <small>{sub}</small>
@@ -5591,15 +5450,11 @@ export default function TeamWorkspace() {
 
           <div className="tw-report-trend-card">
             <div className="tw-report-card-head">
-              <div>
-                <strong>14-Day Task Trend</strong>
-                <span>Created vs. completed tasks</span>
-              </div>
-
-              <div className="tw-report-trend-legend">
+              <div><strong><BarChart3 size={18}/> 14-Day Task Trend</strong></div>
+              {workspaceReportTrend.some(item => Number(item.created || 0) > 0 || Number(item.completed || 0) > 0) && <div className="tw-report-trend-legend">
                 <span className="created"><i /> Created</span>
                 <span className="completed"><i /> Completed</span>
-              </div>
+              </div>}
             </div>
 
             {workspaceReportTrend.some(item => Number(item.created || 0) > 0 || Number(item.completed || 0) > 0) ? (
@@ -5693,21 +5548,18 @@ export default function TeamWorkspace() {
                 </div>
               </>
             ) : (
-              <div className="tw-report-empty">
-                No task trend data for this period.
-              </div>
+              <TeamLayoutEmpty icon={BarChart3} text={workspaceReportsLoading ? "Loading task trend..." : "No task trend data for the selected period."} />
             )}
           </div>
 
           <div className="tw-report-grid">
             <div className="tw-mini-card tw-report-breakdown">
-              <div className="tw-mini-head">
-                <strong>Tasks by Status</strong>
-                <span>Live</span>
+              <div className="tw-mini-head"><strong><Layers size={20}/> Task Breakdown</strong>
+                <div className="tw-v4-segment" role="group" aria-label="Chart view">{["Status", "Priority"].map(label => <button type="button" key={label} className={reportBreakdown === label ? "active" : ""} aria-pressed={reportBreakdown === label} onClick={() => setReportBreakdown(label)}>{label}</button>)}</div>
               </div>
-
+              {reportBreakdown === "Status" ? (
               <div className="tw-report-breakdown-list">
-                {(workspaceReports?.tasksByStatus || []).map((item) => {
+                {(workspaceReports?.tasksByStatus || []).filter(item => Number(item.count || 0) > 0).map((item) => {
                   const total = Math.max(
                     1,
                     (workspaceReports?.tasksByStatus || []).reduce(
@@ -5733,20 +5585,13 @@ export default function TeamWorkspace() {
                   );
                 })}
 
-                {!(workspaceReports?.tasksByStatus || []).length && (
-                  <div className="tw-report-empty compact">No status data.</div>
+                {!(workspaceReports?.tasksByStatus || []).some(item => Number(item.count || 0) > 0) && (
+                  <TeamLayoutEmpty icon={Layers} text="No task breakdown data for the selected period." />
                 )}
               </div>
-            </div>
-
-            <div className="tw-mini-card tw-report-breakdown">
-              <div className="tw-mini-head">
-                <strong>Tasks by Priority</strong>
-                <span>Live</span>
-              </div>
-
+              ) : (
               <div className="tw-report-breakdown-list priority">
-                {(workspaceReports?.tasksByPriority || []).map((item) => {
+                {(workspaceReports?.tasksByPriority || []).filter(item => Number(item.count || 0) > 0).map((item) => {
                   const total = Math.max(
                     1,
                     (workspaceReports?.tasksByPriority || []).reduce(
@@ -5772,18 +5617,17 @@ export default function TeamWorkspace() {
                   );
                 })}
 
-                {!(workspaceReports?.tasksByPriority || []).length && (
-                  <div className="tw-report-empty compact">No priority data.</div>
+                {!(workspaceReports?.tasksByPriority || []).some(item => Number(item.count || 0) > 0) && (
+                  <TeamLayoutEmpty icon={Layers} text="No task breakdown data for the selected period." />
                 )}
               </div>
+              )}
             </div>
-
-            <div className="tw-mini-card workload tw-report-time-card">
-              <div className="tw-mini-head">
-                <strong>Time by Member</strong>
-                <span>Live</span>
+            <div className={`tw-mini-card workload ${reportDelivery === "Project" ? "tw-report-time-card" : "tw-report-project-card"}`}>
+              <div className="tw-mini-head"><strong><Clock3 size={20}/> {reportDelivery === "Project" ? "Time by Member" : "Project Delivery"}</strong>
+                <div className="tw-v4-segment" role="group" aria-label="Chart view">{["Project", "Delivery"].map(label => <button type="button" key={label} className={reportDelivery === label ? "active" : ""} aria-pressed={reportDelivery === label} onClick={() => setReportDelivery(label)}>{label}</button>)}</div>
               </div>
-
+              {reportDelivery === "Project" ? <>
               {(workspaceReports?.timeByMember || []).slice(0, 8).map((item) => (
                 <div className="tw-work-row" key={item.id}>
                   <span>{item.name}</span>
@@ -5809,16 +5653,9 @@ export default function TeamWorkspace() {
               ))}
 
               {!(workspaceReports?.timeByMember || []).length && (
-                <div className="tw-report-empty compact">No tracked time.</div>
+                <TeamLayoutEmpty icon={Clock3} text="No time data for the selected period." />
               )}
-            </div>
-
-            <div className="tw-mini-card workload tw-report-project-card">
-              <div className="tw-mini-head">
-                <strong>Project Delivery</strong>
-                <span>Live</span>
-              </div>
-
+              </> : <>
               {(workspaceReports?.projects || []).slice(0, 8).map((project) => (
                 <div className="tw-work-row" key={project.id}>
                   <span>{project.name}</span>
@@ -5832,17 +5669,15 @@ export default function TeamWorkspace() {
               ))}
 
               {!(workspaceReports?.projects || []).length && (
-                <div className="tw-report-empty compact">No project data.</div>
+                <TeamLayoutEmpty icon={Clock3} text="No project data for the selected period." />
               )}
+              </>}
             </div>
           </div>
 
           <div className="tw-report-table-card">
             <div className="tw-report-card-head">
-              <div>
-                <strong>Team Performance</strong>
-                <span>Assignments, delivery, progress, and tracked time</span>
-              </div>
+              <div><strong><Users size={20}/> Team Performance</strong></div>
             </div>
 
             <div className="tw-table-wrap">
@@ -5889,6 +5724,7 @@ export default function TeamWorkspace() {
                     </tr>
                   ))}
 
+                  {workspaceReportsLoading && !(workspaceReports?.members || []).length && <tr><td colSpan="7">Loading report...</td></tr>}
                   {!workspaceReportsLoading &&
                     !(workspaceReports?.members || []).length && (
                       <tr>
@@ -5900,7 +5736,7 @@ export default function TeamWorkspace() {
                             color: "#64748b",
                           }}
                         >
-                          No report data yet.
+                          <TeamLayoutEmpty icon={Users} text="No report data yet." />
                         </td>
                       </tr>
                     )}
@@ -5909,216 +5745,9 @@ export default function TeamWorkspace() {
             </div>
           </div>
 
-          <div className="tw-report-lower-grid">
-            <div className="tw-mini-card tw-report-activity-card">
-              <div className="tw-mini-head">
-                <strong>Recent Activity</strong>
-                <span>Latest 20</span>
-              </div>
-
-              <div className="tw-report-activity-list">
-                {(workspaceReports?.recentActivity || []).map((activity) => {
-                  const presentation = reportActivityPresentation(activity);
-                  const ActivityIcon = presentation.Icon;
-
-                  return (
-                    <div className="tw-report-activity-row" key={activity.id}>
-                      <span
-                        className={`tw-report-activity-icon ${presentation.tone}`}
-                      >
-                        <ActivityIcon size={15} />
-                      </span>
-
-                      <div className="tw-report-activity-main">
-                        <div>
-                          <strong>{presentation.label}</strong>
-                          <span>{activity.userName || "Team member"}</span>
-                        </div>
-                        <p>{presentation.detail}</p>
-                      </div>
-
-                      <time>
-                        {activity.createdAt
-                          ? new Date(activity.createdAt).toLocaleString()
-                          : "—"}
-                      </time>
-                    </div>
-                  );
-                })}
-
-                {!(workspaceReports?.recentActivity || []).length && (
-                  <div className="tw-report-empty">No recent task activity.</div>
-                )}
-              </div>
-            </div>
-
-            <div className="tw-mini-card tw-report-deadline-card">
-              <div className="tw-mini-head">
-                <strong>Upcoming Deadlines</strong>
-                <span>Live</span>
-              </div>
-
-              <div className="tw-report-deadline-list">
-                {(workspaceReports?.upcomingDeadlines || []).map((task) => (
-                  <div className="tw-report-deadline-row" key={task.id}>
-                    <span className={`tw-report-priority-dot ${task.priority || "medium"}`} />
-
-                    <div>
-                      <strong>{task.name}</strong>
-                      <span>
-                        {task.project || "No project"}
-                        {task.assignee ? ` · ${task.assignee}` : ""}
-                      </span>
-                    </div>
-
-                    <div className="tw-report-deadline-date">
-                      <b>{formatDate(task.dueDate)}</b>
-                      <em>{deadlineDistance(task.dueDate)}</em>
-                    </div>
-                  </div>
-                ))}
-
-                {!(workspaceReports?.upcomingDeadlines || []).length && (
-                  <div className="tw-report-empty">No upcoming deadlines.</div>
-                )}
-              </div>
-            </div>
-          </div>
         </section>
       )}
 
-      {[
-        "Overview",
-        "Tasks",
-        "My Tasks",
-        "Board",
-        "Calendar",
-      ].includes(workspaceTab) && (
-        <div className="tw-bottom-dashboard">
-          <div className="tw-mini-card">
-            <div className="tw-mini-head">
-              <strong>Tasks by Status</strong>
-              <span>Live</span>
-            </div>
-            <div className={`tw-donut status-donut ${!Number(workspaceMetrics.tasksAssigned) ? "tw-donut-empty" : ""}`}>
-              <b>
-                {workspaceMetrics.tasksAssigned || 0}
-                <small>Total Tasks</small>
-              </b>
-            </div>
-            <div className="tw-legend">
-              {statusBreakdown.map((x) => {
-                const total = Number(workspaceMetrics.tasksAssigned || 0);
-                const pct = total
-                  ? ((Number(x.count || 0) / total) * 100).toFixed(1)
-                  : "0.0";
-                return (
-                  <p key={x.key}>
-                    <i />
-                    {formatTaskStatus(x.key)}
-                    <span>
-                      {x.count} ({pct}%)
-                    </span>
-                  </p>
-                );
-              })}
-              {!statusBreakdown.length && <p>No task data yet</p>}
-            </div>
-          </div>
-
-          <div className="tw-mini-card">
-            <div className="tw-mini-head">
-              <strong>Tasks by Priority</strong>
-              <span>Live</span>
-            </div>
-            <div className={`tw-donut priority-donut ${!Number(workspaceMetrics.tasksAssigned) ? "tw-donut-empty" : ""}`}>
-              <b>
-                {workspaceMetrics.tasksAssigned || 0}
-                <small>Total Tasks</small>
-              </b>
-            </div>
-            <div className="tw-legend short">
-              {priorityBreakdown.map((x) => {
-                const total = Number(workspaceMetrics.tasksAssigned || 0);
-                const pct = total
-                  ? ((Number(x.count || 0) / total) * 100).toFixed(1)
-                  : "0.0";
-                return (
-                  <p key={x.key}>
-                    <i />
-                    {formatTaskStatus(x.key)}
-                    <span>
-                      {x.count} ({pct}%)
-                    </span>
-                  </p>
-                );
-              })}
-              {!priorityBreakdown.length && <p>No priority data yet</p>}
-            </div>
-          </div>
-
-          <div className="tw-mini-card workload">
-            <div className="tw-mini-head">
-              <strong>Team Workload</strong>
-              <span>Live</span>
-            </div>
-            {memberNames.map((m) => (
-              <div className="tw-work-row" key={m.name}>
-                <span className="tw-avatar">
-                  {m.name
-                    .split(" ")
-                    .map((x) => x[0])
-                    .join("")
-                    .slice(0, 2)}
-                </span>
-                <span>{m.name}</span>
-                <i>
-                  <b style={{ width: `${m.value}%` }} />
-                </i>
-                <em>{m.value}%</em>
-              </div>
-            ))}
-            {!memberNames.length && (
-              <div style={{ padding: 16, color: "#6b7280" }}>
-                No workload data yet.
-              </div>
-            )}
-          </div>
-
-          <TeamActivityCard activity={activities} teamId={selectedTeamId} />
-
-          <div className="tw-mini-card deadlines">
-            <div className="tw-mini-head">
-              <strong>Upcoming Deadlines</strong>
-              <span>Next 7 Days</span>
-            </div>
-            {upcomingDeadlines.map((t) => (
-              <div className="tw-deadline" key={t.id}>
-                <div>
-                  <b>{t.name}</b>
-                  <span>{t.project || "No project"}</span>
-                </div>
-                <span>{formatDate(t.dueDate)}</span>
-                <em>{deadlineDistance(t.dueDate)}</em>
-              </div>
-            ))}
-            {!upcomingDeadlines.length && (
-              <div style={{ padding: 16, color: "#6b7280" }}>
-                No upcoming deadlines.
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setWorkspaceTab("Calendar");
-                setWorkspaceTaskView("calendar");
-              }}
-            >
-              View full calendar →
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* =================================================
         MODALS

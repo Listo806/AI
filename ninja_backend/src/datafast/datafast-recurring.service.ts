@@ -9,7 +9,9 @@ export class DatafastRecurringService {
   private running = false;
   constructor(private db: DatabaseService, private config: DatafastConfigService) {}
   private settings() {
-    if (process.env.DATAFAST_RECURRING_ENABLED !== 'true' || process.env.DATAFAST_RECURRING_APPROVED !== 'true' || process.env.DATAFAST_ACTIVATION_ENABLED !== 'true') return null;
+    // Data 2 requires the mandatory payer fields but its sample omits them. Do not
+    // send live recurring requests until Datafast explicitly approves this existing request schema.
+    if (process.env.DATAFAST_RECURRING_REQUEST_SCHEMA_APPROVED !== 'true' || process.env.DATAFAST_RECURRING_ENABLED !== 'true' || process.env.DATAFAST_RECURRING_APPROVED !== 'true' || process.env.DATAFAST_ACTIVATION_ENABLED !== 'true') return null;
     const checkout = this.config.requireCheckout();
     if (checkout.env !== 'production') return null;
     const read = (key: string) => { const v = process.env['DATAFAST_RECURRING_' + key]?.trim(); if (!v) throw new Error('Recurring configuration incomplete'); return v; };

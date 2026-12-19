@@ -1,3 +1,4 @@
+import { e2eEnabled, requireE2eRun } from '../datafast/datafast-e2e-guard';
 import { Injectable, Logger, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { EventType, EntityType } from './events/event-logger.service';
@@ -87,7 +88,9 @@ export class AnalyticsService {
     const workspaces = (await this.db.query(`SELECT id, workspace_id AS name FROM workspace_entitlements WHERE ($1::uuid IS NULL OR team_id=$1) AND ($4::boolean OR $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM workspace_instance_members m WHERE m.team_id=workspace_entitlements.team_id AND m.workspace_instance_id=workspace_entitlements.id AND m.user_id=$2::uuid)) ORDER BY id`,[teamId,userId,owner,platform])).rows;
     if (workspaceId && !workspaces.some(w=>w.id===workspaceId)) throw new ForbiddenException('Workspace not accessible');
     const q = async (sql: string, args: any[]) => (await this.db.query(sql,args)).rows;
-    const [baseSubscriptions, allTransfers, refunds, allRenewals, customers, contracts, checkoutEvents, spend, cancellations] = await Promise.all([
+    // Only a verified physical test DB/run may include sandbox subscription rows.
+    const e2eRun=e2eEnabled()?await requireE2eRun(this.db):null;
+    const [baseSubscriptions, allTransfers, refunds, allRenewals, customers, contracts, checkoutEvents, spend, cancellations, cardPayments] = await Promise.all([
       q(`SELECT s.id,s.status,s.current_period_end AS date,s.bank_recurring_cents AS cents,s.bank_billing_period AS interval,u.first_touch_source AS source,u.first_touch_medium AS medium FROM subscriptions s JOIN teams t ON t.id=s.team_id JOIN users u ON u.id=t.owner_id WHERE ($1::uuid IS NULL OR s.team_id=$1) AND s.provider='ecuador_bank'`,[teamId]),
       q(`SELECT b.id,b.user_id,b.reference,b.status,b.offer_type,b.amount_cents AS cents,b.created_at,b.reviewed_at AS date,b.subscription_id,b.entitlement_period_end,u.first_touch_source AS source,u.first_touch_medium AS medium,
       COALESCE((SELECT o.workspace_instance_id FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND ($1::uuid IS NULL OR o.team_id=$1) LIMIT 1),(SELECT c.workspace_instance_id FROM workspace_recurring_cycles cy JOIN workspace_recurring_contracts c ON c.id=cy.contract_id WHERE cy.bank_transfer_id=b.id AND ($1::uuid IS NULL OR c.team_id=$1) LIMIT 1)) AS workspace_id FROM cortexa_ec_bank_transfers b JOIN users u ON u.id=b.user_id WHERE b.currency='USD' AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM subscriptions s WHERE s.id=b.subscription_id AND ($1::uuid IS NULL OR s.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_bank_orders o WHERE o.bank_transfer_id=b.id AND ($1::uuid IS NULL OR o.team_id=$1)) OR EXISTS(SELECT 1 FROM workspace_recurring_cycles r JOIN workspace_recurring_contracts c ON c.id=r.contract_id WHERE r.bank_transfer_id=b.id AND ($1::uuid IS NULL OR c.team_id=$1)))`,[teamId]),
@@ -98,10 +101,37 @@ export class AnalyticsService {
       q(`SELECT e.user_id,e.started_at AS date,u.first_touch_source AS source,u.first_touch_medium AS medium FROM analytics_checkout_starts e JOIN users u ON u.id=e.user_id WHERE ($1::uuid IS NULL OR e.user_id=$1) AND NOT EXISTS (SELECT 1 FROM internal_user_access ia WHERE ia.user_id=u.id AND ia.status='active')`,[owner]),
       q(`SELECT source,spend_date::text AS day,cents FROM analytics_ad_spend_daily WHERE ($1::uuid IS NULL OR team_id=$1)`,[teamId]),
       q(`SELECT h.subscription_id,h.period_end FROM analytics_subscription_cancellations h JOIN subscriptions s ON s.id=h.subscription_id WHERE ($1::uuid IS NULL OR s.team_id=$1)`,[teamId]),
+      // This is a base CRM subscription payment, not an E-commerce workspace
+      // contract: workspace_id stays NULL. Renewals use datafast_renewal_id and
+      // cannot qualify here. The production first-payment ledger includes skipped
+      // (unattributed) events, and excludes prior-payment customers.
+      q(`SELECT o.id,o.user_id,o.merchant_transaction_id AS reference,'verified' AS status,
+        'regular' AS offer_type,o.amount_cents AS cents,o.created_at,p.payment_date AS date,
+        s.id AS subscription_id,s.status AS subscription_status,s.current_period_end AS subscription_end,
+        o.billing_period AS interval,u.first_touch_source AS source,u.first_touch_medium AS medium,
+        NULL::uuid AS workspace_id,o.environment='sandbox' AS sandbox_test,
+        CASE WHEN o.environment='production' THEN EXISTS(SELECT 1 FROM taboola_conversion_events t
+           WHERE t.customer_id=o.user_id AND t.payment_id=o.id::text AND t.event_name='first_paid_subscription')
+        ELSE EXISTS(SELECT 1 FROM datafast_e2e_tracking_events t WHERE t.run_id=$2 AND t.customer_id=o.user_id AND t.order_id=o.id) END AS first_eligible
+      FROM datafast_checkout_orders o
+      JOIN payments p ON p.datafast_order_id=o.id AND p.subscription_id=o.subscription_id
+      JOIN subscriptions s ON s.id=o.subscription_id AND s.team_id=o.quoted_team_id AND s.provider='datafast'
+      JOIN teams t ON t.id=s.team_id AND t.owner_id=o.user_id
+      JOIN users u ON u.id=o.user_id
+      WHERE ($1::uuid IS NULL OR s.team_id=$1)
+        AND p.status IN ('succeeded','refunded') AND p.currency='USD' AND p.amount=o.amount_cents::numeric/100
+        AND o.currency='USD' AND o.amount_cents>0 AND o.verified_at IS NOT NULL AND o.provider_payment_id IS NOT NULL
+        AND ((o.environment='production' AND o.status='activated' AND o.result_code='000.000.000' AND o.e2e_run_id IS NULL)
+          OR ($2::uuid IS NOT NULL AND o.environment='sandbox' AND o.status='verified' AND o.e2e_run_id=$2
+             AND ((o.certification_phase=1 AND o.result_code='000.100.110') OR (o.certification_phase=2 AND o.result_code='000.100.112'))
+             AND EXISTS(SELECT 1 FROM datafast_e2e_activations e WHERE e.run_id=$2 AND e.order_id=o.id
+               AND e.user_id=o.user_id AND e.team_id=s.team_id AND e.subscription_id=s.id AND e.payment_id=p.id)))`,[teamId,e2eRun]),
+
     ]);
     const scopeMatch=(r:any)=>!workspaceId || r.workspace_id===workspaceId;
-    const subscriptions=[...baseSubscriptions,...contracts].filter(scopeMatch);
-    const transfers=allTransfers.filter(scopeMatch);
+    const cardSubscriptions=cardPayments.map(r=>({...r,id:r.subscription_id,status:r.subscription_status,date:r.subscription_end}));
+    const subscriptions=[...baseSubscriptions,...contracts,...cardSubscriptions].filter(scopeMatch);
+    const transfers=[...allTransfers,...cardPayments].filter(scopeMatch);
     const renewals=allRenewals.filter(scopeMatch);
     const normalize = (v: any) => String(v || 'Unknown').trim().toLowerCase() || 'unknown';
     const channel = (r: any) => {
@@ -120,7 +150,7 @@ export class AnalyticsService {
     const byId=new Map(transfers.map(r=>[r.id,r]));
     const returned=refunds.filter(r=>within(r.date)&&byId.has(r.transfer_id)&&match(byId.get(r.transfer_id))).map(r=>({...r,source:byId.get(r.transfer_id)?.source,medium:byId.get(r.transfer_id)?.medium,kind:'Refund',amount:-Number(r.cents)/100}));
     const first=new Map<string,any>();
-    for(const r of allTransfers.filter(r=>r.status==='verified'&&r.date&&Number(r.cents)>0&&r.offer_type==='regular').sort((a,b)=>new Date(a.date).getTime()-new Date(b.date).getTime())) if(!first.has(r.user_id)) first.set(r.user_id,r);
+    for(const r of [...allTransfers,...cardPayments.filter(r=>r.first_eligible)].filter(r=>r.status==='verified'&&r.date&&Number(r.cents)>0&&r.offer_type==='regular').sort((a,b)=>new Date(a.date).getTime()-new Date(b.date).getTime()||String(a.id).localeCompare(String(b.id)))) if(!first.has(r.user_id)) first.set(r.user_id,r);
     const firstPaid=Array.from(first.values()).filter(r=>scopeMatch(r)&&match(r)&&within(r.date));
     const started=new Map<string,any>();
     for(const r of transfers.filter(r=>['regular','trial'].includes(r.offer_type)).sort((a,b)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime())) if(!started.has(r.user_id)) started.set(r.user_id,{...r,date:r.created_at});
@@ -159,7 +189,7 @@ export class AnalyticsService {
       const comparablePaid=firstPaid.filter(r=>channel(r)===s&&daysExpected.has(new Date(r.date).toISOString().slice(0,10))).length;
       return {source:s,firstPaid:count,adSpend,cpa:adSpend!==null&&comparablePaid>0?adSpend/comparablePaid:null};
     });
-    return {scope:workspaceId?'Workspace billing':platform?'All teams billing':'Team billing',platform,workspaces,workspaceId:workspaceId||null,funnelAvailable:!workspaceId,sources,records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:attention.reduce((n,r)=>n+Number(r.cents)/100,0),acquisition,start:new Date(start).toISOString(),end:new Date(end).toISOString()};
+    return {sandboxTest:!!e2eRun,scope:workspaceId?'Workspace billing':platform?'All teams billing':'Team billing',platform,workspaces,workspaceId:workspaceId||null,funnelAvailable:!workspaceId,sources,records,mrr,arr:mrr*12,netCash:records.cash.reduce((n,r)=>n+r.amount,0),attentionAmount:attention.reduce((n,r)=>n+Number(r.cents)/100,0),acquisition,start:new Date(start).toISOString(),end:new Date(end).toISOString()};
   }
 
 

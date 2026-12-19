@@ -20,6 +20,7 @@ import {
 export default function FinancialRecordSection({
   title,
   subtitle,
+  showHeading = true,
   newLabel,
   columns,
   fetchList,
@@ -88,10 +89,12 @@ export default function FinancialRecordSection({
   return (
     <>
       <div className="fsw-list-toolbar"><section className="fsw-section-title">
-        <div>
-          <h2>{title}</h2>
-          <p>{subtitle}</p>
-        </div>
+        {showHeading && (
+          <div>
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+        )}
         <div className="fsw-section-actions">
           <button><Upload size={14} />{t("financialWorkspace.actions.import")}</button>
           <button><Download size={14} />{t("financialWorkspace.actions.export")}</button>

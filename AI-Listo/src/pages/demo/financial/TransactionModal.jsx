@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { transactionCopy } from "./transactionCopy";
 import InsuranceWorkModal from "../insurance/InsuranceWorkModal";
 import FinancialClientPicker from "./FinancialClientPicker";
 import FinancialAccountPicker from "./FinancialAccountPicker";
@@ -31,6 +33,9 @@ const EMPTY_FORM = {
 };
 
 export default function TransactionModal({ open, mode: initialMode, recordId, onClose, onSaved }) {
+  const { t, i18n } = useTranslation();
+  const copy = transactionCopy(i18n.resolvedLanguage || i18n.language);
+  const recordLabel = t("financialWorkspace.actions.recordTransaction", { defaultValue: copy.record });
   const [mode, setMode] = useState(initialMode);
   const [form, setForm] = useState(EMPTY_FORM);
   const [record, setRecord] = useState(null);
@@ -158,14 +163,14 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
 
   const isForm = mode === "create" || mode === "edit";
   const title =
-    mode === "create" ? "New Transaction" : mode === "edit" ? "Edit Transaction" : record?.transactionNumber || "Transaction";
+    mode === "create" ? recordLabel : mode === "edit" ? "Edit Transaction" : record?.transactionNumber || "Transaction";
   const subtitle = mode === "view" ? record?.clientName || "" : "";
 
   const footer = loading ? null : isForm ? (
     <>
       <button type="button" className="iw-btn" onClick={requestClose} disabled={saving}>Cancel</button>
       <button type="button" className="iw-btn primary" onClick={handleSave} disabled={saving}>
-        {saving ? "Saving..." : mode === "create" ? "Create transaction" : "Save changes"}
+        {saving ? "Saving..." : mode === "create" ? recordLabel : "Save changes"}
       </button>
     </>
   ) : (
@@ -183,7 +188,7 @@ export default function TransactionModal({ open, mode: initialMode, recordId, on
       ) : isForm ? (
         <>
           {error && <p className="iw-error">{error}</p>}
-          <p className="iw-hint">For CRM tracking only. Cortexa does not move, settle, or hold funds.</p>
+          <p className="iw-hint">{t("financialWorkspace.transactions.recordNote", { defaultValue: copy.note })}</p>
           <div className="iw-form">
             <div className="iw-field">
               <label>Client</label>

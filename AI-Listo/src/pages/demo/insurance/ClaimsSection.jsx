@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Search,
+  File,
   Plus,
   Eye,
   Pencil,
@@ -76,13 +77,16 @@ const EMPTY_CELL_STYLE = {
   color: "#64748b",
 };
 
-export default function ClaimsSection() {
+export default function ClaimsSection({ searchRequest, onChanged }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [claims, setClaims] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  useEffect(()=>{
+    if(searchRequest?.tab === "Claims"){setSearch(searchRequest.query);setPage(1);}
+  },[searchRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -156,10 +160,14 @@ export default function ClaimsSection() {
     setModalOpen(true);
   };
   const closeModal = () => setModalOpen(false);
-  const handleSaved = () => setRefreshTick((t) => t + 1);
+  const handleSaved = () => { setRefreshTick((t) => t + 1); onChanged?.(); };
 
   return (
-    <section className="insurance-ws-policies">
+    <section className="insurance-ws-policies iw-v4-record iw-v4-claims">
+      <div className="iw-v4-toolbar iw-v4-simple-toolbar">
+        <label className="iw-v4-search"><Search size={18}/><input value={search} aria-label="Search claims" onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search claims..."/></label>
+        <button type="button" className="iw-v4-primary" onClick={openCreate}><Plus size={18}/> New Claim</button>
+      </div>
       <div className="insurance-ws-section-head">
         <div>
           <h2>Claims</h2>
@@ -240,9 +248,7 @@ export default function ClaimsSection() {
             ) : claims.length === 0 ? (
               <tr>
                 <td colSpan={10} style={EMPTY_CELL_STYLE}>
-                  {search.trim()
-                    ? "No claims match your search."
-                    : "No claims yet. Create a claim against a policy to get started."}
+                  <div className="iw-v4-empty"><File size={54}/><strong>{search.trim() ? "No claims match your search." : "No claims yet."}</strong></div>
                 </td>
               </tr>
             ) : (
@@ -292,7 +298,7 @@ export default function ClaimsSection() {
         </table>
       </div>
 
-      <div className="insurance-ws-pagination">
+      <div className={`insurance-ws-pagination ${!total && page===1 ? "iw-v4-empty-pagination" : ""}`}>
         <span>
           {total === 0
             ? "No claims"

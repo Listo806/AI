@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Search,
+  FileText,
   Plus,
   Eye,
   Pencil,
@@ -75,13 +76,16 @@ const EMPTY_CELL_STYLE = {
   color: "#64748b",
 };
 
-export default function RenewalsSection() {
+export default function RenewalsSection({ searchRequest, onChanged }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [renewals, setRenewals] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  useEffect(()=>{
+    if(searchRequest?.tab === "Renewals"){setSearch(searchRequest.query);setPage(1);}
+  },[searchRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -155,10 +159,14 @@ export default function RenewalsSection() {
     setModalOpen(true);
   };
   const closeModal = () => setModalOpen(false);
-  const handleSaved = () => setRefreshTick((t) => t + 1);
+  const handleSaved = () => { setRefreshTick((t) => t + 1); onChanged?.(); };
 
   return (
-    <section className="insurance-ws-policies">
+    <section className="insurance-ws-policies iw-v4-record iw-v4-renewals">
+      <div className="iw-v4-toolbar iw-v4-simple-toolbar">
+        <label className="iw-v4-search"><Search size={18}/><input value={search} aria-label="Search renewals" onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search renewals..."/></label>
+        <button type="button" className="iw-v4-primary" onClick={openCreate}><Plus size={18}/> New Renewal</button>
+      </div>
       <div className="insurance-ws-section-head">
         <div>
           <h2>Renewals</h2>
@@ -238,9 +246,7 @@ export default function RenewalsSection() {
             ) : renewals.length === 0 ? (
               <tr>
                 <td colSpan={9} style={EMPTY_CELL_STYLE}>
-                  {search.trim()
-                    ? "No renewals match your search."
-                    : "No renewals yet. Create a renewal for a policy to get started."}
+                  <div className="iw-v4-empty"><FileText size={54}/><strong>{search.trim() ? "No renewals match your search." : "No renewals yet"}</strong>{!search.trim() && <p>There are no renewals in this workspace.</p>}</div>
                 </td>
               </tr>
             ) : (
@@ -287,7 +293,7 @@ export default function RenewalsSection() {
         </table>
       </div>
 
-      <div className="insurance-ws-pagination">
+      <div className={`insurance-ws-pagination ${!total && page===1 ? "iw-v4-empty-pagination" : ""}`}>
         <span>
           {total === 0
             ? "No renewals"

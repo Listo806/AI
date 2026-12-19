@@ -1,4 +1,4 @@
-import DatafastSandboxCheckout from "./DatafastSandboxCheckout";
+import DatafastCheckoutEntry from "./DatafastCheckoutEntry";
 import { getTaboolaClick } from "../../utils/taboola";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
@@ -120,6 +120,12 @@ const t = {
 };
 
 export default function CheckoutPage() {
+  const {pathname}=useLocation();
+  const isEcuador=pathname==="/es-ec/checkout"||pathname==="/es-ec/checkout/";
+  return isEcuador ? <DatafastCheckoutEntry BankCheckout={ExistingCheckoutPage}/> : <ExistingCheckoutPage/>;
+}
+
+function ExistingCheckoutPage() {
   const navigate = useNavigate();
   const { refreshUser, user, loading: authLoading, setUser } = useAuth();
   const [searchParams] = useSearchParams();
@@ -729,7 +735,6 @@ export default function CheckoutPage() {
               )}
             </section>
             )}
-            {isEcuadorFlow && <DatafastSandboxCheckout planKey={nuveiPlanKey} billing={billing} source={ecSource} userId={user?.id} />}
           </div>
         </div>
 

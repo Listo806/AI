@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Search,
+  Building2,
   Plus,
   Eye,
   Pencil,
@@ -43,13 +44,16 @@ const EMPTY_CELL_STYLE = {
   color: "#64748b",
 };
 
-export default function CarriersSection() {
+export default function CarriersSection({ searchRequest, onChanged }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const [carriers, setCarriers] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
+  useEffect(()=>{
+    if(searchRequest?.tab === "Carriers"){setSearch(searchRequest.query);setPage(1);}
+  },[searchRequest]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -123,10 +127,14 @@ export default function CarriersSection() {
     setModalOpen(true);
   };
   const closeModal = () => setModalOpen(false);
-  const handleSaved = () => setRefreshTick((t) => t + 1);
+  const handleSaved = () => { setRefreshTick((t) => t + 1); onChanged?.(); };
 
   return (
-    <section className="insurance-ws-policies">
+    <section className="insurance-ws-policies iw-v4-record iw-v4-carriers">
+      <div className="iw-v4-toolbar iw-v4-simple-toolbar">
+        <label className="iw-v4-search"><Search size={18}/><input value={search} aria-label="Search carriers" onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Search carriers..."/></label>
+        <button type="button" className="iw-v4-primary" onClick={openCreate}><Plus size={18}/> New Carrier</button>
+      </div>
       <div className="insurance-ws-section-head">
         <div>
           <h2>Carriers</h2>
@@ -204,9 +212,7 @@ export default function CarriersSection() {
             ) : carriers.length === 0 ? (
               <tr>
                 <td colSpan={7} style={EMPTY_CELL_STYLE}>
-                  {search.trim()
-                    ? "No carriers match your search."
-                    : "No carriers yet. Add your first carrier to get started."}
+                  <div className="iw-v4-empty"><Building2 size={54}/><strong>{search.trim() ? "No carriers match your search." : "No carriers yet"}</strong></div>
                 </td>
               </tr>
             ) : (
@@ -253,7 +259,7 @@ export default function CarriersSection() {
         </table>
       </div>
 
-      <div className="insurance-ws-pagination">
+      <div className={`insurance-ws-pagination ${!total && page===1 ? "iw-v4-empty-pagination" : ""}`}>
         <span>
           {total === 0
             ? "No carriers"

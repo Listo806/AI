@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DatafastPaymentResult from "./DatafastPaymentResult";
 import { Link, useLocation, useSearchParams, useNavigate } from "react-router-dom";
 import apiClient from "../../api/apiClient";
 import { useAuth } from "../../context/AuthContext";
@@ -6,37 +7,7 @@ import { localePrefixFromPath, withLocalePrefix } from "../../i18n/funnelLocale"
 
 export default function ConfirmedPayment() {
   const [params] = useSearchParams();
-  return params.has('datafast') ? <DatafastResult key={params.get('datafast')} /> : <BankResult />;
-}
-function DatafastResult() {
-  const [params] = useSearchParams();
-  const location = useLocation();
-  const {user,loading} = useAuth();
-  const id = params.get('datafast') || '';
-  const resourcePath = params.get('resourcePath');
-  const [attempt,setAttempt] = useState(0);
-  const [result,setResult] = useState(null);
-  const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) && !params.has('transfer');
-  useEffect(()=>{
-    if(loading || !user?.id || !valid) return;
-    let active=true;
-    setResult(null);
-    apiClient.request(`/datafast/checkout/${encodeURIComponent(id)}/verify`,{method:'POST',body:JSON.stringify(resourcePath===null?{}:{resourcePath})})
-      .then(data=>{if(active)setResult({data,owner:user.id,attempt});})
-      .catch(()=>{if(active)setResult({owner:user.id,attempt,error:true});});
-    return ()=>{active=false;};
-  },[id,resourcePath,user?.id,loading,valid,attempt]);
-  const current=result?.owner===user?.id && result?.attempt===attempt ? result : null;
-  const verified=valid && !loading && !!user?.id && current?.data?.id===id && current?.data?.sandbox===true && current?.data?.sandboxVerified===true;
-  const activated=valid && !loading && !!user?.id && current?.data?.id===id && current?.data?.sandbox===false && current?.data?.paymentConfirmed===true && current?.data?.status==='activated';
-  const path=p=>withLocalePrefix(localePrefixFromPath(location.pathname),p);
-  return <main style={{minHeight:'75vh',display:'grid',placeItems:'center',padding:24}}><section style={{maxWidth:480,padding:32,textAlign:'center',border:'1px solid #dbe2ea',borderRadius:16}} aria-live="polite">
-    <h1>{activated?'Subscription activated':verified?'Sandbox payment verified':loading || (valid && user?.id && !current)?'Checking payment…':'Payment not confirmed'}</h1>
-    <p>{activated?'Your payment and subscription have been confirmed.':verified?'Certification only. No live subscription is activated.':'Do not submit another payment until the status is confirmed.'}</p>
-    {!loading && !user?.id && <Link to={`${path('/sign-in')}?next=${encodeURIComponent(location.pathname+location.search)}`}>Sign in</Link>}
-    {!activated && !verified && valid && user?.id && current && <button type="button" onClick={()=>setAttempt(a=>a+1)}>Check again</button>}
-    <p><Link to={path('/pricing')}>Back to pricing</Link></p>
-  </section></main>;
+  return params.has('datafast') ? <DatafastPaymentResult key={params.get('datafast')} /> : <BankResult />;
 }
 function BankResult() {
   const [params] = useSearchParams();

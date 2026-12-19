@@ -1,76 +1,262 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CreditCard, ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/apiClient';
+import { UUID, defaultPayer, readPending, markPending, pendingKey, validQuote, validatePayer,
+  validateWidgetOrder, blockedReason, safePreclaimRejection, e2eDependency } from './datafastCheckoutFlow.mjs';
+import './datafastCheckout.css';
 
-// Deliberately isolated from the live card and bank checkout flows.
-export default function DatafastSandboxCheckout({planKey,billing,source,userId}) {
-  const [production,setProduction]=useState(false);
-  const [quote,setQuote]=useState(null);
-  const [phase2,setPhase2]=useState(false);
-  const [payer,setPayer]=useState({billingCountry:'EC',shippingCountry:'EC'});
-  const [enabled,setEnabled] = useState(false);
-  const [tokenization,setTokenization] = useState(false);
-  const [methods,setMethods] = useState([]);
-  const [savedMethodId,setSavedMethodId] = useState('');
-  const [saveCard,setSaveCard] = useState(false);
-  const [removing,setRemoving] = useState(false);
-  const [consent,setConsent] = useState(false);
-  const [order,setOrder] = useState(null);
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  const lock = useRef(false);
-  useEffect(() => {
-    let alive=true;
-    setProduction(false);setQuote(null);setPhase2(false);setPayer({billingCountry:'EC',shippingCountry:'EC'});setEnabled(false);setTokenization(false);setMethods([]);setSavedMethodId('');setSaveCard(false);
-    if (userId) apiClient.request('/datafast/availability').then(async r=>{if(!alive)return;setEnabled(r?.enabled===true);setProduction(r?.production===true);setPhase2(r?.phase2===true);setTokenization(r?.tokenization===true);if(r?.tokenization){const list=await apiClient.request('/datafast/registrations');if(alive)setMethods(Array.isArray(list)?list:[]);}}).catch(()=>{if(alive)setError('Saved methods unavailable');});
-    return ()=>{alive=false;};
+const words = {
+  es: {
+    title:'Pago con Datafast',sandbox:'Sandbox · Pruebas',live:'Pago con tarjeta',
+    test:'Usa únicamente las tarjetas de prueba autorizadas por Datafast. No se activará una suscripción real.',
+    prod:'Tu suscripción se activa únicamente después de verificar el pago en el servidor.',
+    payer:'Datos del pagador',testPayer:'Introduce los datos de certificación proporcionados por Datafast.',
+    first:'Nombre',middle:'Segundo nombre',surname:'Apellido',type:'Tipo de documento',doc:'Número de documento',phone:'Teléfono',
+    street:'Dirección de facturación',country:'País de facturación (ISO)',service:'Dirección del servicio',delivery:'País del servicio (ISO)',
+    method:'Método de pago',newCard:'Nueva tarjeta de prueba',saved:'Tarjeta de prueba guardada',remove:'Eliminar',removing:'Eliminando…',
+    removePending:'Eliminar requiere revisión',confirmRemove:'¿Eliminar este método de pago de prueba?',save:'Autorizo guardar esta tarjeta de prueba de forma segura.',
+    hostedSave:'Guardar esta tarjeta de prueba',terms:'Acepto los',termsLink:'Términos y condiciones',and:'y la',privacy:'Política de privacidad',
+    certify:'y autorizo esta transacción de prueba.',liveAgree:'y autorizo el importe indicado para esta suscripción.',
+    open:'Abrir pago de prueba',pay:'Abrir pago seguro',preparing:'Preparando…',net:'Subtotal',tax:'IVA',total:'Total',testAmount:'Importe de certificación',
+    loading:'Cargando el formulario de pago…',ready:'Introduce la tarjeta en el formulario alojado por Datafast.',status:'Verificar estado del pago',
+    pending:'Hay una operación de Datafast pendiente. Verifica su estado antes de realizar otro pago.',
+    unknown:'No se conoce el resultado de la creación del checkout. Contacta con soporte para conciliarlo antes de volver a intentar.',
+    expired:'El formulario ha superado su tiempo de uso. Verifica el resultado: el vencimiento no prueba que el pago haya fallado.',
+    widget:'No se pudo cargar o validar el formulario alojado. No vuelvas a iniciar el pago; verifica el estado.',
+    quote:'No se pudo obtener la cotización del servidor. No se iniciará ningún pago.',methods:'No se pudieron cargar las tarjetas guardadas. Recarga la página antes de continuar.',
+    blocked:'Bloqueado',session:'La sesión expiró. Inicia sesión de nuevo.',permission:'El usuario no tiene acceso al checkout de certificación.',
+    payerError:'Revisa los datos del pagador requeridos por Datafast.',connection:'La configuración o conexión de Datafast no está disponible. El administrador debe revisar el entorno y las credenciales.',
+    conflict:'Hay un checkout o suscripción que requiere revisión. No vuelvas a pagar.',storage:'No se puede guardar el estado del checkout en esta sesión. Habilita el almacenamiento de sesión antes de pagar.',
+    unsupported:'Datafast admite aquí únicamente suscripciones regulares mensuales o anuales.',
+    unavailable:'Datafast no está habilitado para esta cuenta. Confirma las variables de Sandbox y la lista de usuarios de prueba con el administrador.',
+    contact:'Contactar con soporte',cardOnly:'Los datos de la tarjeta se introducen únicamente en Datafast.',
+  },
+  en: {
+    title:'Pay with Datafast',sandbox:'Sandbox · Test only',live:'Card payment',
+    test:'Use only official Datafast test cards. No live subscription will be activated.',
+    prod:'Your subscription activates only after server-side payment verification.',
+    payer:'Payer information',testPayer:'Enter the certification test data supplied by Datafast.',
+    first:'First name',middle:'Middle name',surname:'Surname',type:'Document type',doc:'Document number',phone:'Phone',
+    street:'Billing address',country:'Billing country (ISO)',service:'Service address',delivery:'Service country (ISO)',
+    method:'Payment method',newCard:'New test card',saved:'Saved test card',remove:'Remove',removing:'Removing…',
+    removePending:'Removal requires review',confirmRemove:'Remove this test payment method?',save:'I consent to securely saving this test card.',
+    hostedSave:'Save this test card',terms:'I agree to the',termsLink:'Terms & conditions',and:'and the',privacy:'Privacy policy',
+    certify:'and authorize this sandbox test.',liveAgree:'and authorize the displayed amount for this subscription.',
+    open:'Open test checkout',pay:'Open secure checkout',preparing:'Preparing…',net:'Subtotal',tax:'VAT',total:'Total',testAmount:'Certification amount',
+    loading:'Loading the hosted payment form…',ready:'Enter the card in the Datafast-hosted form.',status:'Verify payment status',
+    pending:'A Datafast checkout is unresolved. Verify its status before starting another payment.',
+    unknown:'Checkout creation has an uncertain outcome. Contact support to reconcile it before retrying.',
+    expired:'The form has reached its expiry. Verify the result: expiry is not evidence of failure.',
+    widget:'The hosted form could not be loaded or validated. Do not start a second payment; verify its status.',
+    quote:'The server quote is unavailable. No payment will be started.',methods:'Saved methods are unavailable. Reload before continuing.',
+    blocked:'Blocked',session:'The session expired. Sign in again.',permission:'This user does not have certification checkout access.',
+    payerError:'Review the payer details required by Datafast.',connection:'Datafast configuration or connection is unavailable. Ask the administrator to check the environment and credentials.',
+    conflict:'An existing checkout or subscription requires reconciliation. Do not pay again.',storage:'Session checkout-state storage is unavailable. Enable session storage before paying.',
+    unsupported:'Datafast here supports regular monthly or annual subscriptions only.',
+    unavailable:'Datafast is not enabled for this account. Ask the administrator to confirm the sandbox flags and tester allowlist.',
+    contact:'Contact support',cardOnly:'Enter card details only in Datafast.',
+  },
+};
+const formatCents = cents => (cents/100).toFixed(2);
+const allowedPlan = (plan,billing,source) => ['solo','business','scale'].includes(plan)&&['monthly','annual'].includes(billing)&&source!=='trial';
+
+export function PayerFields({payer,setPayer,disabled,t,phase2}) {
+  if(!phase2)return null;
+  const fields=[['givenName',t.first,48,3],['middleName',t.middle,50,2],['surname',t.surname,48,3],
+    ['documentId',t.doc,payer.documentType==='RUC'?13:10,1],['phone',t.phone,25,7],
+    ['billingStreet',t.street,100,1,true],['billingCountry',t.country,2,2],
+    ['shippingStreet',t.service,100,1,true],['shippingCountry',t.delivery,2,2]];
+  const update=(key,value)=>setPayer(old=>({...old,[key]:value}));
+  return <fieldset className="df-fieldset" disabled={disabled}><legend>{t.payer}</legend><div className="df-grid">
+    {fields.slice(0,3).map(([key,label,max,min])=><label key={key}>{label}<input name={key} autoComplete="off" required minLength={min} maxLength={max} value={payer[key]||''} onChange={e=>update(key,e.target.value)}/></label>)}
+    <label>{t.type}<select value={payer.documentType} onChange={e=>setPayer(old=>({...old,documentType:e.target.value,documentId:''}))}><option value="IDCARD">IDCARD</option><option value="RUC">RUC (EC)</option></select></label>
+    {fields.slice(3).map(([key,label,max,min,wide])=><label key={key} className={wide?'df-span':undefined}>{label}<input name={key} autoComplete="off" required minLength={min} maxLength={max} inputMode={key==='phone'?'tel':undefined} value={payer[key]||''} onChange={e=>update(key,key.endsWith('Country')?e.target.value.toUpperCase():e.target.value)}/></label>)}
+  </div></fieldset>;
+}
+
+function HostedWidget({order,resultUrl,t,locale,onFault}) {
+  const hostRef=useRef(null);
+  const [ready,setReady]=useState(false);
+  const onFaultRef=useRef(onFault);
+  onFaultRef.current=onFault;
+  useEffect(()=>{
+    const host=hostRef.current;
+    if(!host)return;
+    let alive=true,readyFlag=false;
+    const consentInitialized=new WeakSet();
+    const validation=document.createElement('script'),widget=document.createElement('script');
+    const previous=window.wpwlOptions;
+    const fail=()=>{if(!alive)return;alive=false;host.inert=true;setReady(false);validation.remove();widget.remove();onFaultRef.current('widget');};
+    const timer=window.setTimeout(()=>{if(!readyFlag)fail();},20000);
+    const options={style:'card',locale,onReady(){
+      if(!alive)return;
+      // Only touch registration consent controls inside this widget, never card fields.
+      const form=host.querySelector('form.wpwl-form-card');
+      const inputs=host.querySelectorAll('input[name="createRegistration"]');
+      if(order.saveCard){
+        if(!form){fail();return;}
+        let field=form.querySelector('input[name="createRegistration"]');
+        if(!field){
+          field=document.createElement('input');field.type='checkbox';field.name='createRegistration';
+          const label=document.createElement('label');label.className='df-registration';label.append(field,document.createTextNode(t.hostedSave));
+          const button=form.querySelector('.wpwl-button');
+          if(button)button.before(label);else form.append(label);
+        }
+        if(field.type!=='checkbox'){fail();return;}
+        // User granted pre-checkout permission. Require an explicit checkbox in the hosted form as well.
+        if(!consentInitialized.has(field)){field.checked=false;consentInitialized.add(field);}
+        field.disabled=false;
+        for(const other of inputs)if(other!==field){other.checked=false;other.disabled=true;}
+      }else{
+        for(const input of inputs){input.checked=false;input.disabled=true;}
+      }
+      readyFlag=true;window.clearTimeout(timer);host.inert=false;setReady(true);
+    }};
+    host.inert=true;
+    window.wpwlOptions=options;
+    validation.src=order.additionalValidationsUrl;
+    widget.src=order.widgetUrl;
+    validation.async=true;widget.async=true;
+    validation.referrerPolicy='no-referrer';widget.referrerPolicy='no-referrer';
+    validation.onerror=widget.onerror=fail;
+    validation.onload=()=>{if(alive)document.body.appendChild(widget);};
+    document.body.appendChild(validation);
+    return ()=>{
+      alive=false;window.clearTimeout(timer);validation.onload=null;validation.onerror=null;widget.onerror=null;
+      validation.remove();widget.remove();
+      if(window.wpwlOptions===options){if(previous===undefined)delete window.wpwlOptions;else window.wpwlOptions=previous;}
+    };
+  },[order,locale,t.hostedSave]);
+  return <div className="df-host" data-ready={String(ready)} aria-busy={!ready} ref={hostRef}>
+    <p role="status">{ready?t.ready:t.loading}</p>
+    <form action={resultUrl} className="paymentWidgets" data-brands={order.brands}/>
+  </div>;
+}
+
+export default function DatafastSandboxCheckout(props) {
+  // Changes in authenticated identity unmount all local payer/card state and widget.
+  return <CheckoutSession key={props.userId||'signed-out'} {...props}/>;
+}
+
+function CheckoutSession({planKey,billing,source,userId,availability,prefix='/es-ec'}) {
+  const locale=prefix.startsWith('/es')?'es':'en',t=words[locale];
+  const [order,setOrder]=useState(null),[pending,setPending]=useState(null),[storageError,setStorageError]=useState(false);
+  const [quote,setQuote]=useState(null),[payer,setPayer]=useState(defaultPayer),[consent,setConsent]=useState(false);
+  const [saveCard,setSaveCard]=useState(false),[savedMethodId,setSavedMethodId]=useState('');
+  const [methods,setMethods]=useState([]),[methodsLoaded,setMethodsLoaded]=useState(false);
+  const [busy,setBusy]=useState(false),[removing,setRemoving]=useState(false),[error,setError]=useState('');
+  const [dependency,setDependency]=useState('');
+  const lock=useRef(false),alive=useRef(true);
+  const production=availability?.production===true,enabled=availability?.enabled===true,phase2=availability?.phase2===true;
+  const tokenization=enabled&&!production&&phase2&&availability?.tokenization===true;
+  const supported=allowedPlan(planKey,billing,source);
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{
+    try{setPending(readPending(window.sessionStorage,userId));}catch{setStorageError(true);}
   },[userId]);
-  useEffect(()=>{let alive=true;setQuote(null);setConsent(false);if(production&&userId)apiClient.request(`/datafast/quote?plan=${encodeURIComponent(planKey)}&billing=${encodeURIComponent(billing)}`).then(q=>{if(alive)setQuote({...q,planKey,billing});}).catch(()=>{if(alive)setError('Live quote unavailable');});return()=>{alive=false;};},[production,userId,planKey,billing]);
+  useEffect(()=>{
+    let active=true;setQuote(null);setConsent(false);
+    if(enabled&&production&&supported)apiClient.request(`/datafast/quote?plan=${encodeURIComponent(planKey)}&billing=${encodeURIComponent(billing)}`,{cache:'no-store'})
+      .then(q=>{if(active&&validQuote(q))setQuote({...q,planKey,billing});else if(active)setError('quote');})
+      .catch(()=>{if(active)setError('quote');});
+    return()=>{active=false;};
+  },[enabled,production,supported,planKey,billing]);
+  useEffect(()=>{
+    let active=true;setMethods([]);setMethodsLoaded(!tokenization);
+    if(tokenization)apiClient.request('/datafast/registrations',{cache:'no-store'}).then(list=>{
+      if(active){if(!Array.isArray(list)){setError('methods');return;}setMethods(list.filter(m=>UUID.test(m?.id||'')));setMethodsLoaded(true);}
+    }).catch(()=>{if(active)setError('methods');});
+    return()=>{active=false;};
+  },[tokenization]);
   useEffect(()=>{
     if(!order)return;
-    const url=new URL(order.widgetUrl);
-    if(url.origin!==(order.environment==='production'?'https://eu-prod.oppwa.com':'https://eu-test.oppwa.com')||url.pathname!=='/v1/paymentWidgets.js'||url.searchParams.get('checkoutId')!==order.checkoutId){setError('Invalid sandbox widget URL');return;}
-    const validation=document.createElement('script');
-    const widget=document.createElement('script');
-    let alive=true;
-    validation.src='https://www.datafast.com.ec/js/dfAdditionalValidations1.js';
-    validation.onload=()=>{if(alive){widget.src=url.href;document.body.appendChild(widget);}};
-    validation.onerror=widget.onerror=()=>{if(alive)setError('Payment widget unavailable. Contact support before retrying.');};
-    const previousOptions=window.wpwlOptions;
-    const options={...previousOptions,onReady:function(...args){
-      if(typeof previousOptions?.onReady==='function')previousOptions.onReady.apply(this,args);
-      if(!alive||!order.saveCard)return;
-      const form=document.querySelector('form.wpwl-form-card');
-      if(!form)return;
-      let field=form.querySelector('input[name="createRegistration"]');
-      if(!field){field=document.createElement('input');field.type='checkbox';field.name='createRegistration';const label=document.createElement('label');label.append(field,document.createTextNode(' Save this test card'));const button=form.querySelector('.wpwl-button');if(button)button.before(label);else form.append(label);}
-      field.checked=true;
-    }};
-    window.wpwlOptions=options;
-    document.body.appendChild(validation);
-    return ()=>{alive=false;validation.remove();widget.remove();if(window.wpwlOptions===options)window.wpwlOptions=previousOptions;};
+    const expiry=window.setTimeout(()=>setError('expired'),Math.max(0,order.expiresAt-Date.now()));
+    return()=>window.clearTimeout(expiry);
   },[order]);
-  if(!enabled||source==='trial')return null;
-  async function start(){
-    if(lock.current||!consent||removing||(production&&(!quote||quote.planKey!==planKey||quote.billing!==billing)))return;
-    lock.current=true;setBusy(true);
-    try{setOrder(await apiClient.request('/datafast/checkout',{method:'POST',body:JSON.stringify({planKey,billing,source,consent:true,acceptedAmountCents:production?quote.amountCents:undefined,payer:phase2?payer:undefined,saveCard:tokenization&&saveCard&&!savedMethodId,savedMethodId:tokenization?savedMethodId||undefined:undefined})}));}
-    catch(e){setError('Checkout unavailable or requires reconciliation. Contact support before retrying.');}
-    finally{setBusy(false);setPayer({billingCountry:'EC',shippingCountry:'EC'});}
+
+  const quoteReady=!production||(validQuote(quote)&&quote.planKey===planKey&&quote.billing===billing);
+  const resultLink=id=>`${prefix}/checkout/success?datafast=${encodeURIComponent(id)}`;
+  const validSaved=(!savedMethodId||methods.some(m=>m.id===savedMethodId&&!m.disabled_at&&!m.revoked_at));
+  const blocked=!enabled||!supported||storageError||!!pending||!!error||!quoteReady||!methodsLoaded||!validSaved;
+  async function start(event){
+    event.preventDefault();
+    if(lock.current||busy||removing||!consent||blocked||order)return;
+    let details;
+    try{details=phase2?validatePayer(payer):undefined;}catch{setError('payerError');return;}
+    // Mark the attempt before sending. An unknown POST outcome must never
+    // trigger a new checkout after a refresh or a second click.
+    try{
+      const existing=readPending(window.sessionStorage,userId);
+      if(existing){setPending(existing);return;}
+      markPending(window.sessionStorage,userId);
+    }catch{setStorageError(true);return;}
+    lock.current=true;setBusy(true);setPending({id:null});setError('');setDependency('');
+    const expected={production,phase2,acceptedAmountCents:production?quote.amountCents:undefined,saveCard:tokenization&&saveCard&&!savedMethodId};
+    try{
+      const created=await apiClient.request('/datafast/checkout',{method:'POST',body:JSON.stringify({
+        planKey,billing,source,consent:true,acceptedAmountCents:expected.acceptedAmountCents,
+        payer:details,saveCard:expected.saveCard,savedMethodId:tokenization&&savedMethodId?savedMethodId:undefined
+      })});
+      // Preserve a known order ID even if the widget response fails validation.
+      if(UUID.test(created?.id||'')){markPending(window.sessionStorage,userId,created.id);if(alive.current)setPending({id:created.id});}
+      if(!alive.current)return;
+      let checked;
+      try{checked=validateWidgetOrder(created,expected);}catch{setError('widget');return;}
+      setOrder({...checked,expiresAt:Date.now()+checked.checkoutExpiresInSeconds*1000});
+    }catch(e){
+      if(!alive.current)return;
+      // Only a known pre-claim validation rejection can safely release the local marker.
+      const reason=blockedReason(e);setDependency(e2eDependency(e));
+      if(safePreclaimRejection(e)){
+        try{if(readPending(window.sessionStorage,userId)?.id===null)window.sessionStorage.removeItem(pendingKey(userId));setPending(null);lock.current=false;}catch{setStorageError(true);}
+        setError(reason==='payer'?'payerError':'connection');
+      }else setError(reason);
+    }finally{
+      if(alive.current){setBusy(false);if(lock.current)setPayer(defaultPayer());}
+    }
   }
   async function removeMethod(id){
-    if(lock.current||removing||!window.confirm('Remove this saved test payment method?'))return;
-    lock.current=true;setRemoving(true);
-    try{await apiClient.request(`/datafast/registrations/${encodeURIComponent(id)}`,{method:'DELETE'});}
-    catch{setError('Removal requires reconciliation. Contact support.');}
-    finally{try{const list=await apiClient.request('/datafast/registrations');setMethods(Array.isArray(list)?list:[]);setSavedMethodId('');}catch{setError('Saved methods unavailable');}setRemoving(false);lock.current=false;}
+    if(lock.current||busy||removing||pending||!methods.some(m=>m.id===id&&!m.disabled_at&&!m.revoked_at)||!window.confirm(t.confirmRemove))return;
+    lock.current=true;setRemoving(true);setError('');
+    try{
+      await apiClient.request(`/datafast/registrations/${encodeURIComponent(id)}`,{method:'DELETE'});
+      const next=await apiClient.request('/datafast/registrations',{cache:'no-store'});
+      if(alive.current){setMethods(Array.isArray(next)?next.filter(m=>UUID.test(m?.id||'')):[]);setSavedMethodId('');setMethodsLoaded(Array.isArray(next));}
+    }catch{if(alive.current){setError('methods');setMethodsLoaded(false);}}
+    finally{lock.current=false;if(alive.current)setRemoving(false);}
   }
-  return <section className="cxo-card" style={{marginTop:16}}>
-    <h2>{production?'Datafast — Credit card':'Datafast — Sandbox certification'}</h2>
-    <p>{production?'Live payment. Your subscription activates after verification.':'Test cards only. This does not activate a subscription or charge a live card.'}</p>
-    {!order&&tokenization&&<div><label>Payment method <select value={savedMethodId} disabled={busy||removing} onChange={e=>setSavedMethodId(e.target.value)}><option value="">New test card</option>{methods.filter(m=>!m.disabled_at).map((m,i)=><option key={m.id} value={m.id}>Saved test card {i+1} ({new Date(m.created_at).toLocaleDateString()})</option>)}</select></label>{!savedMethodId&&<label><input type="checkbox" checked={saveCard} onChange={e=>setSaveCard(e.target.checked)}/> Allow saving this test card</label>}{methods.map((m,i)=><div key={m.id}>Saved test card {i+1} — {m.disabled_at?'Removal pending':new Date(m.created_at).toLocaleDateString()} <button type="button" disabled={busy||removing||!!m.disabled_at} onClick={()=>removeMethod(m.id)}>Remove</button></div>)}</div>}
-    {!order&&phase2&&<fieldset disabled={busy}><legend>{production?'Payer information':'Phase 2 test payer information'}</legend><p>{production?'Enter your billing and service address.':'Use certification test data only. For SaaS, confirm the service address with Datafast.'}</p>{[['givenName','First name',48],['middleName','Middle name',50],['surname','Surname',48],['documentId','ID (10 characters)',10],['phone','Phone',25],['billingStreet','Billing address',100],['billingCountry','Billing country (ISO code)',2],['shippingStreet','Service / delivery address',100],['shippingCountry','Delivery country (ISO code)',2]].map(([key,label,max])=><label key={key} style={{display:'block'}}>{label}<input autoComplete="off" maxLength={max} value={payer[key]||''} onChange={e=>setPayer(old=>({...old,[key]:e.target.value}))}/></label>)}</fieldset>}
-    {!order&&<><label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> {production?`I agree to pay USD ${quote?(quote.amountCents/100).toFixed(2):'—'} for this ${billing} subscription.`:'I agree to run a sandbox test.'}</label><button type="button" className="cxo-pay" disabled={!consent||busy||removing||!!error||(production&&(!quote||quote.planKey!==planKey||quote.billing!==billing))} onClick={start}> {busy?'Preparing…':production?'Open secure checkout':'Open test checkout'}</button></>}
-    {order&&<><p>{production?'Payment amount':'Certification amount'}: USD {order.amount}</p><form action={`${window.location.origin}/checkout/success?datafast=${encodeURIComponent(order.id)}`} className="paymentWidgets" data-brands={order.brands}></form></>}
-    {error&&<p role="alert">{error}</p>}
+  const clearPayerError=next=>{if(error==='payerError'){setError('');lock.current=false;}setPayer(next);};
+  const fault=error&&error!=='payerError';
+  const canShowWidget=!!order&&!fault&&Date.now()<order.expiresAt;
+  const canStart=!blocked&&consent&&!busy&&!removing;
+  return <section className="df-card" aria-label={t.title}>
+    <div className="df-head"><span className="df-head-icon"><CreditCard size={22}/></span><div><h1>{t.title}</h1></div>
+      {enabled&&<span className="df-badge">{production?t.live:t.sandbox}</span>}</div>
+    {enabled&&<p>{production?t.prod:t.test}</p>}
+    {storageError&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.storage}</div>}
+    {!enabled&&!pending&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.unavailable}</div>}
+    {enabled&&!supported&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.unsupported}</div>}
+    {error&&<div className="df-notice df-warning" role="alert">{t.blocked}: {dependency||t[error]||t.unknown}</div>}
+    {enabled&&supported&&!pending&&!storageError&&!order&&<form onSubmit={start} noValidate>
+      {production&&quoteReady&&<div className="df-summary"><div><span>{t.net}</span><strong>USD {formatCents(quote.netCents)}</strong></div><div><span>{t.tax}</span><strong>USD {formatCents(quote.vatCents)}</strong></div><div className="df-total"><span>{t.total}</span><strong>USD {formatCents(quote.amountCents)}</strong></div></div>}
+      {tokenization&&<fieldset className="df-fieldset" disabled={busy||removing||!methodsLoaded}>
+        <legend>{t.method}</legend><label className="df-field">{t.method}<select aria-label={t.method} value={savedMethodId} onChange={e=>{setSavedMethodId(e.target.value);setSaveCard(false);}}>
+          <option value="">{t.newCard}</option>{methods.filter(m=>!m.disabled_at&&!m.revoked_at).map((m,i)=><option key={m.id} value={m.id}>{t.saved} {i+1}</option>)}
+        </select></label>
+        {!savedMethodId&&<label className="df-check"><input type="checkbox" checked={saveCard} onChange={e=>setSaveCard(e.target.checked)}/>{t.save}</label>}
+        <div className="df-method-list">{methods.filter(m=>!m.revoked_at).map((m,i)=><div className="df-method-row" key={m.id}><span>{t.saved} {i+1}{m.disabled_at?' · '+t.removePending:''}</span><button type="button" className="df-text-button" disabled={removing||busy||!!m.disabled_at} onClick={()=>removeMethod(m.id)}>{removing?t.removing:t.remove}</button></div>)}</div>
+      </fieldset>}
+      {phase2&&!production&&<p>{t.testPayer}</p>}
+      <PayerFields payer={payer} setPayer={clearPayerError} disabled={busy||removing} t={t} phase2={phase2}/>
+      <label className="df-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>{t.terms} <a href={prefix+'/terms'} target="_blank" rel="noopener noreferrer">{t.termsLink}</a> {t.and} <a href={prefix+'/privacy-policy'} target="_blank" rel="noopener noreferrer">{t.privacy}</a> {production?t.liveAgree:t.certify}</span></label>
+      <button type="submit" className="df-button df-full" disabled={!canStart}>{busy?t.preparing:production?t.pay:t.open}</button>
+      <p style={{marginTop:12}}><ShieldCheck size={15} aria-hidden="true"/> {t.cardOnly}</p>
+    </form>}
+    {busy&&<p role="status">{t.preparing}</p>}
+    {order&&<><div className="df-summary"><div className="df-total"><span>{production?t.total:t.testAmount}</span><strong>USD {order.amount}</strong></div></div>
+      {canShowWidget&&<HostedWidget order={order} resultUrl={window.location.origin+resultLink(order.id)} t={t} locale={locale} onFault={setError}/>}
+      <div className="df-actions"><a className="df-button df-secondary df-full" href={resultLink(order.id)}>{t.status}</a></div>
+    </>}
+    {!order&&pending&&!busy&&<div className="df-notice df-warning"><p>{pending.id?t.pending:t.unknown}</p>{pending.id?<><p className="df-ref">{pending.id}</p><a className="df-button df-secondary" href={resultLink(pending.id)}>{t.status}</a></>:<a className="df-link" href={prefix+'/contact'}>{t.contact}</a>}</div>}
   </section>;
 }

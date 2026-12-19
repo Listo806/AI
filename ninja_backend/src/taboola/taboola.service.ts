@@ -27,8 +27,8 @@ export async function recordDatafastFirstPayment(client: PoolClient, userId: str
   await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
   await client.query(`INSERT INTO taboola_conversion_events(customer_id,event_name,payment_id,click_id,status)
     SELECT o.user_id,'first_paid_subscription',o.id::text,
-      CASE WHEN o.taboola_click_id ~ '^[A-Za-z0-9_.~:+/-]{1,512}$' AND o.taboola_click_id <> 'click_id' AND o.taboola_click_id !~* '^TEST_' THEN o.taboola_click_id ELSE NULL END,
-      CASE WHEN o.taboola_click_id ~ '^[A-Za-z0-9_.~:+/-]{1,512}$' AND o.taboola_click_id <> 'click_id' AND o.taboola_click_id !~* '^TEST_' THEN 'pending' ELSE 'skipped' END
+      CASE WHEN char_length(o.taboola_click_id) BETWEEN 1 AND 512 AND o.taboola_click_id ~ '^[A-Za-z0-9_.~:+/-]+$' AND o.taboola_click_id <> 'click_id' AND o.taboola_click_id !~* '^TEST_' THEN o.taboola_click_id ELSE NULL END,
+      CASE WHEN char_length(o.taboola_click_id) BETWEEN 1 AND 512 AND o.taboola_click_id ~ '^[A-Za-z0-9_.~:+/-]+$' AND o.taboola_click_id <> 'click_id' AND o.taboola_click_id !~* '^TEST_' THEN 'pending' ELSE 'skipped' END
     FROM datafast_checkout_orders o JOIN payments p ON p.datafast_order_id=o.id AND p.subscription_id=o.subscription_id
     JOIN subscriptions s ON s.id=o.subscription_id JOIN teams t ON t.id=s.team_id
     WHERE o.id=$2 AND o.user_id=$1 AND t.owner_id=$1 AND o.environment='production'
@@ -49,7 +49,7 @@ export class TaboolaService {
 
   @Interval(30000)
   async deliver(): Promise<void> {
-    if (process.env.TABOOLA_S2S_ENABLED !== 'true') return;
+    if (process.env.TABOOLA_S2S_ENABLED !== 'true' || process.env.DATAFAST_E2E_ENABLED === 'true') return;
     try {
       // A crashed worker may already have sent the request. Never auto-retry it.
       await this.db.query(`UPDATE taboola_conversion_events SET status='unknown',last_response='Worker interrupted; reconcile before retry' WHERE status='sending' AND attempted_at < now()-interval '5 minutes'`);

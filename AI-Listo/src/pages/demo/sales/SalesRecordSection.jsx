@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import SalesListToolbar from "./SalesListToolbar";
 import {
   Search,
   Shield,
@@ -32,8 +33,15 @@ export default function SalesRecordSection({
   fetchList,
   ModalComponent,
   extraActions,
+  searchRequest,
+  onChanged,
 }) {
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (searchRequest?.tab === title) { setSearch(searchRequest.query); setPage(1); }
+  }, [searchRequest, title]);
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -55,12 +63,12 @@ export default function SalesRecordSection({
 
   useEffect(() => {
     setPage(1);
-  }, [debounced, limit]);
+  }, [debounced, limit, status]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    fetchList({ search: debounced || undefined, page, limit })
+    fetchList({ search: debounced || undefined, status: status || undefined, page, limit })
       .then((res) => {
         if (!alive) return;
         setRows(res?.data || []);
@@ -77,8 +85,9 @@ export default function SalesRecordSection({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debounced, page, limit, tick]);
+  }, [debounced, status, page, limit, tick]);
 
+  const refresh = () => { setTick((t) => t + 1); onChanged?.(); };
   const openModal = (mode, id = null) => {
     setModalMode(mode);
     setModalId(id);
@@ -91,7 +100,12 @@ export default function SalesRecordSection({
   const colSpan = columns.length + 2;
 
   return (
-    <section className="sales-ws-quotes">
+    <section className={`sales-ws-quotes sales-v4-record-section ${compact ? "sales-v4-compact" : ""}`}>
+      <SalesListToolbar title={title} search={search} onSearch={setSearch}
+        status={status} onStatus={(value) => { setStatus(value); setPage(1); }}
+        compact={compact} onCompact={setCompact}
+        onRefresh={refresh} canExport={!loading && !error && rows.length > 0}
+        newLabel={newLabel} onCreate={() => openModal("create")} />
       <div className="sales-ws-section-head">
         <div>
           <h2>{title}</h2>
@@ -128,7 +142,7 @@ export default function SalesRecordSection({
             <ChevronDown size={14} />
           </button>
         ))}
-        <button className="reset" onClick={() => setSearch("")}>
+        <button className="reset" onClick={() => { setSearch(""); setStatus(""); }}>
           <RotateCcw size={13} /> Reset
         </button>
         <span>View</span>
@@ -143,6 +157,8 @@ export default function SalesRecordSection({
         </button>
       </div>
       
+      {status && <button className="sales-v4-mobile-status" type="button"
+        onClick={() => { setStatus(""); setPage(1); }}>{status} ×</button>}
       <div className="sales-ws-mobile-record-list">
         {loading ? (
           <div className="sales-ws-mobile-record-state">Loading…</div>
@@ -222,7 +238,7 @@ export default function SalesRecordSection({
                   }}
                 >
                   {extraActions
-                    ? extraActions(row, () => setTick((t) => t + 1))
+                    ? extraActions(row, refresh)
                     : null}
 
                   <button
@@ -283,7 +299,7 @@ export default function SalesRecordSection({
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={colSpan} className="sales-ws-empty-row">
-                  <div className="sales-ws-empty-content">{["Orders", "Returns"].includes(title) ? <Package size={32} /> : <Shield size={32} />}<strong>No {title.toLowerCase()} yet.</strong></div>
+                  <div className="sales-ws-empty-content"><Package size={44} /><strong>No {title.toLowerCase()} yet.</strong></div>
                 </td>
               </tr>
             ) : (
@@ -300,7 +316,7 @@ export default function SalesRecordSection({
                   <td>
                     <div className="sales-ws-row-actions">
                       {extraActions
-                        ? extraActions(row, () => setTick((t) => t + 1))
+                        ? extraActions(row, refresh)
                         : null}
                       <button
                         type="button"
@@ -332,7 +348,7 @@ export default function SalesRecordSection({
         </table>
       </div>
 
-      <div className="sales-ws-pagination">
+      <div className={`sales-ws-pagination ${!total && page === 1 ? "sales-v4-empty-pagination" : ""}`}>
         <span>
           Showing {from} to {to} of {total.toLocaleString("en-US")}{" "}
           {title.toLowerCase()}
@@ -368,7 +384,7 @@ export default function SalesRecordSection({
         mode={modalMode}
         recordId={modalId}
         onClose={() => setModalOpen(false)}
-        onSaved={() => setTick((t) => t + 1)}
+        onSaved={refresh}
       />
     </section>
   );

@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import "./InsuranceWorkModal.css";
 
@@ -13,6 +14,7 @@ export default function InsuranceWorkModal({
   onClose,
   footer,
   children,
+  className = "",
 }) {
   useEffect(() => {
     if (!open) return undefined;
@@ -30,9 +32,9 @@ export default function InsuranceWorkModal({
 
   if (!open) return null;
 
-  return (
-    <div
-      className="iw-modal-overlay"
+  return createPortal(
+    <div className="demo-insurance-copy demo-work-modal-portal"><div
+      className={`iw-modal-overlay ${className}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -57,6 +59,6 @@ export default function InsuranceWorkModal({
 
         {footer && <div className="iw-modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div></div>, document.querySelector(".demo-root") || document.body
   );
 }
