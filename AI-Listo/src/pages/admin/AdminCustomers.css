@@ -2360,3 +2360,160 @@
 .cxc-selection-bar .cxc-bulk-delete { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dc2626; color: #dc2626; background: #fff; border-radius: 6px; padding: 5px 10px; min-height: 30px; font-weight: 600; white-space: nowrap; }
 .cxc-selection-bar .cxc-bulk-delete:hover:not(:disabled) { background: #fef2f2; }
 .cxc-selection-bar .cxc-bulk-delete:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Subscriptions / Add Customer only. No effect on the main table, other modals,
+   tenant Ecommerce workspace, or demo. Native dialog covers the entire CRM. */
+.cxc-admin-add-customer {
+  --add-bg: #fff;
+  --add-ink: #112445;
+  --add-line: #d3dbe7;
+  --add-muted: #65758b;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(530px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 22px 26px 20px;
+  border: 1px solid #e6eaf0;
+  border-radius: 18px;
+  background: var(--add-bg);
+  color: var(--add-ink);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .20);
+  text-align: left;
+  font: inherit;
+}
+.cxc-admin-add-customer::backdrop { background: rgba(15, 23, 42, .43); }
+.cxc-admin-add-customer form { display: block; margin: 0; padding: 0; }
+.cxc-admin-add-customer .cxc-admin-add-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 24px;
+}
+.cxc-admin-add-customer .cxc-admin-add-head h3 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--add-ink);
+}
+.cxc-admin-add-customer .cxc-admin-add-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: 0 0 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--add-muted);
+  cursor: pointer;
+}
+.cxc-admin-add-customer .cxc-admin-add-fields {
+  display: grid;
+  gap: 14px;
+}
+.cxc-admin-add-customer .cxc-admin-add-fields label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--add-ink);
+}
+.cxc-admin-add-customer .cxc-admin-add-fields :is(input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 13px;
+  margin: 0;
+  border: 1px solid var(--add-line);
+  border-radius: 9px;
+  color: var(--add-ink);
+  background: var(--add-bg);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.cxc-admin-add-customer .cxc-admin-add-fields select {
+  cursor: pointer;
+}
+.cxc-admin-add-customer .cxc-admin-add-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 15px;
+  margin-top: 32px;
+}
+.cxc-admin-add-customer .cxc-admin-add-foot button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 20px;
+  border: 1px solid var(--add-line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.cxc-admin-add-customer .cxc-admin-add-cancel {
+  background: var(--add-bg);
+  color: var(--add-ink);
+  min-width: 96px;
+}
+.cxc-admin-add-customer .cxc-admin-add-submit {
+  min-width: 156px;
+  background: #0647ff;
+  border-color: #0647ff !important;
+  color: #fff;
+}
+.cxc-admin-add-customer .cxc-admin-add-submit:disabled {
+  opacity: 1;
+  background: #9db7fa;
+  border-color: #9db7fa !important;
+  cursor: not-allowed;
+}
+.cxc-admin-add-customer :is(.cxc-admin-add-close, .cxc-admin-add-cancel):disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.cxc-admin-add-customer :is(button, input, select):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+.cxc-admin-add-customer .cxc-admin-add-error {
+  margin-top: 12px;
+  padding: 9px 12px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.crm-dark .cxc-admin-add-customer {
+  --add-bg: #111827;
+  --add-ink: #f1f5f9;
+  --add-line: #39465b;
+  --add-muted: #a5b4c7;
+  color-scheme: dark;
+  border-color: #39465b;
+}
+@media (max-width: 480px) {
+  .cxc-admin-add-customer { padding: 20px 18px; border-radius: 14px; }
+  .cxc-admin-add-customer .cxc-admin-add-head { margin-bottom: 18px; }
+  .cxc-admin-add-customer .cxc-admin-add-head h3 { font-size: 23px; }
+  .cxc-admin-add-customer .cxc-admin-add-foot { gap: 10px; margin-top: 24px; }
+  .cxc-admin-add-customer .cxc-admin-add-foot button { flex: 1 1 0; min-width: 0; padding: 9px 10px; }
+}

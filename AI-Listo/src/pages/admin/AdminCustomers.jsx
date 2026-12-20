@@ -1316,7 +1316,7 @@ export default function AdminCustomers() {
         {/* Header */}
         <div className="cxc-header">
           <div>
-            <h1 className="cxc-title">E-commerce Subscriptions</h1>
+            <h1 className="cxc-title">Subscriptions</h1>
 
           </div>
           <div className="cxc-header-actions">
@@ -1646,108 +1646,109 @@ function AddCustomerModal({ onClose, onSuccess }) {
     name: "",
     email: "",
     phone: "",
-    plan: "free",
     language: "en",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const dialogRef = useRef(null);
+  const submittingRef = useRef(false);
+  const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim());
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const submit = async () => {
-    if (!form.email.trim()) {
-      setError("Email is required.");
-      return;
-    }
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
+  const close = () => {
+    if (!submittingRef.current) onClose();
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (submittingRef.current || !emailValid) return;
+    submittingRef.current = true;
     setSaving(true);
     setError("");
     try {
-      await createCustomer(form);
+      // No plan is assigned here. The existing admin API treats an omitted
+      // plan as a registered customer with no selected plan.
+      await createCustomer({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        language: form.language,
+      });
       onSuccess && onSuccess();
       onClose();
     } catch (e) {
       setError(e?.message || "Could not add the customer.");
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
+
   return (
-    <div className="cxc-modal-overlay" onClick={onClose}>
-      <div className="cxc-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="cxc-modal-head">
-          <h3 className="cxc-modal-title">Add Customer</h3>
-          <button className="cxc-drawer-close" onClick={onClose}>
-            ×
+    <dialog
+      ref={dialogRef}
+      className="cxc-admin-add-customer"
+      aria-labelledby="cxc-admin-add-customer-title"
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) close();
+      }}
+    >
+      <form onSubmit={submit} aria-busy={saving}>
+        <div className="cxc-admin-add-head">
+          <h3 id="cxc-admin-add-customer-title">Add Customer</h3>
+          <button type="button" className="cxc-admin-add-close" onClick={close} disabled={saving} aria-label="Close">
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <div className="cxc-field">
-          <label>Full name</label>
-          <input
-            className="cxc-input"
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
+        <div className="cxc-admin-add-fields">
+          <label>
+            Full name
+            <input name="name" autoComplete="name" maxLength={200}
+              value={form.name} onChange={(e) => set("name", e.target.value)} disabled={saving} />
+          </label>
+          <label>
+            Email address
+            <input name="email" type="email" autoComplete="email" required
+              value={form.email} onChange={(e) => set("email", e.target.value)} disabled={saving} />
+          </label>
+          <label>
+            Phone
+            <input name="phone" type="tel" autoComplete="tel" maxLength={40}
+              value={form.phone} onChange={(e) => set("phone", e.target.value)} disabled={saving} />
+          </label>
+          <label>
+            Language
+            <select name="language" value={form.language}
+              onChange={(e) => set("language", e.target.value)} disabled={saving}>
+              <option value="en">English</option>
+              <option value="es">Spanish</option>
+              <option value="pt">Portuguese</option>
+            </select>
+          </label>
         </div>
-        <div className="cxc-field">
-          <label>Email address</label>
-          <input
-            className="cxc-input"
-            type="email"
-            value={form.email}
-            onChange={(e) => set("email", e.target.value)}
-          />
-        </div>
-        <div className="cxc-field">
-          <label>Phone</label>
-          <input
-            className="cxc-input"
-            value={form.phone}
-            onChange={(e) => set("phone", e.target.value)}
-          />
-        </div>
-        <div className="cxc-field">
-          <label>Plan</label>
-          <select
-            className="cxc-input"
-            value={form.plan}
-            onChange={(e) => set("plan", e.target.value)}
-          >
-            {PLAN_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="cxc-field">
-          <label>Language</label>
-          <select
-            className="cxc-input"
-            value={form.language}
-            onChange={(e) => set("language", e.target.value)}
-          >
-            <option value="en">English</option>
-            <option value="es">Spanish</option>
-            <option value="pt">Portuguese</option>
-          </select>
-        </div>
-        {error && <div className="cxc-error">{error}</div>}
-        <div className="cxc-note">
-          Creates an account with a random password. Paid plans are recorded as
-          registered until the customer pays.
-        </div>
-        <div className="cxc-modal-foot">
-          <button className="cxc-btn" onClick={onClose}>
+        {error && <div className="cxc-admin-add-error" role="alert">{error}</div>}
+        <div className="cxc-admin-add-foot">
+          <button type="button" className="cxc-admin-add-cancel" onClick={close} disabled={saving}>
             Cancel
           </button>
-          <button
-            className="cxc-btn cxc-btn-primary"
-            onClick={submit}
-            disabled={saving}
-          >
+          <button type="submit" className="cxc-admin-add-submit" disabled={saving || !emailValid}>
             {saving ? "Adding…" : "Add Customer"}
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </dialog>
   );
 }
 
