@@ -22,6 +22,7 @@ export default function useDictation(onError) {
   useEffect(()=>()=>{ generation.current++; try { recognition.current?.abort(); } catch {} },[]);
   function toggle(target,append) {
     if(recognition.current) { stop(); return; }
+    onError('');
     const Speech=window.SpeechRecognition || window.webkitSpeechRecognition;
     if(!Speech) { onError('Live dictation is not supported by this browser. Try Chrome or Edge over HTTPS.'); return; }
     const rec=new Speech(), epoch=++generation.current;
@@ -38,7 +39,21 @@ export default function useDictation(onError) {
       if(final.trim()) append(final.trim());
       setInterim(partial);
     };
-    rec.onerror=e=>{ if(epoch===generation.current && e.error!=='aborted') onError('Dictation: '+ e.error + '. Check microphone permission and connection.'); };
+    rec.onerror=e=>{
+      if(epoch!==generation.current)return;
+      // Reset immediately even if the browser service never emits onend.
+      // A failed recognition session must not block Send or future dictation.
+      cancel();
+      if(e.error==='aborted')return;
+      const messages={
+        'network':'Voice dictation service is unavailable. Check your connection and retry, or type your message.',
+        'not-allowed':'Microphone access was denied. Allow microphone access for this site and try again.',
+        'service-not-allowed':'Voice dictation is blocked by the browser. Check browser speech and microphone permissions.',
+        'audio-capture':'No microphone is available. Check your microphone settings.',
+        'no-speech':'No speech was detected. Try dictation again.',
+      };
+      onError(messages[e.error]||('Dictation could not start: '+e.error+'. Try again.'));
+    };
     rec.onend=()=>{ if(epoch===generation.current) { recognition.current=null;setListening(null);setInterim(''); } };
     try { rec.start(); setListening(target); } catch(e) { cancel();onError(e.message || 'Unable to start dictation'); }
   }

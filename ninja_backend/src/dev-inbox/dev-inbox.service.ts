@@ -48,6 +48,15 @@ export class DevInboxService {
     this.admin(a);
     return (await this.db.query('INSERT INTO dev_inbox_conversations(admin_id,name) VALUES($1,$2) RETURNING id,name', [a.id,clean(name,150)])).rows[0];
   }
+  // A single owner-filtered DELETE prevents a check/delete race. The existing
+  // FK cascades remove messages, attachments, members, invitations, read states.
+  // Developer accounts and their other conversations are NOT deleted.
+  async deleteConversation(a: InboxActor,id: string) {
+    this.admin(a);
+    const r=await this.db.query('DELETE FROM dev_inbox_conversations WHERE id=$1 AND admin_id=$2 RETURNING id',[validId(id),a.id]);
+    if(!r.rowCount) throw new NotFoundException('Conversation not found');
+    return {ok:true};
+  }
   async messages(a: InboxActor,id: string,before?: string,around?: string) {
     await this.thread(a,id);
     const anchor=around?msgId(around):null;
@@ -136,6 +145,12 @@ export class DevInboxService {
     const r=id?await this.db.query('UPDATE dev_inbox_notes SET title=$3,body=$4,updated_at=now() WHERE id=$1 AND admin_id=$2 RETURNING id,title,body,updated_at',[validId(id),a.id,t,b]):
       await this.db.query('INSERT INTO dev_inbox_notes(admin_id,title,body) VALUES($1,$2,$3) RETURNING id,title,body,updated_at',[a.id,t,b]);
     if(!r.rows[0]) throw new NotFoundException(); return r.rows[0];
+  }
+  async deleteNote(a: InboxActor,id: string) {
+    this.admin(a);
+    const r=await this.db.query('DELETE FROM dev_inbox_notes WHERE id=$1 AND admin_id=$2 RETURNING id',[validId(id),a.id]);
+    if(!r.rowCount) throw new NotFoundException('Note not found');
+    return {ok:true};
   }
   async throttle(key: string,max: number) {
     const {rows}=await this.db.query(`INSERT INTO dev_inbox_attempts(bucket,hits,expires_at) VALUES($1,1,now()+interval '15 minutes')
