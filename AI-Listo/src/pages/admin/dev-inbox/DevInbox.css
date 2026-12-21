@@ -105,14 +105,22 @@
 .di-modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:12px;flex-wrap:wrap}
 .di-standalone{min-height:100dvh;max-width:1600px;margin:auto}
 .di-login{display:grid;place-items:center;min-height:100dvh;padding:20px}
-.di-login-card{max-width:420px;padding:30px}
-.di-login h2{font-size:19px;margin:12px 0 14px}
-.di-login p{color:var(--di-muted)}
-.di-login form,.di-login label{display:flex;flex-direction:column;gap:9px}
-.di-login form{gap:16px}
+/* Some CRM pages include global section padding/text-align resets. Keep
+   this standalone card readable without affecting those pages. */
+.di-login section.di-login-card{width:100%;max-width:460px;padding:30px!important;text-align:left}
+.di-login h1{font-size:28px;text-align:center}
+.di-login h2{font-size:19px;margin:12px 0 14px;text-align:center}
+.di-login p{color:var(--di-muted);margin:0}
+.di-login .di-login-help{font-size:14px;line-height:1.55;margin:0 0 16px;text-align:left}
+.di-login form,.di-login label{display:flex;flex-direction:column;gap:9px;text-align:left}
+.di-login form{gap:16px;margin:0 0 16px}
 .di-login input{width:100%}
+.di-login .di-form-error{color:#a51e2e;text-align:left}
+.di-login .di-crm-signin{color:var(--di-primary);display:block;font-size:14px;text-align:center;text-decoration:none}
+.di-login .di-crm-signin:hover{text-decoration:underline}
 @media(max-width:700px){
  .di-root{padding:12px 9px 20px}
+ .di-login section.di-login-card{padding:22px!important}
  .di-header{padding:0 4px 13px}
  .di-header h1{font-size:24px}
  .di-tabs button{font-size:12px;padding:12px 3px 9px}

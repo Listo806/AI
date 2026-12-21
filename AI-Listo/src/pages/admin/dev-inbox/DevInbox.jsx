@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
+import { applyHead } from '../../../seo/head';
 import { inboxRequest, getDevToken, setDevToken } from './devInboxApi';
 import useDictation from './useDictation';
 import './DevInbox.css';
@@ -144,20 +145,20 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
   const noteAppend=t=>setNote(n=>({...n,body:n.body+(n.body&&!/\s$/.test(n.body)?' ':'')+t}));
   const openModal=type=>{setField('');setDialog(type);setError('');setNotice('');};
   const submitDialog=e=>{e.preventDefault();void action(async()=>{
-    if(dialog==='invite'){await req('/conversations/'+selected+'/invite',{method:'POST',body:{email:field}});setNotice('Invitation sent');}
+    if(dialog==='invite'){await req('/conversations/'+selected+'/invite',{method:'POST',body:{email:field}});setNotice('Invitation sent. Ask the developer to open the email link to activate their Dev Inbox access.');}
     else{if((draft.trim()||files.length)&&!window.confirm('Discard the unsent message and attachments?'))return;
       const c=await req('/conversations',{method:'POST',body:{name:field}});setConversations(prev=>[c,...prev]);dictation.cancel();requestEpoch.current++;selectedRef.current=c.id;setSelected(c.id);setMessages([]);setDraft('');setFiles([]);setAnchor('');setHistorical(false);setTab('Chat');await refreshList();}
     setDialog(null);
   });};
   return <section className={'di-root '+(admin?'':'di-standalone')}>
-    <header className="di-header"><h1>Dev Inbox</h1>{admin?<button className="di-btn di-outline" disabled={!active||busy} onClick={()=>openModal('invite')}>Invite Dev</button>:<button className="di-btn di-outline" onClick={()=>onLogout?.()}>Sign out</button>}</header>
+    <header className="di-header"><h1>Dev Inbox</h1>{admin?<button className="di-btn di-outline" disabled={!active||busy} title={!active?'Create or select a conversation first':'Invite a developer to this conversation'} onClick={()=>openModal('invite')}>Invite Dev</button>:<button className="di-btn di-outline" onClick={()=>onLogout?.()}>Sign out</button>}</header>
     <nav className="di-tabs" aria-label="Dev Inbox sections">{tabs.filter(t=>admin||t!=='Notes').map(t=><button key={t} type="button" disabled={busy} aria-current={tab===t?'page':undefined} className={tab===t?'active':''} onClick={()=>changeTab(t)}>{t}</button>)}</nav>
     {error&&!dialog&&<div role="alert" className="di-alert">{error}<button className="di-icon" onClick={()=>setError('')} aria-label="Dismiss"><Icon name="close"/></button></div>}
     {notice&&<div role="status" className="di-notice">{notice}</div>}
     {tab==='Chat'&&<article className="di-panel di-chat">
       <h2>{active?.name||'Chat'}</h2>
       <div className="di-thread" ref={thread}>
-        {!active?<div className="di-empty">{loaded?(selected?'This conversation is unavailable.':'No conversations yet.'):'Loading conversations…'}{loaded&&<button className="di-btn di-outline" onClick={()=>changeTab('Conversations')}>View conversations</button>}</div>:<>
+        {!active?<div className="di-empty">{loaded?(selected?'This conversation is unavailable.':'No conversations yet.'):'Loading conversations…'}{loaded&&admin&&!conversations.length&&<><span>Create your first conversation before inviting a developer.</span><button className="di-btn di-primary" disabled={busy} onClick={()=>openModal('new')}>Create conversation</button></>}{loaded&&(conversations.length>0||!admin)&&<button className="di-btn di-outline" onClick={()=>changeTab('Conversations')}>View conversations</button>}</div>:<>
           {historical&&<button className="di-history" onClick={()=>{setAnchor('');setHistorical(false);}}>Back to latest messages</button>}
           {more&&<button className="di-history" onClick={older}>Load earlier messages</button>}
           {chatLoading&&!messages.length?<p className="di-empty">Loading messages…</p>:!messages.length?<p className="di-empty">Start the conversation with a message.</p>:messages.map(m=><div key={m.id} id={'di-message-'+m.id} className={'di-message '+(String(m.id)===anchor?'di-highlight':'')}>
@@ -191,7 +192,7 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
       <div className="di-note-footer"><button className="di-type" onClick={()=>noteInput.current?.focus()}><Icon name="keyboard" size={27}/> Type</button>{mic('notes',noteAppend)}</div>
     </article>}
     {dialog&&<Modal title={dialog==='invite'?'Invite Dev':'New conversation'} busy={busy} onClose={()=>setDialog(null)}><form onSubmit={submitDialog}>
-      {dialog==='invite'?<><p>Invite someone to join this conversation in Dev Inbox.</p><label>Conversation</label><div className="di-readonly">{active?.name}</div><label htmlFor="di-modal-field">Email address</label><input id="di-modal-field" autoFocus required type="email" placeholder="name@company.com" maxLength={254} value={field} onChange={e=>setField(e.target.value)} disabled={busy}/><small>Access is limited to this conversation.</small></>:<><label htmlFor="di-modal-field">Conversation name</label><input id="di-modal-field" autoFocus required maxLength={150} placeholder="Landing Page Updates" value={field} onChange={e=>setField(e.target.value)} disabled={busy}/></>}
+      {dialog==='invite'?<><p>Invite someone to join this conversation in Dev Inbox.</p><label>Conversation</label><div className="di-readonly">{active?.name}</div><label htmlFor="di-modal-field">Email address</label><input id="di-modal-field" autoFocus required type="email" placeholder="name@company.com" maxLength={254} value={field} onChange={e=>setField(e.target.value)} disabled={busy}/><small>The email includes a one-time link valid for 48 hours. First-time developers create a separate Dev Inbox password; access is limited to this conversation.</small></>:<><label htmlFor="di-modal-field">Conversation name</label><input id="di-modal-field" autoFocus required maxLength={150} placeholder="Landing Page Updates" value={field} onChange={e=>setField(e.target.value)} disabled={busy}/></>}
       {error&&<p className="di-form-error" role="alert">{error}</p>}<div className="di-modal-actions"><button type="button" className="di-btn di-outline" disabled={busy} onClick={()=>setDialog(null)}>Cancel</button><button className="di-btn di-primary" disabled={busy||!field.trim()} type="submit">{busy?'Please wait…':dialog==='invite'?'Send invitation':'Create conversation'}</button></div></form></Modal>}
   </section>;
 }
@@ -228,10 +229,62 @@ if(typeof window!=='undefined'&&/^\/dev-inbox\/?$/.test(window.location.pathname
   if(inviteToken)window.history.replaceState(null,'',window.location.pathname+window.location.search);
 }
 export function DeveloperDevInbox(){
-  const [actor,setActor]=useState(null),[checking,setChecking]=useState(!!getDevToken()),[token,setToken]=useState(inviteToken),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[initial,setInitial]=useState(new URLSearchParams(window.location.search).get('conversation')||'');
+  const [actor,setActor]=useState(null),[checking,setChecking]=useState(!!getDevToken()&&!inviteToken),[token,setToken]=useState(inviteToken),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[initial,setInitial]=useState(new URLSearchParams(window.location.search).get('conversation')||'');
+  const submitting=useRef(false);
   const signout=useCallback(async(remote=true)=>{if(remote)try{await inboxRequest('dev','/logout',{method:'POST'});}catch{}setDevToken(null);setActor(null);setInitial('');},[]);
-  useEffect(()=>{let alive=true;if(!getDevToken()||token){setChecking(false);return;}inboxRequest('dev','/me').then(a=>{if(alive)setActor(a);}).catch(()=>{if(alive)setDevToken(null);}).finally(()=>{if(alive)setChecking(false);});return()=>{alive=false;};},[]);
-  const login=async e=>{e.preventDefault();setBusy(true);setError('');try{const result=await inboxRequest('public',token?'/auth/accept':'/auth/login',{method:'POST',body:{email,password,...(token?{token}:{})}});setDevToken(result.token);const a=await inboxRequest('dev','/me');setInitial(result.conversation_id||initial);setPassword('');setToken('');inviteToken='';setActor(a);}catch(e){setError(e.message);}finally{setBusy(false);}};
+  useEffect(()=>{
+    // Standalone route bypasses the CRM PageViewTracker, including its SEO
+    // effect. Apply private robots metadata here without enabling tracking.
+    applyHead('/dev-inbox');
+    document.title='Dev Inbox | Cortexa Agentic CRM';
+  },[]);
+  useEffect(()=>{
+    let alive=true;
+    if(!getDevToken()||token){setChecking(false);return;}
+    inboxRequest('dev','/me').then(a=>{if(alive){if(a.kind!=='dev')throw Error('Developer session required');setActor(a);}})
+      .catch(()=>{if(alive)setDevToken(null);}).finally(()=>{if(alive)setChecking(false);});
+    return()=>{alive=false;};
+  },[]);
+  const login=async e=>{
+    e.preventDefault();if(submitting.current)return;
+    submitting.current=true;setBusy(true);setError('');
+    const accepting=!!token;
+    let authenticated=false;
+    try{
+      const result=await inboxRequest('public',accepting?'/auth/accept':'/auth/login',{method:'POST',body:{email:email.trim(),password,...(accepting?{token}:{})}});
+      // A successful accept consumes the invite on the server. Switch to sign-in
+      // before /me so a transient /me failure never prompts a replay of the link.
+      authenticated=true;setToken('');inviteToken='';setPassword('');
+      setInitial(result.conversation_id||initial);setDevToken(result.token);
+      const a=await inboxRequest('dev','/me');
+      if(a.kind!=='dev')throw Error('Developer session required');
+      setActor(a);
+    }catch(e){
+      if(authenticated){
+        setDevToken(null);
+        setError(accepting?'Invitation accepted. The session could not be opened. Sign in with your Dev Inbox email and password.':'Signed in, but the session could not be opened. Please sign in again.');
+      }else{
+        setError(e.status===401&&!accepting?'Invalid email or password. Use the invited email and your Dev Inbox password.':e.message||'Unable to sign in. Please try again.');
+      }
+    }finally{submitting.current=false;setBusy(false);}
+  };
   if(actor)return <Inbox key={actor.id} mode="dev" actor={actor} onLogout={signout} initialConversation={initial}/>;
-  return <main className="di-root di-login"><section className="di-panel di-login-card"><h1>Dev Inbox</h1><h2>{token?'Accept invitation':'Developer sign in'}</h2>{token&&<p>Enter the invited email and choose a password if this is your first visit. Existing developers use their current Dev Inbox password.</p>}{checking?<p>Checking session…</p>:<form onSubmit={login}><label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete={token?'new-password':'current-password'} required value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p role="alert" className="di-form-error">{error}</p>}<button type="submit" className="di-btn di-primary" disabled={busy}>{busy?'Please wait…':token?'Accept invitation':'Sign in'}</button></form>}</section></main>;
+  return <main className="di-root di-login">
+    <section className="di-panel di-login-card">
+      <h1>Dev Inbox</h1>
+      <h2>{token?'Accept invitation':'Developer sign in'}</h2>
+      {checking?<p>Checking session…</p>:<>
+        <p className="di-login-help">{token?'Enter the email address that received this invitation. First-time developers create a password of at least 12 characters (maximum 72 bytes). Existing developers enter their current Dev Inbox password.':'Dev Inbox is invitation-only. Use your invited email and the password you created when accepting your invitation. A regular CRM account is not automatically a Dev Inbox account.'}</p>
+        <form onSubmit={login}>
+          <label>Email address<input type="email" autoComplete="email" required maxLength={254} disabled={busy} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label>Password<input type="password" autoComplete={token?'new-password':'current-password'} required disabled={busy} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          {error&&<p role="alert" className="di-form-error">{error}</p>}
+          <button type="submit" className="di-btn di-primary" disabled={busy}>{busy?'Please wait…':token?'Accept invitation':'Sign in'}</button>
+        </form>
+        {!token&&<p className="di-login-help">First time here? Ask an Admin to send you an Invite Dev email and open the link to activate your access.</p>}
+        {token&&<p className="di-login-help">If your link expired, ask your Admin for a new invitation. If the page was refreshed before you accepted, reopen the original link from your email.</p>}
+        <a className="di-crm-signin" href="/sign-in">Admin? Sign in to CRM</a>
+      </>}
+    </section>
+  </main>;
 }

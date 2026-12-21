@@ -84,6 +84,7 @@ export const PRIVATE_PREFIXES = [
   "/e-commerce/dashboard", "/e-commerce/subscriptions", "/e-commerce/integrations",
   "/listings", "/buy", "/rent", "/vacation-rentals", "/view",
   "/accept-invite", "/activate-free", "/internal/sign-in", "/team/sign-in",
+  "/dev-inbox", // Invite-only developer sign-in and acceptance; SPA rewrite, never sitemap.
   "/sign-up-dev", "/properties", "/leads",
 ];
 

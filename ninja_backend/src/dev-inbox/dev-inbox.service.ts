@@ -149,7 +149,8 @@ export class DevInboxService {
     await this.throttle('invite:'+a.id,20);
     const token=randomBytes(32).toString('hex'), hash=digest(token);
     await this.db.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at) VALUES($1,$2,$3,now()+interval '48 hours')`,[hash,id,email]);
-    const url='https://cortexaaicrm.com/dev-inbox#invite='+token;
+    // Match the canonical site origin; avoid a host redirect on invitation links.
+    const url='https://www.cortexaaicrm.com/dev-inbox#invite='+token;
     const delivered=await this.mail.sendDevInboxInvitation(email,c.name,url).catch(()=>false);
     if(!delivered) {
       await this.db.query('DELETE FROM dev_inbox_invitations WHERE token_hash=$1 AND used_at IS NULL',[hash]);
