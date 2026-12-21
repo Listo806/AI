@@ -139,6 +139,7 @@ import AdminListings from "./pages/admin/AdminListings";
 import AdminUsers from "./pages/admin/AdminUsers";
 import AdminSignups from "./pages/admin/AdminSignups";
 import AdminCustomers from "./pages/admin/AdminCustomers";
+import { AdminDevInbox, DeveloperDevInbox } from "./pages/admin/dev-inbox/DevInbox";
 import AdminTeams from "./pages/admin/AdminTeams";
 import AdminPlans from "./pages/admin/AdminPlans";
 import DashboardIndexRedirect from "./components/DashboardIndexRedirect";
@@ -448,6 +449,7 @@ function AppRoutes() {
         <Route path="admin/listings" element={<AdminListings />} />
         <Route path="admin/users" element={<AdminUsers />} />
         <Route path="admin/customers" element={<AdminCustomers />} />
+        <Route path="admin/dev-inbox" element={<AdminDevInbox />} />
         <Route path="admin/billing-calendar" element={<AdminBillingCalendar />}  />
         <Route path="admin/marketplace/bank-transfers" element={<UnifiedBankTransferApprovals />} />
         <Route path="admin/charts/bank-transfers" element={<UnifiedBankTransferApprovals />} />
@@ -848,6 +850,9 @@ function PageViewTracker() {
 }
 
 export default function App() {
+  const location = useLocation();
+  // Isolated sign-in surface; intentionally no CRM routes or tracking widgets.
+  if (/^\/dev-inbox\/?$/.test(location.pathname)) return <DeveloperDevInbox />;
   return (
     <ThemeProvider>
       <AuthProvider>

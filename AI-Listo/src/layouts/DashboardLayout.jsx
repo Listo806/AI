@@ -36,6 +36,7 @@ const getPageTitle = (pathname) => {
     "/dashboard/platform-listings": "Marketplace Listings",
     "/dashboard/va-upload": "VA Upload",
     "/dashboard/admin/listings": "Admin: Listings",
+    "/dashboard/admin/dev-inbox": "Dev Inbox",
     "/dashboard/admin/users": "Admin: Users",
     "/dashboard/admin/teams": "Admin: Teams",
     "/dashboard/contacts": "Contacts",
@@ -95,6 +96,10 @@ export default function DashboardLayout() {
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const accountRole = String(user?.role || "").toLowerCase();
   const isAdmin = ["admin", "super_admin", "developer"].includes(accountRole);
+  // Explicit internal-role revocation must not fall back to a legacy role.
+  // This is navigation only; the API independently checks InternalAdminGuard.
+  const devInboxRole = user?.internalRole === undefined ? accountRole : String(user.internalRole || "").toLowerCase();
+  const canDevInbox = !!user?.id && user?.isInternal !== false && ["admin", "super_admin"].includes(devInboxRole);
   const navigate = useNavigate();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -346,6 +351,12 @@ export default function DashboardLayout() {
                       <span className={`crm-theme-option ${isDark ? 'active' : ''}`}>{t('header.dark') || 'Dark'}</span>
                     </button>
                   </div>
+                  {canDevInbox && !isAdmin && (
+                    <>
+                      <div className="crm-account-menu-divider"></div>
+                      <Link to="/dashboard/admin/dev-inbox" className="crm-account-menu-item" onClick={() => setAccountDropdownOpen(false)}>Dev Inbox</Link>
+                    </>
+                  )}
                   {isAdmin && (
                     <>
                       <div className="crm-account-menu-divider"></div>
@@ -374,6 +385,9 @@ export default function DashboardLayout() {
                           >
                             {t('nav.adminCustomers') || 'Customers'}
                           </Link>
+                          {canDevInbox && (
+                            <Link to="/dashboard/admin/dev-inbox" className="crm-account-menu-item" onClick={() => setAccountDropdownOpen(false)}>Dev Inbox</Link>
+                          )}
                           <Link
                             to="/dashboard/admin/marketplace/bank-transfers"
                             className="crm-account-menu-item"
@@ -437,7 +451,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <main className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''}`}>
+        <main className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''} ${location.pathname === '/dashboard/admin/dev-inbox' ? 'di-crm-content' : ''}`}>
           <Outlet />
         </main>
         <BottomNav

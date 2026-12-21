@@ -391,6 +391,7 @@ export class PlatformMailerService {
     html: string;
     text: string;
     token: string;
+    disableTracking?: boolean;
     // Optional Reply-To override (e.g. the visitor on a public contact form).
     // Omitted -> replies go to the support inbox, as before.
     replyTo?: { email: string; name?: string };
@@ -427,8 +428,8 @@ export class PlatformMailerService {
             content: [{ type: 'text/html', value: opts.html }],
             custom_args: { token: opts.token },
             tracking_settings: {
-              click_tracking: { enable: true, enable_text: false },
-              open_tracking: { enable: true },
+              click_tracking: { enable: !opts.disableTracking, enable_text: false },
+              open_tracking: { enable: !opts.disableTracking },
             },
           }),
         });
@@ -468,6 +469,18 @@ export class PlatformMailerService {
     } catch (err: any) {
       return { ok: false, provider: 'smtp', error: err?.message };
     }
+  }
+
+  // Security-sensitive invitation URLs must never be passed through click tracking.
+  async sendDevInboxInvitation(to: string, conversation: string, url: string): Promise<boolean> {
+    const safe = conversation.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || c));
+    const result = await this.deliver({
+      to, subject: 'Dev Inbox invitation: ' + conversation.replace(/[\r\n]/g,' '),
+      html: '<p>You have been invited to join <strong>' + safe + '</strong> in Cortexa Dev Inbox.</p><p><a href="' + url + '">Accept invitation</a></p><p>This link is valid for 48 hours and can be used only once. Access is limited to this conversation.</p>',
+      text: 'Accept your invitation to ' + conversation + ': ' + url + ' (valid for 48 hours).',
+      token: crypto.randomUUID(), disableTracking: true,
+    });
+    return result.ok;
   }
 
   private providerName(): string {

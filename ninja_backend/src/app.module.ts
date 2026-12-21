@@ -53,6 +53,7 @@ import { OnboardingModule } from './onboarding/onboarding.module';
 import { CustomerTwilioModule } from './customer-twilio/customer-twilio.module';
 import { ContactModule } from './contact/contact.module';
 import { DatafastModule } from './datafast/datafast.module';
+import { DevInboxModule } from './dev-inbox/dev-inbox.module';
 @Module({
   imports: [
     ConfigModule,
@@ -106,6 +107,7 @@ import { DatafastModule } from './datafast/datafast.module';
     CustomerTwilioModule,
     ContactModule,
     DatafastModule,
+    DevInboxModule,
   ],
   controllers: [AppController],
   providers: [TaboolaService],
