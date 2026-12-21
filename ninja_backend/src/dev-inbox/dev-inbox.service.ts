@@ -1,6 +1,8 @@
-import { BadRequestException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
+import axios from 'axios';
+import FormData from 'form-data';
 import { DatabaseService } from '../database/database.service';
 import { PlatformMailerService } from '../platform-mail/platform-mailer.service';
 import { digest, InboxActor } from './dev-inbox.guard';
@@ -21,11 +23,13 @@ const passwordOf = (value: unknown, create = false) => {
 type Queryer = Pick<PoolClient,'query'> | DatabaseService;
 // Admins, including Super Admins, see only threads they own. Developers see only invited threads.
 const scope = (alias: string, kindParam: number, idParam: number) => `(($${kindParam}='admin' AND ${alias}.admin_id=$${idParam}::uuid) OR
-  ($${kindParam}='dev' AND EXISTS(SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=${alias}.id AND dm.account_id=$${idParam}::uuid)))`;
+  ($${kindParam}='dev' AND (EXISTS(SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=${alias}.id AND dm.account_id=$${idParam}::uuid)
+    OR EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=${alias}.admin_id AND om.account_id=$${idParam}::uuid))))`;
 const actorKey = (a: InboxActor) => `${a.kind}:${a.id}`;
 
 @Injectable()
 export class DevInboxService {
+  private readonly logger=new Logger(DevInboxService.name);
   constructor(private db: DatabaseService, private mail: PlatformMailerService) {}
   private admin(a: InboxActor) { if (a.kind !== 'admin') throw new ForbiddenException('Admin only'); }
   private async thread(a: InboxActor, id: string, db: Queryer = this.db) {
@@ -37,7 +41,7 @@ export class DevInboxService {
     const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at, CASE WHEN m.body='' THEN 'Attachment' ELSE m.body END AS last_message,m.created_at AS last_at,
       EXISTS(SELECT 1 FROM dev_inbox_messages unread
         WHERE unread.conversation_id=c.id AND unread.id>COALESCE(r.last_message_id,0)
-          AND NOT COALESCE(unread.sender_admin_id=$2::uuid OR unread.sender_dev_id=$2::uuid,false)) AS unread
+          AND NOT COALESCE(($1='admin' AND unread.sender_admin_id=$2::uuid) OR ($1='dev' AND unread.sender_dev_id=$2::uuid),false)) AS unread
       FROM dev_inbox_conversations c
       LEFT JOIN LATERAL (SELECT id,body,created_at,sender_admin_id,sender_dev_id FROM dev_inbox_messages WHERE conversation_id=c.id ORDER BY id DESC LIMIT 1) m ON true
       LEFT JOIN dev_inbox_read_states r ON r.conversation_id=c.id AND r.actor_key=$3
@@ -64,7 +68,7 @@ export class DevInboxService {
     const params=[id,a.kind,a.id,anchor || (before?msgId(before):null)];
     // Search jumps show the anchor and earlier messages. Latest view is paginated.
     const { rows }=await this.db.query(`SELECT m.id,m.sender_name,m.sender_admin_id IS NOT NULL AS is_admin,m.body,m.pinned,m.created_at,
-      (CASE WHEN m.sender_admin_id=$3::uuid OR m.sender_dev_id=$3::uuid THEN true ELSE false END) AS mine,
+      COALESCE(($2='admin' AND m.sender_admin_id=$3::uuid) OR ($2='dev' AND m.sender_dev_id=$3::uuid),false) AS mine,
       COALESCE((SELECT json_agg(json_build_object('id',f.id,'name',f.name,'mime',f.mime,'size',f.size) ORDER BY f.id) FROM dev_inbox_attachments f WHERE f.message_id=m.id),'[]'::json) AS attachments
       FROM dev_inbox_messages m JOIN dev_inbox_conversations c ON c.id=m.conversation_id
       WHERE c.id=$1 AND ${scope('c',2,3)} AND ($4::bigint IS NULL OR m.id ${anchor?'<=':'<'} $4::bigint)
@@ -92,6 +96,7 @@ export class DevInboxService {
       if(!rows[0]) throw new NotFoundException();
       for(const f of files) await client.query('INSERT INTO dev_inbox_attachments(message_id,name,mime,size,content) VALUES($1,$2,$3,$4,$5)',
         [rows[0].id, f.originalname.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,255)||'attachment', f.mimetype.slice(0,120),f.size,f.buffer]);
+      await this.recordEvent(client,id,String(rows[0].id),'message',a);
       return rows[0];
     });
   }
@@ -102,12 +107,71 @@ export class DevInboxService {
     if(!rows[0]) throw new NotFoundException();
     return rows[0];
   }
-  async pin(a: InboxActor,id: string,message: string,pinned: unknown) {
-    this.admin(a); await this.thread(a,id);
-    if(typeof pinned!=='boolean') throw new BadRequestException();
-    const r=await this.db.query('UPDATE dev_inbox_messages SET pinned=$3 WHERE conversation_id=$1 AND id=$2 RETURNING id',[id,msgId(message),pinned]);
-    if(!r.rowCount) throw new NotFoundException();
-    return {ok:true};
+  // Event IDs are assigned in commit order among Dev Inbox writers. The
+  // advisory lock is acquired LAST, so a later committed event cannot skip
+  // an earlier uncommitted ID in a receiver's cursor.
+  private async recordEvent(db: Queryer, conversation:string, message:string, type:'message'|'delete'|'pin', a:InboxActor, pinned:boolean|null=null){
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('dev-inbox-event-order'))");
+    await db.query('INSERT INTO dev_inbox_events(conversation_id,message_id,event_type,actor_key,pinned) VALUES($1,$2,$3,$4,$5)',[conversation,message,type,actorKey(a),pinned]);
+  }
+  async pin(a: InboxActor,id:string,message:string,pinned:unknown) {
+    this.admin(a);validId(id);msgId(message);
+    if(typeof pinned!=='boolean')throw new BadRequestException('Invalid pinned state');
+    return this.db.transaction(async client=>{
+      const r=await client.query(`UPDATE dev_inbox_messages m SET pinned=$4 FROM dev_inbox_conversations c
+        WHERE m.conversation_id=c.id AND c.id=$1 AND m.id=$2 AND c.admin_id=$3 RETURNING m.id`,[id,message,a.id,pinned]);
+      if(!r.rowCount)throw new NotFoundException();
+      await this.recordEvent(client,id,message,'pin',a,pinned);
+      return {ok:true};
+    });
+  }
+  async deleteMessage(a:InboxActor,id:string,message:string){
+    validId(id);msgId(message);
+    // Least privilege: either participant may delete only their own messages.
+    return this.db.transaction(async client=>{
+      const r=await client.query(`DELETE FROM dev_inbox_messages m USING dev_inbox_conversations c
+        WHERE m.conversation_id=c.id AND c.id=$1 AND m.id=$2 AND ${scope('c',3,4)}
+        AND (($3='admin' AND m.sender_admin_id=$4::uuid) OR ($3='dev' AND m.sender_dev_id=$4::uuid)) RETURNING m.id`,[id,message,a.kind,a.id]);
+      if(!r.rowCount)throw new NotFoundException('Message not found or cannot be deleted');
+      await this.recordEvent(client,id,message,'delete',a);
+      return {ok:true};
+    });
+  }
+  async pinned(a:InboxActor,before?:string){
+    const cursor=before?msgId(before):null;
+    const {rows}=await this.db.query(`SELECT c.id AS conversation_id,c.name AS conversation_name,m.id AS message_id,
+      'pinned' AS kind,COALESCE(NULLIF(left(m.body,200),''),(SELECT f.name FROM dev_inbox_attachments f WHERE f.message_id=m.id ORDER BY f.id LIMIT 1),'Attachment') AS title,
+      m.sender_name AS subtitle,m.created_at
+      FROM dev_inbox_messages m JOIN dev_inbox_conversations c ON c.id=m.conversation_id
+      WHERE ${scope('c',1,2)} AND m.pinned AND ($3::bigint IS NULL OR m.id<$3::bigint) ORDER BY m.id DESC LIMIT 101`,[a.kind,a.id,cursor]);
+    return {items:rows.slice(0,100),more:rows.length>100};
+  }
+  async activity(a:InboxActor,after?:string){
+    // Baseline on mount means old messages are silent. Newly authorized
+    // developers never hear backlog created before either active grant.
+    const allowed=`${scope('c',1,2)} AND ($1='admin' OR EXISTS(
+      SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=$2 AND dm.granted_at<=e.created_at)
+      OR EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=c.admin_id AND om.account_id=$2 AND om.granted_at<=e.created_at))`;
+    if(after===undefined){
+      const {rows}=await this.db.query(`SELECT COALESCE(MAX(e.id),0)::text AS cursor FROM dev_inbox_events e JOIN dev_inbox_conversations c ON c.id=e.conversation_id WHERE ${allowed}`,[a.kind,a.id]);
+      return {cursor:rows[0].cursor,events:[],more:false};
+    }
+    const cursor=after==='0'?'0':msgId(after);
+    const {rows}=await this.db.query(`SELECT e.id::text,e.conversation_id,e.message_id::text,e.event_type,e.pinned,
+      (e.event_type='message' AND e.actor_key<>$4) AS incoming
+      FROM dev_inbox_events e JOIN dev_inbox_conversations c ON c.id=e.conversation_id
+      WHERE ${allowed} AND e.id>$3::bigint ORDER BY e.id LIMIT 201`,[a.kind,a.id,cursor,actorKey(a)]);
+    const events=rows.slice(0,200);
+    return {cursor:events.length?events[events.length-1].id:cursor,events,more:rows.length>200};
+  }
+  async preferences(a:InboxActor){
+    const {rows}=await this.db.query('SELECT message_sounds FROM dev_inbox_preferences WHERE actor_key=$1',[actorKey(a)]);
+    return {message_sounds:rows[0]?.message_sounds??true};
+  }
+  async savePreferences(a:InboxActor,sounds:unknown){
+    if(typeof sounds!=='boolean')throw new BadRequestException('Invalid message sounds preference');
+    await this.db.query('INSERT INTO dev_inbox_preferences(actor_key,message_sounds) VALUES($1,$2) ON CONFLICT(actor_key) DO UPDATE SET message_sounds=EXCLUDED.message_sounds',[actorKey(a),sounds]);
+    return {message_sounds:sounds};
   }
   async search(a: InboxActor,q: unknown,filter: string) {
     const query=clean(q??'',200,false);
@@ -124,7 +188,7 @@ export class DevInboxService {
         FROM accessible c JOIN dev_inbox_messages m ON m.conversation_id=c.id JOIN dev_inbox_attachments f ON f.message_id=m.id
         WHERE $4 IN ('all','files') AND position(lower($3) in lower(f.name))>0
         UNION ALL
-        SELECT c.id,c.name,m.id,'pinned',left(m.body,200),'Pinned update',m.created_at
+        SELECT c.id,c.name,m.id,'pinned',COALESCE(NULLIF(left(m.body,200),''),(SELECT f.name FROM dev_inbox_attachments f WHERE f.message_id=m.id ORDER BY f.id LIMIT 1),'Attachment'),'Pinned update',m.created_at
         FROM accessible c JOIN dev_inbox_messages m ON m.conversation_id=c.id
         WHERE $4 IN ('all','pinned') AND m.pinned AND position(lower($3) in lower(m.body))>0
       ) SELECT * FROM results ORDER BY created_at DESC LIMIT 100`,[a.kind,a.id,query,filter]);
@@ -159,19 +223,72 @@ export class DevInboxService {
       RETURNING hits`,[digest(key)]);
     if(rows[0].hits>max) throw new HttpException('Too many attempts. Try again later.',429);
   }
-  async invite(a: InboxActor,id:string,rawEmail:unknown) {
-    this.admin(a); const email=emailOf(rawEmail); const c=await this.thread(a,id);
+  async invite(a:InboxActor,id:string,rawEmail:unknown) {
+    this.admin(a);const c=await this.thread(a,id);
+    return this.sendInvitation(a,id,rawEmail,c.name,false);
+  }
+  async inviteAll(a:InboxActor,rawEmail:unknown){
+    this.admin(a);
+    return this.sendInvitation(a,null,rawEmail,'All Dev Inbox projects',true);
+  }
+  private async sendInvitation(a:InboxActor,id:string|null,rawEmail:unknown,label:string,all:boolean){
+    const email=emailOf(rawEmail);
     await this.throttle('invite:'+a.id,20);
-    const token=randomBytes(32).toString('hex'), hash=digest(token);
-    await this.db.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at) VALUES($1,$2,$3,now()+interval '48 hours')`,[hash,id,email]);
-    // Match the canonical site origin; avoid a host redirect on invitation links.
+    const token=randomBytes(32).toString('hex'),hash=digest(token);
+    await this.db.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at,admin_id,access_scope)
+      VALUES($1,$2,$3,now()+interval '48 hours',$4,$5)`,[hash,id,email,a.id,all?'all':'conversation']);
     const url='https://www.cortexaaicrm.com/dev-inbox#invite='+token;
-    const delivered=await this.mail.sendDevInboxInvitation(email,c.name,url).catch(()=>false);
-    if(!delivered) {
+    const delivered=await this.mail.sendDevInboxInvitation(email,label,url,all).catch(()=>false);
+    if(!delivered){
       await this.db.query('DELETE FROM dev_inbox_invitations WHERE token_hash=$1 AND used_at IS NULL',[hash]);
       throw new ServiceUnavailableException('Invitation email could not be sent. Check email provider configuration.');
     }
     return {ok:true};
+  }
+  async developers(a:InboxActor){
+    this.admin(a);
+    const {rows}=await this.db.query(`SELECT d.id,d.email,m.granted_at,d.active FROM dev_inbox_ongoing_members m
+      JOIN dev_inbox_accounts d ON d.id=m.account_id WHERE m.admin_id=$1 ORDER BY d.email`,[a.id]);
+    return rows;
+  }
+  async revokeDeveloper(a:InboxActor,id:string){
+    this.admin(a);validId(id);
+    return this.db.transaction(async client=>{
+      // Lock/cancel pending all-project invitations BEFORE deleting the grant:
+      // a concurrent acceptance either completes first and is revoked, or fails.
+      await client.query(`DELETE FROM dev_inbox_invitations i USING dev_inbox_accounts d
+        WHERE d.id=$2 AND i.email=d.email AND i.admin_id=$1 AND i.access_scope='all' AND i.used_at IS NULL`,[a.id,id]);
+      const r=await client.query('DELETE FROM dev_inbox_ongoing_members WHERE admin_id=$1 AND account_id=$2 RETURNING account_id',[a.id,id]);
+      if(!r.rowCount)throw new NotFoundException('Ongoing access not found');
+      return {ok:true};
+    });
+  }
+  transcriptionStatus(){return {enabled:!!process.env.OPENAI_API_KEY};}
+  async transcribe(a:InboxActor,target:unknown,conversation:unknown,audio:Express.Multer.File|undefined){
+    if(target==='notes')this.admin(a);
+    else if(target==='chat'&&typeof conversation==='string')await this.thread(a,conversation);
+    else throw new BadRequestException('Invalid transcription target');
+    if(!audio?.buffer||!audio.size||audio.size>8*1024*1024)throw new BadRequestException('Recording is empty or too large (maximum 8 MB)');
+    const mime=audio.mimetype.split(';')[0].toLowerCase();
+    const ext:Record<string,string>={'audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3','audio/x-m4a':'m4a','video/webm':'webm'};
+    if(!ext[mime])throw new BadRequestException('Unsupported recording format');
+    const key=process.env.OPENAI_API_KEY;
+    if(!key)throw new ServiceUnavailableException('Transcription is not configured on the server.');
+    await this.throttle('transcribe:'+actorKey(a),20);
+    const form=new FormData();
+    form.append('file',audio.buffer,{filename:'recording.'+ext[mime],contentType:mime});
+    form.append('model','whisper-1');form.append('response_format','json');
+    try{
+      const result=await axios.post<{text?:string}>('https://api.openai.com/v1/audio/transcriptions',form,{
+        headers:{...form.getHeaders(),Authorization:'Bearer '+key},timeout:45000,maxBodyLength:10*1024*1024,maxContentLength:1024*1024
+      });
+      const text=typeof result.data?.text==='string'?result.data.text.trim().slice(0,30000):'';
+      return {text};
+    }catch(e:any){
+      // Never log raw provider response, audio, transcript or credentials.
+      this.logger.warn('Dev Inbox transcription provider failed: '+(e?.response?.status||e?.code||'unknown'));
+      throw new ServiceUnavailableException('Microphone capture succeeded, but speech-to-text failed. Please retry or check the transcription service configuration.');
+    }
   }
   private async session(db:Queryer,accountId:string) {
     const token='di_'+randomBytes(32).toString('hex');
@@ -193,7 +310,7 @@ export class DevInboxService {
     if(!/^[a-f0-9]{64}$/.test(token)) throw new BadRequestException('Invalid or expired invitation');
     await this.throttle('accept-ip:'+ip,30); await this.throttle('accept-token:'+token,8);
     return this.db.transaction(async client=>{
-      const {rows}=await client.query(`SELECT conversation_id,email FROM dev_inbox_invitations WHERE token_hash=$1 AND email=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,[digest(token),email]);
+      const {rows}=await client.query(`SELECT conversation_id,email,admin_id,access_scope FROM dev_inbox_invitations WHERE token_hash=$1 AND email=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,[digest(token),email]);
       const inv=rows[0]; if(!inv) throw new BadRequestException('Invalid or expired invitation');
       // Different invites for the same email serialize account creation and password checks.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+email]);
@@ -204,7 +321,11 @@ export class DevInboxService {
         passwordOf(password,true);
         account=(await client.query('INSERT INTO dev_inbox_accounts(email,password_hash) VALUES($1,$2) RETURNING id',[email,await bcrypt.hash(password,12)])).rows[0];
       }
-      await client.query('INSERT INTO dev_inbox_members(conversation_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[inv.conversation_id,account.id]);
+      if(inv.access_scope==='all'){
+        await client.query('INSERT INTO dev_inbox_ongoing_members(admin_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[inv.admin_id,account.id]);
+      }else{
+        await client.query('INSERT INTO dev_inbox_members(conversation_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[inv.conversation_id,account.id]);
+      }
       await client.query('UPDATE dev_inbox_invitations SET used_at=now() WHERE token_hash=$1',[digest(token)]);
       return {token:await this.session(client,account.id),conversation_id:inv.conversation_id};
     });

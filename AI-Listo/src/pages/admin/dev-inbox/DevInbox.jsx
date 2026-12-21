@@ -3,6 +3,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { applyHead } from '../../../seo/head';
 import { inboxRequest, getDevToken, setDevToken } from './devInboxApi';
 import useDictation from './useDictation';
+import useMessageSounds from './useMessageSounds';
 import './DevInbox.css';
 
 const tabs=['Chat','Conversations','Project Search','Notes'];
@@ -34,8 +35,18 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
   const [dialog,setDialog]=useState(null),[field,setField]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[loaded,setLoaded]=useState(false);
   const [chatLoading,setChatLoading]=useState(false),[deleteTarget,setDeleteTarget]=useState(null);
   const thread=useRef(null),chatInput=useRef(null),noteInput=useRef(null),fileInput=useRef(null),selectedRef=useRef(selected),requestEpoch=useRef(0),messageSeq=useRef(0),listSeq=useRef(0),olderLoading=useRef(false),loadInFlight=useRef(false),busyRef=useRef(false),lastScroll=useRef('');
-  const dictation=useDictation(setError);
+  const [pinned,setPinned]=useState([]),[pinnedMore,setPinnedMore]=useState(false),[developers,setDevelopers]=useState([]),[inviteScope,setInviteScope]=useState('conversation');
+  const [transcriptionEnabled,setTranscriptionEnabled]=useState(false);
   const req=useCallback((path,opts)=>inboxRequest(mode,path,{...opts,expectedAdminId:mode==='admin'?actor.id:undefined}),[mode,actor.id]);
+  useEffect(()=>{let alive=true;req('/transcription/status').then(v=>{if(alive)setTranscriptionEnabled(!!v.enabled);}).catch(()=>{});return()=>{alive=false;};},[req]);
+  const transcribe=useCallback((target,blob,signal)=>{
+    const form=new FormData();form.append('target',target);
+    if(target==='chat')form.append('conversation_id',selectedRef.current);
+    form.append('audio',blob,'recording.'+(blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm'));
+    return req('/transcribe',{method:'POST',body:form,signal});
+  },[req]);
+  const dictation=useDictation(setError,{enabled:transcriptionEnabled,transcribe});
+  const sound=useMessageSounds(req,actor,setError);
   const active=conversations.find(c=>c.id===selected);
   const activeId=active?.id;
   const dirty=note.title!==saved.title || note.body!==saved.body;
@@ -63,7 +74,9 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
       if(epoch!==requestEpoch.current||seq!==messageSeq.current||id!==selectedRef.current)return;
       setMessages(prev=>{
         if(!poll||!prev.length)return data.messages;
-        const merged=Array.from(new Map([...prev,...data.messages].map(m=>[m.id,m])).values()).sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);
+        const first=data.messages[0]?.id;
+        const retained=prev.filter(m=>data.more&&first&&BigInt(m.id)<BigInt(first));
+        const merged=Array.from(new Map([...retained,...data.messages].map(m=>[m.id,m])).values()).sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1);
         return JSON.stringify(merged)===JSON.stringify(prev)?prev:merged;
       });
       if(!poll){setMore(data.more);setHistorical(data.historical);}
@@ -81,6 +94,61 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
     const timer=setInterval(()=>{if(!historical&&!anchor&&!document.hidden)loadMessages(selected,'',true).catch(fail);},5000);
     return()=>{clearInterval(timer);messageSeq.current++;loadInFlight.current=false;};
   },[tab,selected,activeId,anchor,loadMessages,fail]); // anchor explicitly controls historical mode
+  const pinnedSeq=useRef(0);
+  const accessibleIds=conversations.map(c=>c.id).sort().join(',');
+  const refreshPinned=useCallback(async(before='')=>{
+    const seq=++pinnedSeq.current;const data=await req('/pinned'+(before?'?before='+encodeURIComponent(before):''));
+    if(seq!==pinnedSeq.current)return;
+    if(!Array.isArray(data.items))throw Error('Could not load pinned updates. Update the Dev Inbox backend.');
+    setPinned(prev=>before?Array.from(new Map([...prev,...data.items].map(m=>[m.message_id,m])).values()):data.items);
+    setPinnedMore(data.more);
+  },[req]);
+  useEffect(()=>{if(tab!=='Conversations')return;refreshPinned().catch(fail);return()=>{pinnedSeq.current++;};},[tab,refreshPinned,fail,accessibleIds]);
+  // A single cursor per signed-in inbox; bootstrap is silent, reconnects
+  // continue from the same cursor. Poll even when the document is hidden.
+  const eventHandler=useRef(null);
+  eventHandler.current=events=>{
+    const removed=new Set(events.filter(e=>e.event_type==='delete').map(e=>String(e.message_id)));
+    const updates=new Map(events.filter(e=>e.event_type==='pin').map(e=>[String(e.message_id),e.pinned]));
+    const relevant=events.filter(e=>e.conversation_id===selectedRef.current);
+    if(relevant.some(e=>e.event_type!=='message')){
+      requestEpoch.current++;messageSeq.current++;loadInFlight.current=false;setChatLoading(false);
+      setMessages(prev=>prev.filter(m=>!removed.has(String(m.id))).map(m=>updates.has(String(m.id))?{...m,pinned:updates.get(String(m.id))}:m));
+      if(anchor&&removed.has(anchor)){setAnchor('');setHistorical(false);}
+    }
+    if(removed.size)setResults(prev=>prev.filter(r=>!removed.has(String(r.message_id))));
+    if(tab==='Chat'&&activeId&&relevant.length&&!anchor&&!document.hidden)void loadMessages(activeId,'',true).catch(fail);
+    if(tab==='Conversations'&&events.some(e=>e.event_type!=='message'))void refreshPinned().catch(fail);
+    if(events.length)void refreshList().catch(fail);
+    sound.notify(events.filter(e=>e.event_type==='message'&&e.incoming).length);
+  };
+  useEffect(()=>{
+    let alive=true,inFlight=false,cursor=null;const controller=new AbortController();
+    async function poll(){
+      if(inFlight||!alive)return;inFlight=true;
+      try{
+        let more;
+        do{
+          const data=await req('/activity'+(cursor===null?'':'?after='+encodeURIComponent(cursor)),{signal:controller.signal});
+          if(!alive)return;
+          const events=cursor===null?[]:data.events.filter(e=>BigInt(e.id)>BigInt(cursor));
+          cursor=data.cursor;more=data.more;
+          if(events.length)eventHandler.current?.(events);
+        }while(more&&alive);
+      }catch(e){if(alive&&(e.status===401||e.status===403))fail(e);}
+      finally{inFlight=false;}
+    }
+    void poll();const timer=setInterval(poll,3500);
+    const visible=()=>{if(!document.hidden)void poll();};
+    window.addEventListener('online',poll);document.addEventListener('visibilitychange',visible);
+    return()=>{alive=false;controller.abort();clearInterval(timer);window.removeEventListener('online',poll);document.removeEventListener('visibilitychange',visible);};
+  },[req,fail]);
+  useEffect(()=>{
+    if(loaded&&selected&&!activeId){
+      requestEpoch.current++;messageSeq.current++;loadInFlight.current=false;
+      if(dictation.listening==='chat')dictation.cancel();setMessages([]);setFiles([]);setDraft('');setAnchor('');setHistorical(false);setMore(false);setChatLoading(false);
+    }
+  },[loaded,selected,activeId]);
   // Auto-grow only the composer, not the surrounding page, and keep long
   // drafts scrollable after the maximum height. No manual resize grip.
   useLayoutEffect(()=>{
@@ -142,21 +210,29 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
     try{const blob=await req('/files/'+f.id,{binary:true});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=f.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
     catch(e){fail(e);}
   }
-  async function pin(m){await action(async()=>{await req('/conversations/'+selected+'/messages/'+m.id+'/pin',{method:'PATCH',body:{pinned:!m.pinned}});await loadMessages(selected,anchor);});}
+  async function pin(m){await action(async()=>{await req('/conversations/'+selected+'/messages/'+m.id+'/pin',{method:'PATCH',body:{pinned:!m.pinned}});requestEpoch.current++;messageSeq.current++;loadInFlight.current=false;setMessages(prev=>prev.map(v=>v.id===m.id?{...v,pinned:!m.pinned}:v));setChatLoading(false);});}
   function newNote(){if(busy||dirty&&!window.confirm('Discard unsaved note changes?'))return;dictation.cancel();setNote(blankNote);setSaved(blankNote);setNotice('');noteInput.current?.focus();}
   function selectNote(id){if(dirty&&!window.confirm('Discard unsaved note changes?'))return;dictation.cancel();if(!id){setNote(blankNote);setSaved(blankNote);return;}void action(async()=>{const n=await req('/notes/'+id);setNote(n);setSaved(n);});}
   function saveNote(){if(!note.title.trim()){setError('Enter a note title.');return;}dictation.cancel();void action(async()=>{const n=await req('/notes'+(note.id?'/'+note.id:''),{method:note.id?'PATCH':'POST',body:{title:note.title,body:note.body}});setNote(n);setSaved(n);setNotice('Note saved');await refreshNotes();});}
   async function copyNote(){try{await navigator.clipboard.writeText(note.body);setNotice('Note copied');}catch{noteInput.current?.focus();noteInput.current?.select();setError('Copy is not available in this browser. Text selected; press Ctrl+C or Cmd+C.');}}
   function requestDelete(kind,target){
-    if(!admin||busyRef.current||!target?.id)return;
+    if(busyRef.current||!target?.id||(kind==='message'?!target.mine:!admin))return;
     dictation.cancel();setError('');setNotice('');
-    setDeleteTarget({kind,id:target.id,name:kind==='note'?(saved.title||target.title):target.name});
+    setDeleteTarget({kind,id:target.id,conversationId:selected,name:kind==='note'?(saved.title||target.title):target.name});
   }
   async function confirmDelete(){
-    if(!admin||!deleteTarget||busyRef.current)return;
+    if(!deleteTarget||busyRef.current||(!admin&&deleteTarget.kind!=='message'))return;
     const {kind,id}=deleteTarget;
     await action(async()=>{
-      if(kind==='note'){
+      if(kind==='message'){
+        const conversationId=deleteTarget.conversationId;
+        await req('/conversations/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(id),{method:'DELETE'});
+        requestEpoch.current++;messageSeq.current++;loadInFlight.current=false;setChatLoading(false);
+        if(selectedRef.current===conversationId){setMessages(prev=>prev.filter(m=>m.id!==id));if(String(id)===anchor){setAnchor('');setHistorical(false);}}
+        setPinned(prev=>prev.filter(m=>String(m.message_id)!==String(id)));
+        setResults(prev=>prev.filter(m=>String(m.message_id)!==String(id)));
+        setNotice('Message deleted');
+      }else if(kind==='note'){
         await req('/notes/'+encodeURIComponent(id),{method:'DELETE'});
         setNotes(prev=>prev.filter(n=>n.id!==id));
         if(note.id===id){setNote(blankNote);setSaved(blankNote);}
@@ -178,22 +254,25 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
       // original item and editor intact and displays the error in the dialog.
       setDeleteTarget(null);
       if(kind==='conversation')refreshList().catch(fail);
-      else refreshNotes().catch(fail);
+      else if(kind==='note')refreshNotes().catch(fail);
+      else refreshList().catch(fail);
     });
   }
-  const mic=(target,append)=> <button type="button" className={'di-icon di-mic '+(dictation.listening===target?'is-listening':'')} aria-label={dictation.listening===target?'Stop dictation':'Start dictation'} title={dictation.listening===target?'Stop dictation':'Start dictation'} aria-pressed={dictation.listening===target} disabled={busy} onClick={()=>dictation.toggle(target,append)}><Icon name="mic" size={25}/></button>;
-  const draftAppend=t=>setDraft(v=>v+(v&&!/\s$/.test(v)?' ':'')+t);
-  const noteAppend=t=>setNote(n=>({...n,body:n.body+(n.body&&!/\s$/.test(n.body)?' ':'')+t}));
-  const openModal=type=>{setField('');setDialog(type);setError('');setNotice('');};
+  const mic=(target,append)=> <button type="button" className={'di-icon di-mic '+(dictation.listening===target?'is-listening':'')} aria-label={dictation.listening===target?'Stop dictation':'Start dictation'} title={dictation.listening===target?'Stop dictation':'Start dictation'} aria-pressed={dictation.listening===target} disabled={busy||dictation.phase==='transcribing'} onClick={()=>dictation.toggle(target,append)}><Icon name="mic" size={25}/></button>;
+  const draftAppend=t=>setDraft(v=>(v+(v&&!/\s$/.test(v)?' ':'')+t).slice(0,30000));
+  const noteAppend=t=>setNote(n=>({...n,body:(n.body+(n.body&&!/\s$/.test(n.body)?' ':'')+t).slice(0,100000)}));
+  const openModal=type=>{setField('');setDialog(type);setError('');setNotice('');setInviteScope(active?'conversation':'all');if(type==='manage'){setDevelopers([]);void action(async()=>setDevelopers(await req('/developers')));}};
+  const revokeDeveloper=d=>{if(!window.confirm('Revoke ongoing access for '+d.email+'? Separate conversation invitations remain active.'))return;void action(async()=>{await req('/developers/'+encodeURIComponent(d.id),{method:'DELETE'});setDevelopers(prev=>prev.filter(v=>v.id!==d.id));});};
+  const dictationStatus=()=>dictation.phase==='transcribing'?'Converting speech to text…':dictation.phase==='capture'?'Starting microphone…':'● Listening… '+dictation.interim;
   const submitDialog=e=>{e.preventDefault();void action(async()=>{
-    if(dialog==='invite'){await req('/conversations/'+selected+'/invite',{method:'POST',body:{email:field}});setNotice('Invitation sent. Ask the developer to open the email link to activate their Dev Inbox access.');}
+    if(dialog==='invite'){await req(inviteScope==='all'?'/developers/invite':'/conversations/'+selected+'/invite',{method:'POST',body:{email:field}});setNotice('Invitation sent. Ask the developer to open the email link to activate their Dev Inbox access.');}
     else{if((draft.trim()||files.length)&&!window.confirm('Discard the unsent message and attachments?'))return;
       const c=await req('/conversations',{method:'POST',body:{name:field}});setConversations(prev=>[c,...prev]);dictation.cancel();requestEpoch.current++;selectedRef.current=c.id;setSelected(c.id);setMessages([]);setDraft('');setFiles([]);setAnchor('');setHistorical(false);setTab('Chat');await refreshList();}
     setDialog(null);
   });};
   return <section className={'di-root '+(admin?'':'di-standalone')} data-di-tab={tab}>
-    <header className="di-header"><h1>Dev Inbox</h1>{admin?<button className="di-btn di-outline" disabled={!active||busy} title={!active?'Create or select a conversation first':'Invite a developer to this conversation'} onClick={()=>openModal('invite')}>Invite Dev</button>:<button className="di-btn di-outline" onClick={()=>onLogout?.()}>Sign out</button>}</header>
-    <nav className="di-tabs" aria-label="Dev Inbox sections">{tabs.filter(t=>admin||t!=='Notes').map(t=><button key={t} type="button" disabled={busy} aria-current={tab===t?'page':undefined} className={tab===t?'active':''} onClick={()=>changeTab(t)}>{t}</button>)}</nav>
+    <header className="di-header"><h1>Dev Inbox</h1><div className="di-header-tools"><button type="button" className="di-sound-toggle" role="switch" aria-checked={sound.enabled} aria-label="Message sounds" onClick={sound.toggle}><span className={'di-switch '+(sound.enabled?'on':'')} aria-hidden="true"/><span>Message sounds</span></button>{admin?<button className="di-btn di-outline" disabled={busy} onClick={()=>openModal('manage')}>Manage Developers</button>:<button className="di-btn di-outline" onClick={()=>onLogout?.()}>Sign out</button>}</div></header>
+    <nav className="di-tabs" aria-label="Dev Inbox sections"><div className="di-tab-items">{tabs.filter(t=>admin||t!=='Notes').map(t=><button key={t} type="button" disabled={busy} aria-current={tab===t?'page':undefined} className={tab===t?'active':''} onClick={()=>changeTab(t)}>{t}</button>)}</div>{admin&&<button className="di-btn di-outline di-invite" disabled={busy} onClick={()=>openModal('invite')}>Invite Dev</button>}</nav>
     {error&&!dialog&&!deleteTarget&&<div role="alert" className="di-alert">{error}<button className="di-icon" onClick={()=>setError('')} aria-label="Dismiss"><Icon name="close"/></button></div>}
     {notice&&<div role="status" className="di-notice">{notice}</div>}
     {tab==='Chat'&&<article className="di-panel di-chat">
@@ -204,14 +283,14 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
           {more&&<button className="di-history" onClick={older}>Load earlier messages</button>}
           {chatLoading&&!messages.length?<p className="di-empty">Loading messages…</p>:!messages.length?<p className="di-empty">Start the conversation with a message.</p>:messages.map(m=><div key={m.id} id={'di-message-'+m.id} className={'di-message '+(String(m.id)===anchor?'di-highlight':'')}>
             <span className={'di-avatar '+(m.is_admin?'':'dark')}>{(m.sender_name||'?').charAt(0).toUpperCase()}</span>
-            <div className="di-msg-content"><div className="di-meta"><strong>{m.sender_name}</strong><time dateTime={m.created_at}>{fmtTime(m.created_at)}</time>{m.pinned&&<span className="di-pinned"><Icon name="pin" size={15}/> Pinned</span>}{admin&&<button className="di-icon di-pin" aria-label={m.pinned?'Unpin message':'Pin message'} onClick={()=>pin(m)} disabled={busy}><Icon name="pin" size={16}/></button>}</div>
+            <div className="di-msg-content"><div className="di-meta"><strong>{m.sender_name}</strong><time dateTime={m.created_at}>{fmtTime(m.created_at)}</time>{m.pinned&&<span className="di-pinned"><Icon name="pin" size={15}/> Pinned</span>}<span className="di-message-actions">{admin&&<button className="di-icon di-pin" aria-label={m.pinned?'Unpin message':'Pin message'} title={m.pinned?'Unpin message':'Pin message'} onClick={()=>pin(m)} disabled={busy}><Icon name="pin" size={16}/></button>}{m.mine&&<button type="button" className="di-icon di-trash di-message-delete" title="Delete message" aria-label="Delete message" disabled={busy} onClick={()=>requestDelete('message',m)}><Icon name="trash" size={17}/></button>}</span></div>
               {m.body&&<p className="di-message-body">{m.body}</p>}{m.attachments?.map(f=><button key={f.id} className="di-file" onClick={()=>download(f)} title="Download shared file"><span className={'di-file-icon '+(/\.pdf$/i.test(f.name)?'pdf':'')} >{/\.pdf$/i.test(f.name)?'PDF':<Icon name="file"/>}</span><span>{f.name}<small>{fmtSize(f.size)}</small></span><Icon name="download"/></button>)}</div>
           </div>)}
         </>}
       </div>
       {active&&<div className="di-compose">
         {!!files.length&&<div className="di-previews">{files.map((f,i)=><FilePreview key={f.name+i} file={f} onRemove={()=>setFiles(v=>v.filter((_,n)=>n!==i))}/>)}</div>}
-        {dictation.listening==='chat'&&<div className="di-live" role="status">● Listening… {dictation.interim}</div>}
+        {dictation.listening==='chat'&&<div className="di-live" role="status">{dictationStatus()}</div>}
         <div className="di-compose-row"><input type="file" ref={fileInput} multiple hidden onChange={e=>{attach(e.target.files);e.target.value='';}}/><button type="button" className="di-attach" aria-label="Attach files" title="Attach files" disabled={busy} onClick={()=>fileInput.current.click()}><Icon name="clip" size={23}/></button>
           <textarea ref={chatInput} rows={1} aria-label="Message" placeholder="Type a message..." value={draft} maxLength={30000} disabled={busy} onChange={e=>setDraft(e.target.value)} onPaste={e=>{const f=Array.from(e.clipboardData.files||[]);if(f.length){attach(f);if(!e.clipboardData.getData('text/plain'))e.preventDefault();}}}/>
           {mic('chat',draftAppend)}<button className="di-btn di-primary" disabled={busy||!!dictation.listening||(!draft.trim()&&!files.length)} onClick={send}>{busy?'Sending…':'Send'}</button></div>
@@ -221,27 +300,29 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
       <div className="di-list-tools">{admin&&<button className="di-btn di-primary" disabled={busy} onClick={()=>openModal('new')}>New conversation</button>}<label className="di-search di-thread-search"><Icon name="search"/><input aria-label="Search conversations" placeholder="Search conversations..." value={conversationQuery} onChange={e=>setConversationQuery(e.target.value)}/></label></div>
       <div className="di-list">{conversations.filter(c=>c.name.toLowerCase().includes(conversationQuery.toLowerCase())).map(c=><div key={c.id} className={'di-conversation'+(admin?' has-delete':'')}><button type="button" className="di-conversation-open" disabled={busy} onClick={()=>openThread(c.id)}><span className={'di-dot '+(c.unread?'unread':'')} aria-label={c.unread?'Unread':''}/><span className={'di-avatar '+(c.unread?'':'dark')}>{c.name.charAt(0).toUpperCase()}</span><span className="di-conversation-text"><strong>{c.name}</strong><span>{c.last_message||'No messages yet'}</span></span><time>{fmtTime(c.last_at||c.created_at)}</time><Icon name="chevron"/></button>{admin&&<button type="button" className="di-icon di-trash di-conversation-delete" aria-label={'Delete conversation: '+c.name} title="Delete conversation" disabled={busy} onClick={()=>requestDelete('conversation',c)}><Icon name="trash" size={18}/></button>}</div>)}
       {!conversations.filter(c=>c.name.toLowerCase().includes(conversationQuery.toLowerCase())).length&&<p className="di-empty">{loaded?'No conversations found.':'Loading conversations…'}</p>}</div>
+      <section className="di-pinned-updates"><h2>Pinned Updates</h2><div className="di-results">{pinned.filter(r=>conversations.some(c=>c.id===r.conversation_id)).map(r=><button type="button" className="di-result" key={r.message_id} onClick={()=>openThread(r.conversation_id,r.message_id)}><span className="di-avatar"><Icon name="pin" size={22}/></span><span className="di-result-text"><small>{r.conversation_name}</small><strong>{r.title}</strong><span>{r.subtitle}</span></span><Icon name="chevron"/></button>)}{!pinned.filter(r=>conversations.some(c=>c.id===r.conversation_id)).length&&<p className="di-empty">No pinned updates yet.</p>}{pinnedMore&&pinned.length>0&&<button className="di-history" onClick={()=>refreshPinned(pinned.at(-1).message_id).catch(fail)}>Load more pinned updates</button>}</div></section>
     </article>}
     {tab==='Project Search'&&<article className="di-panel di-search-panel"><label className="di-search"><Icon name="search" size={25}/><input aria-label="Search projects" placeholder="Search messages, files and pinned updates..." value={query} maxLength={200} onChange={e=>setQuery(e.target.value)}/>{query&&<button className="di-icon" aria-label="Clear search" onClick={()=>setQuery('')}><Icon name="close"/></button>}</label>
       <div className="di-filters">{filters.map(([key,label])=><button type="button" className={filter===key?'active':''} aria-pressed={filter===key} key={key} onClick={()=>setFilter(key)}>{key!=='all'&&<Icon name={key==='pinned'?'pin':key==='files'?'file':'messages'}/>} {label}</button>)}</div>
-      <div className="di-results">{!query.trim()?<p className="di-empty">Search across your conversations.</p>:searching?<p className="di-empty">Searching…</p>:results.length?results.map((r,i)=><button className="di-result" key={r.message_id+r.kind+i} onClick={()=>openThread(r.conversation_id,r.message_id)}><span className="di-avatar"><Icon name={r.kind==='pinned'?'pin':r.kind==='files'?'file':'messages'} size={24}/></span><span className="di-result-text"><small>{r.conversation_name}</small><strong>{r.title}</strong><span>{r.subtitle}</span></span><Icon name={r.kind==='pinned'?'pin':r.kind==='files'?'file':'messages'} size={24}/></button>):<p className="di-empty">No results found.</p>}</div>
+      <div className="di-results">{!query.trim()?<p className="di-empty">Search across your conversations.</p>:searching?<p className="di-empty">Searching…</p>:results.some(r=>conversations.some(c=>c.id===r.conversation_id))?results.filter(r=>conversations.some(c=>c.id===r.conversation_id)).map((r,i)=><button className="di-result" key={r.message_id+r.kind+i} onClick={()=>openThread(r.conversation_id,r.message_id)}><span className="di-avatar"><Icon name={r.kind==='pinned'?'pin':r.kind==='files'?'file':'messages'} size={24}/></span><span className="di-result-text"><small>{r.conversation_name}</small><strong>{r.title}</strong><span>{r.subtitle}</span></span><Icon name={r.kind==='pinned'?'pin':r.kind==='files'?'file':'messages'} size={24}/></button>):<p className="di-empty">No results found.</p>}</div>
     </article>}
     {admin&&tab==='Notes'&&<article className="di-panel di-notes"><div className="di-note-toolbar"><div className="di-note-left"><label htmlFor="di-saved-notes">Saved notes</label><select id="di-saved-notes" disabled={busy} value={note.id} onChange={e=>selectNote(e.target.value)}><option value="">Select a saved note</option>{notes.map(n=><option key={n.id} value={n.id}>{n.title}</option>)}</select><button className="di-btn di-outline" disabled={busy} onClick={newNote}><Icon name="plus"/> New note</button></div><div className="di-note-right"><button type="button" className="di-icon di-trash" aria-label="Delete note" title="Delete note" disabled={busy||!note.id} onClick={()=>requestDelete('note',note)}><Icon name="trash" size={18}/></button><button className="di-icon" title="Copy note" aria-label="Copy note" onClick={copyNote}><Icon name="copy" size={27}/></button><button className="di-btn di-primary" disabled={busy||!!dictation.listening} onClick={saveNote}>Save note</button></div></div>
       <input className="di-note-title" aria-label="Note title" placeholder="Note title" maxLength={150} disabled={busy} value={note.title} onChange={e=>setNote(n=>({...n,title:e.target.value}))}/>
       <textarea className="di-note-body" ref={noteInput} aria-label="Note text" placeholder="Type or paste your note..." maxLength={100000} disabled={busy} value={note.body} onChange={e=>setNote(n=>({...n,body:e.target.value}))}/>
-      {dictation.listening==='notes'&&<div className="di-live" role="status">● Listening… {dictation.interim}</div>}
+      {dictation.listening==='notes'&&<div className="di-live" role="status">{dictationStatus()}</div>}
       <div className="di-note-footer"><button className="di-type" onClick={()=>noteInput.current?.focus()}><Icon name="keyboard" size={27}/> Type</button>{mic('notes',noteAppend)}</div>
     </article>}
-    {deleteTarget&&<Modal title={deleteTarget.kind==='note'?'Delete note':'Delete conversation'} busy={busy} onClose={()=>setDeleteTarget(null)}>
+    {deleteTarget&&<Modal title={deleteTarget.kind==='message'?'Delete this message?':deleteTarget.kind==='note'?'Delete note':'Delete conversation'} busy={busy} onClose={()=>setDeleteTarget(null)}>
       <div className="di-delete-confirm">
-        <p>Delete <strong>{deleteTarget.name}</strong>?</p>
-        <p>{deleteTarget.kind==='note'?'This permanently deletes the saved note and any unsaved edits.':'This permanently deletes the conversation, messages, files and invitations for everyone in this thread. Developer accounts and other conversations are not deleted.'}</p>
+        {deleteTarget.kind!=='message'&&<p>Delete <strong>{deleteTarget.name}</strong>?</p>}
+        <p>{deleteTarget.kind==='message'?'This message will be removed for both participants.':deleteTarget.kind==='note'?'This permanently deletes the saved note and any unsaved edits.':'This permanently deletes the conversation, messages, files and invitations for everyone in this thread. Developer accounts and other conversations are not deleted.'}</p>
         {error&&<p role="alert" className="di-form-error">{error}</p>}
-        <div className="di-modal-actions"><button type="button" className="di-btn di-outline" disabled={busy} autoFocus onClick={()=>setDeleteTarget(null)}>Cancel</button><button type="button" className="di-btn di-danger" disabled={busy} onClick={()=>void confirmDelete()}>{busy?'Deleting…':'Delete'}</button></div>
+        <div className="di-modal-actions"><button type="button" className="di-btn di-outline" disabled={busy} autoFocus onClick={()=>setDeleteTarget(null)}>Cancel</button><button type="button" className="di-btn di-danger" disabled={busy} onClick={()=>void confirmDelete()}>{busy?'Deleting…':deleteTarget.kind==='message'?'Delete message':'Delete'}</button></div>
       </div>
     </Modal>}
-    {dialog&&<Modal title={dialog==='invite'?'Invite Dev':'New conversation'} busy={busy} onClose={()=>setDialog(null)}><form onSubmit={submitDialog}>
-      {dialog==='invite'?<><p>Invite someone to join this conversation in Dev Inbox.</p><label>Conversation</label><div className="di-readonly">{active?.name}</div><label htmlFor="di-modal-field">Email address</label><input id="di-modal-field" autoFocus required type="email" placeholder="name@company.com" maxLength={254} value={field} onChange={e=>setField(e.target.value)} disabled={busy}/><small>The email includes a one-time link valid for 48 hours. First-time developers create a separate Dev Inbox password; access is limited to this conversation.</small></>:<><label htmlFor="di-modal-field">Conversation name</label><input id="di-modal-field" autoFocus required maxLength={150} placeholder="Landing Page Updates" value={field} onChange={e=>setField(e.target.value)} disabled={busy}/></>}
+    {dialog==='manage'&&<Modal title="Manage Developers" busy={busy} onClose={()=>setDialog(null)}><div className="di-manage"><p>Developers with ongoing access to your existing and future Dev Inbox conversations.</p>{busy&&!developers.length?<p>Loading…</p>:!developers.length?<p>No developers with ongoing access.</p>:developers.map(d=><div className="di-developer-row" key={d.id}><span>{d.email}<small>Granted {new Date(d.granted_at).toLocaleDateString()}</small></span><button className="di-btn di-outline" disabled={busy} onClick={()=>revokeDeveloper(d)}>Revoke</button></div>)}<small>Revoking ongoing access does not remove separately invited conversations.</small>{error&&<p className="di-form-error" role="alert">{error}</p>}<div className="di-modal-actions"><button className="di-btn di-outline" disabled={busy} onClick={()=>setDialog(null)}>Done</button></div></div></Modal>}
+    {dialog&&dialog!=='manage'&&<Modal title={dialog==='invite'?'Invite Dev':'New conversation'} busy={busy} onClose={()=>setDialog(null)}><form onSubmit={submitDialog}>
+      {dialog==='invite'?<><p>Choose what the developer can access.</p><fieldset className="di-invite-scope"><legend>Access</legend><label><input type="radio" name="invite-scope" value="conversation" checked={inviteScope==='conversation'} disabled={!active||busy} onChange={()=>setInviteScope('conversation')}/><span><strong>This conversation</strong><small>{active?.name||'Select a conversation first'}</small></span></label><label><input type="radio" name="invite-scope" value="all" checked={inviteScope==='all'} disabled={busy} onChange={()=>setInviteScope('all')}/><span><strong>All Dev Inbox projects</strong><small>Your existing and future conversations only.</small></span></label></fieldset><label htmlFor="di-modal-field">Email address</label><input id="di-modal-field" autoFocus required type="email" placeholder="name@company.com" maxLength={254} value={field} onChange={e=>setField(e.target.value)} disabled={busy}/><small>The email includes a one-time link valid for 48 hours. First-time developers create a separate Dev Inbox password. CRM and private Notes are never included.</small></>:<><label htmlFor="di-modal-field">Conversation name</label><input id="di-modal-field" autoFocus required maxLength={150} placeholder="Landing Page Updates" value={field} onChange={e=>setField(e.target.value)} disabled={busy}/></>}
       {error&&<p className="di-form-error" role="alert">{error}</p>}<div className="di-modal-actions"><button type="button" className="di-btn di-outline" disabled={busy} onClick={()=>setDialog(null)}>Cancel</button><button className="di-btn di-primary" disabled={busy||!field.trim()} type="submit">{busy?'Please wait…':dialog==='invite'?'Send invitation':'Create conversation'}</button></div></form></Modal>}
   </section>;
 }

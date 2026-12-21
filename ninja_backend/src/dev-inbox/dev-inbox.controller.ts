@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Header, Headers, Param, Patch, Post, Query, Req, Res, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Delete, Get, Header, Headers, Param, Patch, Post, Query, Req, Res, UploadedFile, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Request,Response } from 'express';
 import { DevInboxGuard, InboxActor } from './dev-inbox.guard';
@@ -31,12 +31,35 @@ export class DevInboxController {
   @Get('conversations/:id/messages') @Header('Cache-Control','no-store')
   messages(@Req() r:InboxRequest,@Param('id') id:string,@Query('before') before?:string,@Query('around') around?:string) {return this.service.messages(r.inboxActor,id,before,around);}
   @Post('conversations/:id/messages')
-  @UseInterceptors(FilesInterceptor('files',3,{storage:memoryStorage(),limits:{fileSize:8*1024*1024,files:3,fields:1,fieldSize:120000,parts:4}}))
+  @UseInterceptors(FilesInterceptor('files',3,{storage:memoryStorage(),limits:{fileSize:8*1024*1024,files:3,fields:1,fieldSize:120000,parts:5}}))
   post(@Req() r:InboxRequest,@Param('id') id:string,@Body('body') body:unknown,@UploadedFiles() files:Express.Multer.File[]) {return this.service.post(r.inboxActor,id,body,files||[]);}
   @Post('conversations/:id/read')
   read(@Req() r:InboxRequest,@Param('id') id:string,@Body('last') last:string) {return this.service.read(r.inboxActor,id,last);}
   @Patch('conversations/:id/messages/:message/pin')
   pin(@Req() r:InboxRequest,@Param('id') id:string,@Param('message') message:string,@Body('pinned') pinned:unknown) {return this.service.pin(r.inboxActor,id,message,pinned);}
+  @Delete('conversations/:id/messages/:message')
+  removeMessage(@Req() r:InboxRequest,@Param('id') id:string,@Param('message') message:string){return this.service.deleteMessage(r.inboxActor,id,message);}
+  @Get('pinned') @Header('Cache-Control','no-store')
+  pinned(@Req() r:InboxRequest,@Query('before') before?:string){return this.service.pinned(r.inboxActor,before);}
+  @Get('activity') @Header('Cache-Control','no-store')
+  activity(@Req() r:InboxRequest,@Query('after') after?:string){return this.service.activity(r.inboxActor,after);}
+  @Get('preferences') @Header('Cache-Control','no-store')
+  preferences(@Req() r:InboxRequest){return this.service.preferences(r.inboxActor);}
+  @Patch('preferences')
+  savePreferences(@Req() r:InboxRequest,@Body('message_sounds') value:unknown){return this.service.savePreferences(r.inboxActor,value);}
+  @Post('developers/invite')
+  inviteAll(@Req() r:InboxRequest,@Body('email') email:unknown){return this.service.inviteAll(r.inboxActor,email);}
+  @Get('developers') @Header('Cache-Control','no-store')
+  developers(@Req() r:InboxRequest){return this.service.developers(r.inboxActor);}
+  @Delete('developers/:id')
+  revokeDeveloper(@Req() r:InboxRequest,@Param('id') id:string){return this.service.revokeDeveloper(r.inboxActor,id);}
+  @Get('transcription/status') @Header('Cache-Control','no-store')
+  transcriptionStatus(){return this.service.transcriptionStatus();}
+  @Post('transcribe') @Header('Cache-Control','no-store')
+  @UseInterceptors(FileInterceptor('audio',{storage:memoryStorage(),limits:{fileSize:8*1024*1024,files:1,fields:2,fieldSize:128,parts:4}}))
+  transcribe(@Req() r:InboxRequest,@Body('target') target:unknown,@Body('conversation_id') conversation:unknown,@UploadedFile() audio?:Express.Multer.File){
+    return this.service.transcribe(r.inboxActor,target,conversation,audio);
+  }
   @Get('files/:id')
   async file(@Req() r:InboxRequest,@Param('id') id:string,@Res() res:Response) {
     const f=await this.service.file(r.inboxActor,id);
