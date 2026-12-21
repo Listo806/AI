@@ -1,5 +1,5 @@
 /* Scoped to Dev Inbox; no stylesheet changes to other CRM screens. */
-.di-root{--di-bg:#F6F8FC;--di-white:#fff;--di-ink:#101b3f;--di-muted:#64728c;--di-line:#dbe2ef;--di-input:#c4cfe0;--di-primary:#0755f9;--di-pale:#deedff;background:var(--di-bg);color:var(--di-ink);min-height:calc(100vh - 80px);padding:22px 18px 24px;font-family:inherit;font-size:15px;line-height:1.45;box-sizing:border-box;color-scheme:light}
+.di-root{--di-bg:#F6F8FC;--di-white:#fff;--di-ink:#101b3f;--di-muted:#64728c;--di-line:#dbe2ef;--di-input:#c4cfe0;--di-primary:#0755f9;--di-pale:#deedff;background:var(--di-bg);color:var(--di-ink);min-height:calc(100vh - 80px);padding:22px 18px 24px!important;font-family:inherit;font-size:15px;line-height:1.45;box-sizing:border-box;color-scheme:light}
 .di-root *{box-sizing:border-box}
 .di-root button,.di-root input,.di-root textarea,.di-root select,.di-modal button,.di-modal input{font:inherit;letter-spacing:normal}
 .di-root button,.di-modal button{cursor:pointer}
@@ -97,7 +97,7 @@
 .di-modal{--di-ink:#101b3f;--di-muted:#64728c;--di-input:#c4cfe0;--di-primary:#0755f9;color:var(--di-ink);background:#fff;border:1px solid #dbe2ef;border-radius:14px;padding:20px;width:min(425px,calc(100% - 30px));max-height:calc(100dvh - 30px);overflow:auto;margin:auto;box-shadow:0 15px 45px #0b1d4133;font-family:inherit;font-size:15px}
 .di-modal::backdrop{background:#13213b29}
 .di-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.di-modal form{display:flex;flex-direction:column;gap:8px}
+.di-modal form{display:flex;flex-direction:column;gap:8px;text-align: left;}
 .di-modal p{margin:0 0 5px}
 .di-modal label{color:var(--di-muted);font-size:14px}
 .di-readonly{background:#f2f4f8;border-radius:8px;padding:10px 12px;font-weight:600;margin-bottom:6px;overflow-wrap:anywhere}
@@ -150,4 +150,4 @@
  .di-note-body{min-height:240px}
 }
 .crm-root .crm-main>.crm-content.di-crm-content{padding:0;background:#F6F8FC!important}
-.di-crm-content .di-root h1,.di-crm-content .di-root h2{color:var(--di-ink)}
+.di-crm-content .di-root h1,.di-crm-content .di-root h2{color:var(--di-ink);text-align: left;}
