@@ -54,6 +54,26 @@ export async function requireFreshE2eAccount(c:PoolClient,userId:string,teamId:s
   if(!r||r.occupied) throw new ConflictException('E2E blocked: test account requires no prior payment or active subscription');
 }
 
+// Existing CRM plans seeded by migration 159 use category "core"; Admin
+// accepts "ai_crm" as a legacy Agentic CRM category. Only the exact requested
+// base tier and CRM-enabled legacy row are accepted; no catalog mutation.
+// Modern agentic_crm rows retain the explicit operator-selected UUID contract.
+const legacyCrmNames:Record<string,string[]> = {
+  solo:['solo','solo plan'],
+  business:['business','business plan','business (3 users)'],
+  scale:['scale','scale plan','scale (5 users)']
+};
+export async function findDatafastE2ePlan(c:Queryable,id:string,plan:string) {
+  const aliases=legacyCrmNames[plan];
+  if(!aliases||!UUID.test(id||'')) return null;
+  const q=(await c.query(`SELECT id,seat_limit FROM subscription_plans
+    WHERE id=$1 AND is_active=true AND deleted_at IS NULL AND plan_kind='base'
+      AND (plan_category='agentic_crm' OR
+        (LOWER(TRIM(plan_category)) IN ('core','ai_crm')
+         AND crm_access IS TRUE AND LOWER(TRIM(name))=ANY($2::text[])))`,[id,aliases])).rows[0];
+  return q||null;
+}
+
 /** Freeze the plan/team at checkout, never from a callback or the browser. */
 export async function quoteE2e(c:PoolClient,userId:string,teamId:string,plan:string) {
   const run=await requireE2eRun(c);
@@ -61,7 +81,7 @@ export async function quoteE2e(c:PoolClient,userId:string,teamId:string,plan:str
   await requireFreshE2eAccount(c,userId,teamId);
   const id=process.env[`DATAFAST_E2E_PLAN_${plan.toUpperCase()}_ID`];
   if(!UUID.test(id||'')) throw new ServiceUnavailableException('E2E blocked: test plan mapping not configured');
-  const q=(await c.query("SELECT id,seat_limit FROM subscription_plans WHERE id=$1 AND is_active=true AND deleted_at IS NULL AND plan_category='agentic_crm' AND plan_kind='base'",[id])).rows[0];
+  const q=await findDatafastE2ePlan(c,id,plan);
   if(!q||!Number.isSafeInteger(Number(q.seat_limit))||Number(q.seat_limit)<=0) throw new ServiceUnavailableException('E2E blocked: test plan unavailable');
   return {run,teamId,planId:q.id,seats:Number(q.seat_limit)};
 }

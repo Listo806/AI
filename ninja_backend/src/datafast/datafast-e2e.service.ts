@@ -2,7 +2,7 @@ import { Injectable, ConflictException, NotFoundException } from '@nestjs/common
 import { AnalyticsService } from '../analytics/analytics.service';
 import { DatabaseService } from '../database/database.service';
 import { approvedDatafastCode } from './datafast-result.util';
-import { requireE2eRun, requireE2eAccount, requireFreshE2eAccount, UUID } from './datafast-e2e-guard';
+import { requireE2eRun, requireE2eAccount, requireFreshE2eAccount, findDatafastE2ePlan, UUID } from './datafast-e2e-guard';
 import { writeDatafastSubscription } from './datafast-activation-write';
 
 @Injectable()
@@ -35,7 +35,7 @@ export class DatafastE2eService {
       }
       if(o.subscription_id) throw new ConflictException('E2E order already linked; reconciliation required');
       await requireFreshE2eAccount(c,userId,u.team_id);
-      const plan=(await c.query("SELECT seat_limit FROM subscription_plans WHERE id=$1 AND is_active=true AND deleted_at IS NULL AND plan_category='agentic_crm' AND plan_kind='base'",[o.quoted_plan_id])).rows[0];
+      const plan=await findDatafastE2ePlan(c,o.quoted_plan_id,o.plan_key);
       if(!plan||Number(plan.seat_limit)!==Number(o.quoted_seat_limit)) throw new ConflictException('E2E test plan changed');
       const result=await writeDatafastSubscription(c,userId,o,u.team_id,o.quoted_plan_id);
       // The stage account is pre-verified. Keep user-facing billing and account
