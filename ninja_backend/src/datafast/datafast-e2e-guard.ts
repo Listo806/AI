@@ -5,20 +5,26 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export function e2eEnabled(): boolean { return process.env.DATAFAST_E2E_ENABLED === 'true'; }
 
 type Queryable = {query: (sql:string,params?:any[])=>Promise<any>};
-/** Require explicit environment flags AND a dedicated physically separate database AND
- * an operator-provisioned run marker. No marker is created by the migration. */
+/** Require explicit sandbox-only flags, the exact test database, and an
+ * operator-provisioned run marker. An existing, nonstandard DB name is permitted
+ * only with explicit env opt-in AND a TEST-ONLY marker in that very database.
+ * No marker is created by the migration; never use this mode on production data. */
 export async function requireE2eRun(db: Queryable): Promise<string> {
   const run=process.env.DATAFAST_E2E_RUN_ID||'', name=process.env.DATAFAST_E2E_DB_NAME||'';
+  const dedicated=/^cortexa_datafast_e2e_[a-z0-9_]+$/.test(name);
+  const existingTestOnly=!dedicated && process.env.DATAFAST_E2E_ALLOW_EXISTING_TEST_DB==='true' && /^[a-z0-9_]{1,63}$/.test(name);
   if (!e2eEnabled() || process.env.DATAFAST_ENV!=='sandbox' ||
       process.env.DATAFAST_ENABLED!=='true' || process.env.DATAFAST_PHASE1_ENABLED!=='true' ||
-      !UUID.test(run) || !/^cortexa_datafast_e2e_[a-z0-9_]+$/.test(name) ||
+      !UUID.test(run) || !(dedicated || existingTestOnly) ||
       ['DATAFAST_PRODUCTION_APPROVED','DATAFAST_PRODUCTION_CHECKOUT_ENABLED','DATAFAST_ACTIVATION_ENABLED',
        'DATAFAST_RECURRING_APPROVED','DATAFAST_RECURRING_ENABLED','TABOOLA_S2S_ENABLED'].some(k=>process.env[k]!=='false')) {
     throw new ServiceUnavailableException('E2E blocked: sandbox-only flags, run ID and isolated database required');
   }
   const database=(await db.query('SELECT current_database() AS name')).rows[0]?.name;
   if(database!==name) throw new ServiceUnavailableException('E2E blocked: wrong database');
-  const match=(await db.query('SELECT run_id FROM datafast_e2e_environment WHERE run_id=$1 AND database_name=$2',[run,name])).rows[0];
+  const match=(await db.query(existingTestOnly
+    ? 'SELECT run_id FROM datafast_e2e_environment WHERE run_id=$1 AND database_name=$2 AND existing_test_database=true'
+    : 'SELECT run_id FROM datafast_e2e_environment WHERE run_id=$1 AND database_name=$2',[run,name])).rows[0];
   if(!match) throw new ServiceUnavailableException('E2E blocked: isolated run marker not provisioned');
   return run;
 }
