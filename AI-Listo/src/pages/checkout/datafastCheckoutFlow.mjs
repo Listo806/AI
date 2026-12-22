@@ -104,8 +104,8 @@ const CONFIG_PRECLAIM = new Set([
   'E2E blocked: wrong database','E2E blocked: isolated run marker not provisioned',
   'E2E blocked: test plan mapping not configured','E2E blocked: test plan unavailable'
 ]);
-const E2E_PRECLAIM_AUTH=new Set(['E2E blocked: test account/team not enrolled or ownership changed','E2E blocked: incorrect admin or standard customer permissions']);
-const E2E_PRECLAIM_CONFLICT=new Set(['E2E blocked: verify test account email first','E2E blocked: test account requires no prior payment or active subscription']);
+const E2E_PRECLAIM_AUTH=new Set(['E2E blocked: test account/team not enrolled or ownership changed','E2E blocked: incorrect admin or standard customer permissions','E2E blocked: test identity email changed']);
+const E2E_PRECLAIM_CONFLICT=new Set(['E2E blocked: verify test account email first','E2E blocked: confirm sandbox test identity first','E2E blocked: test account requires no prior payment or active subscription']);
 const E2E_REVIEW=new Set(['E2E blocked: order belongs to a different isolated run','E2E blocked: verified sandbox order and frozen quote required','E2E evidence requires review','E2E order already linked; reconciliation required','E2E test plan changed']);
 export function e2eDependency(error) {
   const msg=error?.serverMessage||error?.message||'';
@@ -117,4 +117,13 @@ export function safePreclaimRejection(error) {
   const msg=error?.serverMessage||error?.message||'';
   return (status===503&&CONFIG_PRECLAIM.has(msg)) || (status===403&&E2E_PRECLAIM_AUTH.has(msg)) || (status===409&&E2E_PRECLAIM_CONFLICT.has(msg)) ||
     (status===400&&(/^(Invalid payer (givenName|middleName|surname|phone|billingStreet|billingCountry|shippingStreet|shippingCountry|documentId)|Invalid RUC|Invalid customer IP or email)$/.test(msg)));
+}
+
+// Never apply the sandbox continuation rule to a production result.
+export function mayContinueDatafastAccount(result,fresh,pending) {
+  if(pending || !fresh?.id) return false;
+  if(fresh.emailVerifiedAt) return true;
+  return result?.sandbox===true && result?.sandboxVerified===true && result?.sandboxActivated===true && result?.paymentConfirmed===false &&
+    result?.testActivation?.emailVerificationMode==='operator_confirmed_sandbox_identity' && !!result?.testActivation?.subscriptionId &&
+    !fresh.paymentConfirmedAt && fresh.paymentStatus==='active' && fresh.accountStatus==='active';
 }

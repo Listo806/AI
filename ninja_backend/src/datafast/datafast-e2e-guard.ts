@@ -30,17 +30,28 @@ export async function requireE2eRun(db: Queryable): Promise<string> {
 }
 
 export async function requireE2eAccount(c:PoolClient,run:string,userId:string,teamId:string) {
-  const row=(await c.query(`SELECT a.pass_kind,u.role,u.email_verified_at,t.id AS team_id,
+  const row=(await c.query(`SELECT a.pass_kind,u.role,u.email_verified_at,u.email,u.is_active,u.payment_confirmed_at,
+      a.test_identity_email,a.test_identity_confirmed_at,t.id AS team_id,
       EXISTS(SELECT 1 FROM internal_user_access ia WHERE ia.user_id=u.id AND ia.status='active' AND ia.internal_role IN ('admin','super_admin')) AS internal_admin,
       EXISTS(SELECT 1 FROM internal_user_access ia WHERE ia.user_id=u.id AND ia.status='active') AS internal_access
       FROM datafast_e2e_accounts a JOIN users u ON u.id=a.user_id
       JOIN teams t ON t.id=a.team_id AND t.owner_id=u.id
-      WHERE a.run_id=$1 AND a.user_id=$2 AND a.team_id=$3 AND u.team_id=t.id AND u.deleted_at IS NULL FOR UPDATE OF t,u`,[run,userId,teamId])).rows[0];
+      WHERE a.run_id=$1 AND a.user_id=$2 AND a.team_id=$3 AND u.team_id=t.id AND u.deleted_at IS NULL FOR UPDATE OF t,u,a`,[run,userId,teamId])).rows[0];
   if(!row) throw new ForbiddenException('E2E blocked: test account/team not enrolled or ownership changed');
   if(row.pass_kind==='admin' ? !row.internal_admin : row.internal_access || !['user','owner','agent','wholesaler','investor'].includes(row.role))
     throw new ForbiddenException('E2E blocked: incorrect admin or standard customer permissions');
-  if(!row.email_verified_at) throw new ConflictException('E2E blocked: verify test account email first');
-  return row;
+  // A normal new Cortexa customer cannot verify email before paying. Only an
+  // explicitly attested, currently allowlisted fixture in the guarded test run
+  // may use this path. This does not grant real email verification or modify it.
+  const hasAttestation=!!row.test_identity_confirmed_at && !!row.test_identity_email;
+  if(hasAttestation && row.test_identity_email !== String(row.email||'').trim().toLowerCase())
+    throw new ForbiddenException('E2E blocked: test identity email changed');
+  if(!row.email_verified_at) {
+    if(!hasAttestation || !row.is_active || row.payment_confirmed_at ||
+      !(process.env.DATAFAST_PHASE1_TEST_USER_IDS||'').split(',').map(v=>v.trim()).includes(userId))
+      throw new ConflictException('E2E blocked: confirm sandbox test identity first');
+  }
+  return {...row, emailVerificationMode: row.email_verified_at ? 'verified_email' as const : 'operator_confirmed_sandbox_identity' as const};
 }
 
 export async function requireFreshE2eAccount(c:PoolClient,userId:string,teamId:string) {

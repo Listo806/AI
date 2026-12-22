@@ -3,7 +3,7 @@ import {Link,useLocation,useSearchParams,useNavigate} from 'react-router-dom';
 import apiClient from '../../api/apiClient';
 import {useAuth} from '../../context/AuthContext';
 import {localePrefixFromPath,withLocalePrefix} from '../../i18n/funnelLocale';
-import {safeResultParams,classifyResult,clearMatchingPending,blockedReason,e2eDependency} from './datafastCheckoutFlow.mjs';
+import {safeResultParams,classifyResult,clearMatchingPending,blockedReason,e2eDependency,mayContinueDatafastAccount} from './datafastCheckoutFlow.mjs';
 import './datafastCheckout.css';
 
 export default function DatafastPaymentResult(){
@@ -69,7 +69,7 @@ export default function DatafastPaymentResult(){
       const fresh=await refreshUser();
       if(!fresh?.id||fresh.id!==user.id){setAttempt(a=>a+1);return;}
       const pending=[fresh.paymentStatus,fresh.accountStatus].some(v=>String(v||'').toLowerCase()==='paid_email_verification_pending');
-      navigate(path(fresh.emailVerifiedAt&&!pending?'/onboarding':'/verify-email'),{replace:true});
+      navigate(path(mayContinueDatafastAccount(current?.data,fresh,pending)?'/onboarding':'/verify-email'),{replace:true});
     }catch{setAttempt(a=>a+1);}finally{setContinuing(false);}
   }
   async function downloadCertification(collect=false){
@@ -94,6 +94,7 @@ export default function DatafastPaymentResult(){
   return <main className="df-shell"><section className="df-card" aria-live="polite">
     <h1>{title}</h1>
     <div className={'df-notice '+(success?'df-success':status==='checking'?'':'df-warning')}><p>{description}</p></div>
+    {staged&&current.data.testActivation.emailVerificationMode==='operator_confirmed_sandbox_identity'&&<p>{t('Test identity confirmed by the operator. Real email verification was not performed.','Identidad de prueba confirmada por el operador. No se realizó la verificación real del correo.','Identidade de teste confirmada pelo operador. A verificação real do e-mail não foi realizada.')}</p>}
     {id&&user?.id&&current&&<p className="df-ref">{t('Order reference','Referencia del pedido','Referência do pedido')}: {id}</p>}
     {status==='sandbox'&&attempt>0&&<p>{t('Verification was requested again and the order is verified. Server-side count checks remain part of certification.','Se volvió a verificar el pedido. Falta comprobar los conteos del servidor en certificación.','O pedido foi verificado novamente. Falta verificar as contagens no servidor.')}</p>}
     <div className="df-actions">
