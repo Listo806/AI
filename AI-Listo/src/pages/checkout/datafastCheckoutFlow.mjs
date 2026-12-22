@@ -86,7 +86,7 @@ export function blockedReason(error) {
   if(status===403||status===404)return 'permission';
   if(status===400&&/^Invalid (payer|RUC|customer IP or email)/i.test(msg))return 'payer';
   if(status===409)return 'conflict';
-  if(status===503&&/E2E blocked|E2E requires sandbox|configuration incomplete|not configured|gateway|approved tax|quote|disabled|production unavailable/i.test(msg))return 'connection';
+  if(status===503&&/Certification blocked|E2E blocked|E2E requires sandbox|configuration incomplete|not configured|gateway|approved tax|quote|disabled|production unavailable/i.test(msg))return 'connection';
   return 'uncertain';
 }
 
@@ -99,6 +99,7 @@ const CONFIG_PRECLAIM = new Set([
   'Production unavailable','Card brands not configured','Certification quote not configured',
   'Phase 2 merchant name not configured','Plan mapping unavailable','Plan unavailable',
   'Price unavailable','Approved tax or price unavailable','Invalid seat limit',
+  'Certification blocked: isolated Phase 2 sandbox export must be enabled','Certification blocked: configure VISA only for supplied test card','Certification blocked: amount excluded by Datafast for approval','Certification blocked: invalid test tax breakdown',
   'E2E requires sandbox','E2E blocked: sandbox-only flags, run ID and isolated database required',
   'E2E blocked: wrong database','E2E blocked: isolated run marker not provisioned',
   'E2E blocked: test plan mapping not configured','E2E blocked: test plan unavailable'
@@ -109,7 +110,7 @@ const E2E_REVIEW=new Set(['E2E blocked: order belongs to a different isolated ru
 export function e2eDependency(error) {
   const msg=error?.serverMessage||error?.message||'';
   if(typeof msg!=='string')return '';
-  return ((msg.startsWith('E2E blocked:')&&CONFIG_PRECLAIM.has(msg))||E2E_PRECLAIM_AUTH.has(msg)||E2E_PRECLAIM_CONFLICT.has(msg)||E2E_REVIEW.has(msg)||msg==='E2E requires sandbox')?msg:'';
+  return (((msg.startsWith('E2E blocked:')||msg.startsWith('Certification blocked:'))&&CONFIG_PRECLAIM.has(msg))||E2E_PRECLAIM_AUTH.has(msg)||E2E_PRECLAIM_CONFLICT.has(msg)||E2E_REVIEW.has(msg)||msg==='E2E requires sandbox')?msg:'';
 }
 export function safePreclaimRejection(error) {
   const status=error?.status??error?.response?.status;

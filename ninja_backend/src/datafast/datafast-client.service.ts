@@ -1,4 +1,5 @@
 import { Injectable, BadGatewayException } from '@nestjs/common';
+import { requirePhase2Certification } from './datafast-phase2-evidence';
 import { DatafastConfigService } from './datafast-config.service';
 
 // No automatic retries: a timeout may mean the gateway accepted the request.
@@ -11,6 +12,13 @@ export class DatafastClientService {
   async checkoutStatus(checkoutId: string) {
     if (!/^[A-Za-z0-9._-]{1,200}$/.test(checkoutId) || checkoutId === '.' || checkoutId === '..') throw new Error('Invalid checkout ID');
     return this.request(`/v1/checkouts/${encodeURIComponent(checkoutId)}/payment`);
+  }
+  async certificationCheckoutStatus(checkoutId: string) {
+    const cfg=this.config.requireCheckout();
+    requirePhase2Certification(cfg);
+    if (!/^[A-Za-z0-9._-]{1,200}$/.test(checkoutId) || checkoutId === '.' || checkoutId === '..') throw new Error('Invalid checkout ID');
+    // Second function in Datafast guide: GET only, no new payment, no testMode.
+    return this.requestResponse(`/v1/checkouts/${encodeURIComponent(checkoutId)}/payment`,undefined,'GET',cfg);
   }
   async deleteRegistration(token: string) {
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(token)) throw new Error("Invalid registration");
@@ -28,6 +36,11 @@ export class DatafastClientService {
   }
 
   private async request(path: string, fields?: Record<string, string>, method?: string, cfg = this.config.requireCheckout()): Promise<Record<string, unknown>> {
+    const result=await this.requestResponse(path,fields,method,cfg);
+    if (result.httpStatus<200 || result.httpStatus>=300) throw new BadGatewayException('Datafast response unavailable or uncertain; reconcile before retrying');
+    return result.response;
+  }
+  private async requestResponse(path: string, fields?: Record<string,string>, method?: string, cfg = this.config.requireCheckout()): Promise<{response:Record<string,unknown>;httpStatus:number}> {
     const url = new URL(path, cfg.baseUrl);
     const body = fields ? new URLSearchParams(fields) : undefined;
     if (body) {
@@ -40,8 +53,8 @@ export class DatafastClientService {
     try {
       const response = await fetch(url, { method: method || (body ? 'POST' : 'GET'), body, headers: { Authorization: `Bearer ${cfg.token}`, ...(body ? {'Content-Type': 'application/x-www-form-urlencoded'} : {}) }, redirect: 'error', signal: AbortSignal.timeout(20000) });
       const result: unknown = await response.json();
-      if (!response.ok || !result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Gateway response requires review');
-      return result as Record<string, unknown>;
+      if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Gateway response requires review');
+      return {response:result as Record<string, unknown>,httpStatus:response.status};
     } catch {
       // Never log credentials, request bodies or unfiltered gateway responses.
       throw new BadGatewayException('Datafast response unavailable or uncertain; reconcile before retrying');

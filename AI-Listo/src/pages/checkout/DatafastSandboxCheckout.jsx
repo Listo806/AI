@@ -105,6 +105,7 @@ function HostedWidget({order,resultUrl,t,locale,onFault}) {
         if(field.type!=='checkbox'){fail();return;}
         // User granted pre-checkout permission. Require an explicit checkbox in the hosted form as well.
         if(!consentInitialized.has(field)){field.checked=false;consentInitialized.add(field);}
+        field.value='true';
         field.disabled=false;
         for(const other of inputs)if(other!==field){other.checked=false;other.disabled=true;}
       }else{

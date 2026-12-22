@@ -15,9 +15,12 @@ export default function DatafastPaymentResult(){
   const t=(en,sp,br)=>es?sp:pt?br:en;
   const path=p=>withLocalePrefix(prefix,p);
   const [attempt,setAttempt]=useState(0),[result,setResult]=useState(null),[continuing,setContinuing]=useState(false);
-  const replayLock=useRef(false);
+  const replayLock=useRef(false),exportLock=useRef(false),exportKey=useRef('');
+  const [exportState,setExportState]=useState(null);
   // A stale response may not be rendered for a different owner, callback, or attempt.
   const key=`${user?.id||''}|${id}|${resourcePath||''}|${attempt}`;
+  exportKey.current=key;
+  useEffect(()=>{exportKey.current=key;return()=>{if(exportKey.current===key)exportKey.current='';};},[key]);
   useEffect(()=>{
     if(loading||!user?.id||!id)return;
     let live=true;replayLock.current=true;
@@ -69,6 +72,24 @@ export default function DatafastPaymentResult(){
       navigate(path(fresh.emailVerifiedAt&&!pending?'/onboarding':'/verify-email'),{replace:true});
     }catch{setAttempt(a=>a+1);}finally{setContinuing(false);}
   }
+  async function downloadCertification(collect=false){
+    if(exportLock.current||!current?.data?.phase2CertificationExport||needsNewSession)return;
+    exportLock.current=true;setExportState({key,busy:true});
+    try{
+      const endpoint=`/datafast/certification/phase2/${encodeURIComponent(id)}${collect?'/collect':''}`;
+      const evidence=await apiClient.request(endpoint,{method:collect?'POST':'GET',cache:'no-store'});
+      if(exportKey.current!==key)return;
+      if(evidence?.environment!=='sandbox'||evidence.phase!==2||evidence.orderId!==id||evidence.redacted!==true||!evidence.response||typeof evidence.response!=='object'||Array.isArray(evidence.response))throw Error('Invalid evidence');
+      // Include metadata so the export is never mistaken for an unredacted response.
+      const url=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)+'\n'],{type:'application/json'}));
+      try{
+        const a=document.createElement('a');a.href=url;a.download=`datafast-phase2-${id}.json`;document.body.append(a);a.click();a.remove();
+      }finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
+      setExportState({key,downloaded:true});
+    }catch(err){if(exportKey.current===key)setExportState({key,error:true,missing:err?.status===404&&status==='sandbox'});}
+    finally{exportLock.current=false;}
+  }
+  const exportInfo=exportState?.key===key?exportState:null;
   const replay=()=>{if(replayLock.current)return;replayLock.current=true;setAttempt(a=>a+1);};
   return <main className="df-shell"><section className="df-card" aria-live="polite">
     <h1>{title}</h1>
@@ -80,6 +101,12 @@ export default function DatafastPaymentResult(){
       {(status==='signin'||(status==='blocked'&&current?.reason==='session')||needsNewSession)&&<Link className="df-button" to={signInUrl}>{t('Sign in','Iniciar sesión','Entrar')}</Link>}
       {needsNewSession&&<p>{t('Sign in again to refresh subscription permissions before replaying.','Vuelve a iniciar sesión para actualizar los permisos antes de repetir la verificación.','Entre novamente para atualizar permissões antes de repetir a verificação.')}</p>}
       {current&&status!=='activated'&&!needsNewSession&&<button type="button" className="df-button df-secondary" onClick={replay}>{status==='sandbox'?t('Replay verification','Repetir verificación','Repetir verificação'):t('Check again','Verificar de nuevo','Verificar novamente')}</button>}
+      {current?.data?.phase2CertificationExport&&!needsNewSession&&<>
+        <button type="button" className="df-button df-secondary" disabled={exportInfo?.busy} onClick={()=>downloadCertification()}>{t('Download certification JSON','Descargar JSON de certificación','Baixar JSON de certificação')}</button>
+        {exportInfo?.missing&&<button type="button" className="df-button df-secondary" disabled={exportInfo?.busy} onClick={()=>downloadCertification(true)}>{t('Collect verified gateway response','Recopilar respuesta verificada','Coletar resposta verificada')}</button>}
+        {exportInfo?.error&&<p role="status">{t('JSON unavailable. Verify the payment or collect the previously verified response. Do not submit a new payment.','JSON no disponible. Verifica el pago o recopila la respuesta anterior. No realices otro pago.','JSON indisponível. Verifique o pagamento ou colete a resposta anterior. Não faça outro pagamento.')}</p>}
+        {exportInfo?.downloaded&&<p role="status">{t('Redacted sandbox evidence requested. Share securely with Datafast.','Evidencia de prueba redactada solicitada. Comparte de forma segura con Datafast.','Evidência de teste com dados removidos solicitada. Compartilhe com segurança com Datafast.')}</p>}
+      </>}
       {!success&&status!=='checking'&&<a href={path('/contact')} className="df-link">{t('Contact support','Contactar con soporte','Contatar suporte')}</a>}
       {['sandbox','declined','expired'].includes(status)&&<Link className="df-link" to={path('/pricing')}>{t('Back to plans','Volver a planes','Voltar aos planos')}</Link>}
     </div>

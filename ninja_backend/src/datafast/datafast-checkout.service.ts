@@ -1,3 +1,4 @@
+import { certificationExportEnabled, requirePhase2Certification } from './datafast-phase2-evidence';
 import { e2eEnabled, quoteE2e } from './datafast-e2e-guard';
 import { phase2Fields } from './datafast-phase2.util';
 import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
@@ -28,6 +29,7 @@ export class DatafastCheckoutService {
     if (!this.available(userId)) throw new ServiceUnavailableException('Datafast certification checkout disabled');
 
     const cfg = this.config.requireCheckout();
+    if (certificationExportEnabled()) requirePhase2Certification(cfg);
     const phase2 = cfg.phase === 2;
     const production = cfg.env === 'production';
     if (production && !this.productionAvailable(userId)) throw new ServiceUnavailableException('Production unavailable');
@@ -38,6 +40,7 @@ export class DatafastCheckoutService {
     // Explicit certification quote, not a live subscription price. No tax assumptions.
     const brands = (process.env[production?'DATAFAST_PRODUCTION_BRANDS':'DATAFAST_SANDBOX_BRANDS'] || '').split(' ').filter(Boolean);
     if (!brands.length || brands.some(b => !['VISA','MASTER','AMEX','DINERS','DISCOVER'].includes(b))) throw new ServiceUnavailableException('Card brands not configured');
+    if (certificationExportEnabled() && brands.join(' ')!=='VISA') throw new ServiceUnavailableException('Certification blocked: configure VISA only for supplied test card');
     const tokenEnabled = !production && phase2 && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
     const save = tokenEnabled && input?.saveCard === true && !input?.savedMethodId;
     if (input?.savedMethodId && (!tokenEnabled || !/^[0-9a-f-]{36}$/i.test(input.savedMethodId))) throw new BadRequestException('Invalid saved method');
@@ -75,7 +78,15 @@ export class DatafastCheckoutService {
         const bound=await quoteE2e(client,userId,u.rows[0].team_id,plan);
         teamId=bound.teamId;planId=bound.planId;seats=bound.seats;e2eRun=bound.run;
       }
-      const fields=datafastTaxFields(cents,tax);
+      // The supplied Visa approval scenario excludes these totals. Decline scenarios
+      // remain separately testable with certification export disabled.
+      if (certificationExportEnabled() && [200,300,400,500,5000].includes(cents)) throw new ServiceUnavailableException('Certification blocked: amount excluded by Datafast for approval');
+      let fields:ReturnType<typeof datafastTaxFields>;
+      try { fields=datafastTaxFields(cents,tax); }
+      catch(error) {
+        if(certificationExportEnabled()) throw new ServiceUnavailableException('Certification blocked: invalid test tax breakdown');
+        throw error;
+      }
       const extra = phase2 ? phase2Fields(input,userId,u.rows[0].email,ip,plan,period,tax.zeroRatedCents+tax.taxableCents) : {};
       const existing = await client.query("SELECT id FROM datafast_checkout_orders WHERE user_id=$1 AND environment=$2 AND status IN ('created','pending','review_required','verified') AND (environment='production' OR status<>'verified') LIMIT 1",[userId,cfg.env]);
       if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');

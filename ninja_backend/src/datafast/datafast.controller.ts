@@ -1,7 +1,7 @@
 import { DatafastE2eService } from './datafast-e2e.service';
 import { DatafastRenewalConsentService } from './datafast-renewal-consent.service';
 import { DatafastSandboxCertificationService } from './datafast-sandbox-certification.service';
-import { Body, Query, Ip, Delete, Controller, Get, Post, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Body, Query, Ip, Delete, Controller, Get, Post, Param, ParseUUIDPipe, UseGuards, Header } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { DatafastCheckoutService } from './datafast-checkout.service';
@@ -11,6 +11,10 @@ import { DatafastRegistrationService } from './datafast-registration.service';
 @UseGuards(JwtAuthGuard)
 export class DatafastController {
   constructor(private renewalConsent: DatafastRenewalConsentService, private checkout: DatafastCheckoutService, private verification: DatafastVerificationService, private registrations: DatafastRegistrationService, private certification: DatafastSandboxCertificationService, private e2e: DatafastE2eService) {}
+  @Header('Cache-Control','no-store')
+  @Get('certification/phase2/:orderId') phase2Evidence(@CurrentUser() user:any,@Param('orderId',new ParseUUIDPipe()) id:string){return this.verification.phase2Evidence(user.id,id);}
+  @Header('Cache-Control','no-store')
+  @Post('certification/phase2/:orderId/collect') collectPhase2Evidence(@CurrentUser() user:any,@Param('orderId',new ParseUUIDPipe()) id:string){return this.verification.collectPhase2Evidence(user.id,id);}
   @Get('certification/e2e/:orderId') e2eEvidence(@CurrentUser() user:any,@Param('orderId',new ParseUUIDPipe()) id:string){return this.e2e.evidence(user.id,id);}
   @Get('certification/recurring/:orderId') recurringTestStatus(@CurrentUser() user:any,@Param('orderId',new ParseUUIDPipe()) id:string){return this.certification.status(user.id,id);}
   @Post('certification/recurring/:orderId') recurringTest(@CurrentUser() user:any,@Param('orderId',new ParseUUIDPipe()) id:string,@Body() body:any,@Ip() ip:string){return this.certification.run(user.id,id,body,ip);}

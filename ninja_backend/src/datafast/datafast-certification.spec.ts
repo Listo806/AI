@@ -34,7 +34,7 @@ describe('Dataweb guide contract',()=>{
   ] as const)('approval: %s %s %s', (e,p,c,expected)=>expect(approvedDatafastCode(e,p,c)).toBe(expected));
   test('Phase 1 does not send testMode EXTERNAL nor merchant terminal parameters',async ()=>{
     process.env.DATAFAST_PHASE2_ENABLED='false';
-    const fetchMock=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,json:async()=>({id:'test',result:{code:'000.200.100'}})} as any);
+    const fetchMock=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,status:200,json:async()=>({id:'test',result:{code:'000.200.100'}})} as any);
     const client=new DatafastClientService(new DatafastConfigService());
     await client.createCheckout({amount:'1.12',currency:'USD',paymentType:'DB'});
     const body=fetchMock.mock.calls[0][1]?.body as URLSearchParams;
@@ -43,13 +43,13 @@ describe('Dataweb guide contract',()=>{
     expect(body.has('customParameters[SHOPPER_MID]')).toBe(false);
   });
   test('Phase 2 uses EXTERNAL and configured terminal',async ()=>{
-    const f=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,json:async()=>({id:'test'})} as any);
+    const f=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,status:200,json:async()=>({id:'test'})} as any);
     await new DatafastClientService(new DatafastConfigService()).createCheckout({amount:'1.12'});
     const b=f.mock.calls[0][1]?.body as URLSearchParams;
     expect(b.get('testMode')).toBe('EXTERNAL');expect(b.get('customParameters[SHOPPER_MID]')).toBe('MID-test');
   });
   test('Sandbox recurrence uses separate entity, encoded token URL, EXTERNAL and bearer',async ()=>{
-    const f=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,json:async()=>({id:'test'})} as any);
+    const f=jest.spyOn(global,'fetch').mockResolvedValue({ok:true,status:200,json:async()=>({id:'test'})} as any);
     await new DatafastClientService(new DatafastConfigService()).sandboxRecurring('test-token',{recurringType:'REPEATED'});
     const [url,init]=f.mock.calls[0]; const b=init?.body as URLSearchParams;
     expect(String(url)).toBe('https://eu-test.oppwa.com/v1/registrations/test-token/payments');
