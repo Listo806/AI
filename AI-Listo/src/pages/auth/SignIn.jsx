@@ -3,13 +3,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Navigate, useSearchParams } from "react-router-dom";
 
-// Only allow redirecting back to an INTERNAL path (starts with a single "/"),
-// never to an external URL — prevents an open-redirect via ?next=.
-function safeNext(raw) {
-  const v = String(raw || '');
-  if (/^\/[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(v)) return v;
-  return '/dashboard';
-}
+// Keep the ordinary internal-next rule and allow only the canonical Datafast
+// result UUID query. Explicit Datafast re-auth must not trust a cached user.
+import { signInNext, datafastReauthRequested, safeDatafastReturn } from '../checkout/datafastPostPayment.mjs';
 import './Auth.css';
 import { Eye, EyeOff } from 'lucide-react';
 import { trackEvent } from '../../utils/track';
@@ -34,15 +30,17 @@ export default function SignIn({ variant = 'crm' }) {
   const hasNext = !!searchParams.get('next');
   // Where to land after login. Used by email CTAs (e.g. the $257 promo checkout)
   // so a logged-out customer returns to the offer instead of the dashboard.
-  const nextPath = safeNext(searchParams.get('next'));
+  const rawNext = searchParams.getAll('next').length === 1 ? searchParams.get('next') : null;
+  const nextPath = signInNext(rawNext);
+  const reauthDatafast = datafastReauthRequested(searchParams);
+  const returningDatafast = !!safeDatafastReturn(rawNext);
 
   if (loading) return null;
 
-  if (isAuthenticated()) {
+  if (isAuthenticated() && !reauthDatafast) {
     return <Navigate to={nextPath} replace />;
   }
-  // NOTE: Sign-in page ALWAYS shows the form, even if user is already authenticated
-  // This is correct SaaS behavior - clicking "Sign In" should always show the form
+  // Explicit Datafast re-auth remains a real password/2FA login even with a cached user.
 
   // Branding configuration based on variant
   const branding = {
@@ -71,14 +69,15 @@ export default function SignIn({ variant = 'crm' }) {
       // them there instead of the default role-based landing.
       const result = await login(email.trim().toLowerCase(), password, { redirect: !hasNext });
       if (result?.requiresTwoFactor) { setTwoFactorChallenge(result.challengeToken); setLoading(false); return; }
+      if (returningDatafast && !result?.accessToken) throw new Error(t('auth.loginFailed'));
       if (hasNext) navigate(nextPath, { replace: true });
       // Funnel: successful login. Fire first_login once per device so the first
       // login after signup is distinguishable from repeat logins.
-      if (!localStorage.getItem('listo_has_logged_in')) {
+      if (!returningDatafast && !localStorage.getItem('listo_has_logged_in')) {
         localStorage.setItem('listo_has_logged_in', '1');
         trackEvent('first_login');
       }
-      trackEvent('login');
+      if (!returningDatafast) trackEvent('login');
     } catch (err) {
       setError(err.message || t('auth.loginFailed'));
     } finally {

@@ -4,6 +4,7 @@ import apiClient from '../../api/apiClient';
 import {useAuth} from '../../context/AuthContext';
 import {localePrefixFromPath,withLocalePrefix} from '../../i18n/funnelLocale';
 import {safeResultParams,classifyResult,clearMatchingPending,blockedReason,e2eDependency,mayContinueDatafastAccount} from './datafastCheckoutFlow.mjs';
+import {datafastSignInUrl,inspectPostPaymentEvidence} from './datafastPostPayment.mjs';
 import './datafastCheckout.css';
 
 export default function DatafastPaymentResult(){
@@ -15,8 +16,8 @@ export default function DatafastPaymentResult(){
   const t=(en,sp,br)=>es?sp:pt?br:en;
   const path=p=>withLocalePrefix(prefix,p);
   const [attempt,setAttempt]=useState(0),[result,setResult]=useState(null),[continuing,setContinuing]=useState(false);
-  const replayLock=useRef(false),exportLock=useRef(false),exportKey=useRef('');
-  const [exportState,setExportState]=useState(null);
+  const replayLock=useRef(false),exportLock=useRef(false),auditLock=useRef(false),exportKey=useRef('');
+  const [exportState,setExportState]=useState(null),[auditState,setAuditState]=useState(null);
   // A stale response may not be rendered for a different owner, callback, or attempt.
   const key=`${user?.id||''}|${id}|${resourcePath||''}|${attempt}`;
   exportKey.current=key;
@@ -43,7 +44,7 @@ export default function DatafastPaymentResult(){
   const success=status==='sandbox'||status==='activated';
   const staged=status==='sandbox'&&current?.data?.sandboxActivated===true&&!!current?.data?.testActivation?.subscriptionId;
   const needsNewSession=staged&&current.data.testActivation.alreadyProcessed===false;
-  const signInUrl=path('/sign-in')+'?next='+encodeURIComponent(location.pathname+location.search);
+  const signInUrl=datafastSignInUrl(prefix,id);
   const title={
     sandbox:staged?t('Test subscription activated','Suscripción de prueba activada','Assinatura de teste ativada'):t('Sandbox payment verified','Pago de prueba verificado','Pagamento de teste verificado'),
     activated:t('Subscription activated','Suscripción activada','Assinatura ativada'),
@@ -59,8 +60,9 @@ export default function DatafastPaymentResult(){
   const reason=current?.reason==='session'?t('Session expired.','La sesión ha expirado.','A sessão expirou.'):
     current?.reason==='permission'?t('Account permissions or payment ownership must be checked.','Se deben revisar los permisos o el titular del pago.','Verifique as permissões e a titularidade.'):
     t('Datafast or the backend is unavailable. Reconcile before retrying.','Datafast o el backend no está disponible. Concilia antes de reintentar.','Datafast ou backend indisponível. Concilie antes de tentar novamente.');
-  const description=staged?t('Sandbox test only. A subscription was activated in the isolated test database. The tracking test is not sent to Realize.','Solo prueba Sandbox. Se activó una suscripción en la base de datos aislada. El evento de prueba no se envió a Realize.','Somente teste Sandbox. Uma assinatura foi ativada no banco isolado. O evento de teste não foi enviado ao Realize.'):status==='sandbox'?t('Certification only. No live subscription, Analytics First Paid or real tracking conversion is created.','Solo certificación. No se activa una suscripción real ni se genera una conversión real.','Apenas certificação. Não ativa assinatura nem conversão real.'):
+  const description=staged?t('Sandbox test only. A subscription was activated in the test-only database. The tracking test is not sent to Realize.','Solo prueba Sandbox. Se activó una suscripción en la base de datos de pruebas. El evento de prueba no se envió a Realize.','Somente teste Sandbox. Uma assinatura foi ativada no banco de testes. O evento de teste não foi enviado ao Realize.'):status==='sandbox'?t('Certification only. No live subscription, Analytics First Paid or real tracking conversion is created.','Solo certificación. No se activa una suscripción real ni se genera una conversión real.','Apenas certificação. Não ativa assinatura nem conversão real.'):
     status==='activated'?t('The backend confirmed the payment and subscription.','El servidor confirmó el pago y la suscripción.','O servidor confirmou o pagamento e a assinatura.'):
+    status==='expired'?t('This checkout is closed. Return to plans only if the previous payment was reconciled.','Este checkout está cerrado. Vuelve a los planes solo si se concilió el pago anterior.','Este checkout está encerrado. Volte aos planos somente se o pagamento anterior foi conciliado.'):
     status==='blocked'?(current?.dependency||reason):t('Do not submit another payment until the status is confirmed.','No realices otro pago hasta confirmar el estado.','Não faça outro pagamento até confirmar o estado.');
   async function continueAccount(){
     if((status!=='activated'&&!staged)||continuing)return;
@@ -86,22 +88,45 @@ export default function DatafastPaymentResult(){
         const a=document.createElement('a');a.href=url;a.download=`datafast-phase2-${id}.json`;document.body.append(a);a.click();a.remove();
       }finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
       setExportState({key,downloaded:true});
-    }catch(err){if(exportKey.current===key)setExportState({key,error:true,missing:err?.status===404&&status==='sandbox'});}
+    }catch(err){if(exportKey.current===key)setExportState({key,error:true,session:blockedReason(err)==='session',missing:err?.status===404&&status==='sandbox'});}
     finally{exportLock.current=false;}
   }
+  async function validatePostPayment(){
+    if(auditLock.current||!staged||needsNewSession||current.data.testActivation.alreadyProcessed!==true)return;
+    auditLock.current=true;setAuditState({key,busy:true});
+    try{
+      const evidence=await apiClient.request(`/datafast/certification/e2e/${encodeURIComponent(id)}`,{method:'GET',cache:'no-store'});
+      if(exportKey.current!==key)return;
+      const report=inspectPostPaymentEvidence(evidence,id,current.data.testActivation.subscriptionId);
+      if(!report)throw Error('Invalid E2E evidence');
+      setAuditState({key,report});
+    }catch(err){if(exportKey.current===key)setAuditState({key,error:true,session:blockedReason(err)==='session'});}
+    finally{auditLock.current=false;}
+  }
+  const auditInfo=auditState?.key===key?auditState:null;
   const exportInfo=exportState?.key===key?exportState:null;
+  const auditLabels={
+    paid_subscriptions:t('Active test subscription','Suscripción de prueba activa','Assinatura de teste ativa'),
+    paid_payments:t('Matching payment','Pago coincidente','Pagamento correspondente'),
+    test_events:t('Test tracking event','Evento de seguimiento de prueba','Evento de rastreamento de teste'),
+    live_events:t('Live tracking rows for this order','Eventos reales de este pedido','Eventos reais deste pedido'),
+    analytics_first_paid:t('Analytics first paid (30 days)','Analytics primer pago (30 días)','Analytics primeiro pagamento (30 dias)'),
+    analytics_active_subscriptions:t('Analytics subscriptions (30 days)','Analytics suscripciones (30 días)','Analytics assinaturas (30 dias)')
+  };
   const replay=()=>{if(replayLock.current)return;replayLock.current=true;setAttempt(a=>a+1);};
   return <main className="df-shell"><section className="df-card" aria-live="polite">
     <h1>{title}</h1>
     <div className={'df-notice '+(success?'df-success':status==='checking'?'':'df-warning')}><p>{description}</p></div>
     {staged&&current.data.testActivation.emailVerificationMode==='operator_confirmed_sandbox_identity'&&<p>{t('Test identity confirmed by the operator. Real email verification was not performed.','Identidad de prueba confirmada por el operador. No se realizó la verificación real del correo.','Identidade de teste confirmada pelo operador. A verificação real do e-mail não foi realizada.')}</p>}
     {id&&user?.id&&current&&<p className="df-ref">{t('Order reference','Referencia del pedido','Referência do pedido')}: {id}</p>}
+    {staged&&current.data.testActivation.alreadyProcessed===true&&<p role="status">{t('Existing test activation reused. No second activation was requested by the server.','Se reutilizó la activación de prueba existente. El servidor no creó otra activación.','Ativação de teste existente reutilizada. O servidor não criou outra ativação.')}</p>}
     {status==='sandbox'&&attempt>0&&<p>{t('Verification was requested again and the order is verified. Server-side count checks remain part of certification.','Se volvió a verificar el pedido. Falta comprobar los conteos del servidor en certificación.','O pedido foi verificado novamente. Falta verificar as contagens no servidor.')}</p>}
     <div className="df-actions">
       {(status==='activated'||(staged&&!needsNewSession))&&<button type="button" className="df-button" disabled={continuing} onClick={continueAccount}>{t('Continue to your account','Continuar a tu cuenta','Continuar para sua conta')}</button>}
-      {(status==='signin'||(status==='blocked'&&current?.reason==='session')||needsNewSession)&&<Link className="df-button" to={signInUrl}>{t('Sign in','Iniciar sesión','Entrar')}</Link>}
+      {(status==='signin'||(status==='blocked'&&current?.reason==='session')||needsNewSession||exportInfo?.session||auditInfo?.session)&&<Link className="df-button" to={signInUrl}>{t('Sign in','Iniciar sesión','Entrar')}</Link>}
       {needsNewSession&&<p>{t('Sign in again to refresh subscription permissions before replaying.','Vuelve a iniciar sesión para actualizar los permisos antes de repetir la verificación.','Entre novamente para atualizar permissões antes de repetir a verificação.')}</p>}
       {current&&status!=='activated'&&!needsNewSession&&<button type="button" className="df-button df-secondary" onClick={replay}>{status==='sandbox'?t('Replay verification','Repetir verificación','Repetir verificação'):t('Check again','Verificar de nuevo','Verificar novamente')}</button>}
+      {staged&&!needsNewSession&&current.data.testActivation.alreadyProcessed===true&&<button type="button" className="df-button df-secondary" disabled={auditInfo?.busy} onClick={validatePostPayment}>{t('Validate post-payment','Validar pospago','Validar pós-pagamento')}</button>}
       {current?.data?.phase2CertificationExport&&!needsNewSession&&<>
         <button type="button" className="df-button df-secondary" disabled={exportInfo?.busy} onClick={()=>downloadCertification()}>{t('Download certification JSON','Descargar JSON de certificación','Baixar JSON de certificação')}</button>
         {exportInfo?.missing&&<button type="button" className="df-button df-secondary" disabled={exportInfo?.busy} onClick={()=>downloadCertification(true)}>{t('Collect verified gateway response','Recopilar respuesta verificada','Coletar resposta verificada')}</button>}
@@ -111,5 +136,11 @@ export default function DatafastPaymentResult(){
       {!success&&status!=='checking'&&<a href={path('/contact')} className="df-link">{t('Contact support','Contactar con soporte','Contatar suporte')}</a>}
       {['sandbox','declined','expired'].includes(status)&&<Link className="df-link" to={path('/pricing')}>{t('Back to plans','Volver a planes','Voltar aos planos')}</Link>}
     </div>
+    {auditInfo?.error&&<div className="df-notice df-warning" role="status">{t('Post-payment evidence unavailable. Check your session or ask support; do not pay again.','Evidencia pospago no disponible. Verifica tu sesión o contacta con soporte; no pagues de nuevo.','Evidência pós-pagamento indisponível. Verifique a sessão ou contate suporte; não pague novamente.')}</div>}
+    {auditInfo?.report&&<div className={'df-notice '+(auditInfo.report.pass?'df-success':'df-warning')} role="status">
+      <h2>{auditInfo.report.pass?t('Post-payment checks passed','Validación pospago correcta','Validação pós-pagamento correta'):t('Post-payment checks require review','Validación pospago requiere revisión','Validação pós-pagamento requer revisão')}</h2>
+      <ul>{auditInfo.report.counts.map(r=><li key={r.name}>{auditLabels[r.name]}: {r.actual} / {r.expected}</li>)}</ul>
+      <p>{t('Read-only evidence for this order; no new payment or external conversion was requested.','Evidencia de solo lectura de este pedido; no se solicitó otro pago ni conversión externa.','Evidência somente leitura deste pedido; não foi solicitado outro pagamento nem conversão externa.')}</p>
+    </div>}
   </section></main>;
 }
