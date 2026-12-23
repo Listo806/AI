@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import axios from 'axios';
 import FormData from 'form-data';
@@ -140,8 +140,7 @@ export class DevInboxService {
   async pinned(a:InboxActor,before?:string){
     const cursor=before?msgId(before):null;
     const {rows}=await this.db.query(`SELECT c.id AS conversation_id,c.name AS conversation_name,m.id AS message_id,
-      'pinned' AS kind,COALESCE(NULLIF(left(m.body,200),''),(SELECT f.name FROM dev_inbox_attachments f WHERE f.message_id=m.id ORDER BY f.id LIMIT 1),'Attachment') AS title,
-      m.sender_name AS subtitle,m.created_at
+      'pinned' AS kind,c.name AS title,COALESCE(NULLIF(left(m.body,200),''),(SELECT f.name FROM dev_inbox_attachments f WHERE f.message_id=m.id ORDER BY f.id LIMIT 1),'Attachment') AS subtitle,m.created_at
       FROM dev_inbox_messages m JOIN dev_inbox_conversations c ON c.id=m.conversation_id
       WHERE ${scope('c',1,2)} AND m.pinned AND ($3::bigint IS NULL OR m.id<$3::bigint) ORDER BY m.id DESC LIMIT 101`,[a.kind,a.id,cursor]);
     return {items:rows.slice(0,100),more:rows.length>100};
@@ -199,16 +198,82 @@ export class DevInboxService {
     this.admin(a);
     return (await this.db.query('SELECT id,title,updated_at FROM dev_inbox_notes WHERE admin_id=$1 ORDER BY updated_at DESC',[a.id])).rows;
   }
+  private async noteImages(db:Queryer,id:string) {
+    return (await db.query('SELECT id,position,mime,size FROM dev_inbox_note_images WHERE note_id=$1 ORDER BY position,sort_order',[id])).rows;
+  }
   async note(a: InboxActor,id: string) {
     this.admin(a);
-    const {rows}=await this.db.query('SELECT id,title,body,updated_at FROM dev_inbox_notes WHERE id=$1 AND admin_id=$2',[validId(id),a.id]);
+    // One snapshot, owner-checked, with metadata only.
+    const {rows}=await this.db.query(`SELECT n.id,n.title,n.body,n.updated_at,
+      COALESCE((SELECT json_agg(json_build_object('id',i.id,'position',i.position,'mime',i.mime,'size',i.size) ORDER BY i.position,i.sort_order)
+        FROM dev_inbox_note_images i WHERE i.note_id=n.id),'[]'::json) AS images
+      FROM dev_inbox_notes n WHERE n.id=$1 AND n.admin_id=$2`,[validId(id),a.id]);
     if(!rows[0]) throw new NotFoundException(); return rows[0];
   }
-  async saveNote(a: InboxActor,title:unknown,body:unknown,id?:string) {
-    this.admin(a); const t=clean(title,150); clean(body??'',100000,false); const b=body??'';
-    const r=id?await this.db.query('UPDATE dev_inbox_notes SET title=$3,body=$4,updated_at=now() WHERE id=$1 AND admin_id=$2 RETURNING id,title,body,updated_at',[validId(id),a.id,t,b]):
-      await this.db.query('INSERT INTO dev_inbox_notes(admin_id,title,body) VALUES($1,$2,$3) RETURNING id,title,body,updated_at',[a.id,t,b]);
-    if(!r.rows[0]) throw new NotFoundException(); return r.rows[0];
+  private imageMime(buffer:Buffer) {
+    if(buffer.length>=8 && buffer.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';
+    if(buffer.length>=3 && buffer[0]===255 && buffer[1]===216 && buffer[2]===255)return 'image/jpeg';
+    if(['GIF87a','GIF89a'].includes(buffer.subarray(0,6).toString('ascii')))return 'image/gif';
+    if(buffer.subarray(0,4).toString('ascii')==='RIFF'&&buffer.subarray(8,12).toString('ascii')==='WEBP')return 'image/webp';
+    throw new BadRequestException('Only PNG, JPEG, GIF and WebP images are supported.');
+  }
+  async saveNote(a: InboxActor,title:unknown,body:unknown,id?:string,manifest?:unknown,files:Express.Multer.File[]=[]) {
+    this.admin(a); const t=clean(title,150); clean(body??'',100000,false); const b=(body??'') as string;
+    if(files.length>5 || files.some(f=>!f.buffer||f.buffer.length!==f.size||f.size<1||f.size>8388608))throw new BadRequestException('Maximum 5 images, 8 MB each.');
+    const mimes=files.map(f=>this.imageMime(f.buffer));
+    let entries:any[]|undefined;
+    if(manifest!==undefined){
+      try{entries=typeof manifest==='string'?JSON.parse(manifest):manifest as any[];}catch{throw new BadRequestException('Invalid image manifest');}
+      if(!Array.isArray(entries)||entries.length>5)throw new BadRequestException('Maximum 5 images per note.');
+      const seen=new Set<string>(), indexes=new Set<number>();
+      for(const e of entries){
+        if(!e || !Number.isInteger(e.position)||e.position<0||e.position>b.length||
+          (typeof e.id==='string')===Number.isInteger(e.fileIndex))throw new BadRequestException('Invalid image position or reference');
+        if(typeof e.id==='string'){
+          if(!UUID.test(e.id)||seen.has(e.id))throw new BadRequestException('Invalid image reference');seen.add(e.id);
+        }else{
+          if(e.fileIndex<0||e.fileIndex>=files.length||indexes.has(e.fileIndex))throw new BadRequestException('Invalid image upload');indexes.add(e.fileIndex);
+        }
+      }
+      if(indexes.size!==files.length)throw new BadRequestException('Unreferenced image upload');
+    }else if(files.length)throw new BadRequestException('Image manifest required');
+    return this.db.transaction(async client=>{
+      let existing:any[]=[];
+      if(id){
+        const locked=await client.query('SELECT id FROM dev_inbox_notes WHERE id=$1 AND admin_id=$2 FOR UPDATE',[validId(id),a.id]);
+        if(!locked.rowCount)throw new NotFoundException();
+        existing=await this.noteImages(client,id);
+        if(entries===undefined&&existing.length)throw new BadRequestException('Update Dev Inbox before editing a note with images.');
+      }
+      const retained=new Map(existing.map(i=>[i.id,i]));
+      let total=0;
+      for(const e of entries||[]){
+        if(e.id&&!retained.has(e.id))throw new NotFoundException('Note image not found');
+        total+=e.id?retained.get(e.id).size:files[e.fileIndex].size;
+      }
+      if(total>24*1024*1024)throw new BadRequestException('Maximum 24 MB of images per note.');
+      const result=id?await client.query('UPDATE dev_inbox_notes SET title=$3,body=$4,updated_at=now() WHERE id=$1 AND admin_id=$2 RETURNING id,title,body,updated_at',[id,a.id,t,b]):
+        await client.query('INSERT INTO dev_inbox_notes(admin_id,title,body) VALUES($1,$2,$3) RETURNING id,title,body,updated_at',[a.id,t,b]);
+      const note=result.rows[0];
+      if(!note)throw new NotFoundException();
+      if(entries!==undefined){
+        const keep=entries.filter(e=>e.id).map(e=>e.id);
+        await client.query('DELETE FROM dev_inbox_note_images WHERE note_id=$1 AND NOT (id=ANY($2::uuid[]))',[note.id,keep]);
+        for(let i=0;i<entries.length;i++){
+          const e=entries[i];
+          if(e.id)await client.query('UPDATE dev_inbox_note_images SET position=$3,sort_order=$4 WHERE note_id=$1 AND id=$2',[note.id,e.id,e.position,i]);
+          else {const f=files[e.fileIndex];await client.query('INSERT INTO dev_inbox_note_images(note_id,position,sort_order,mime,size,content) VALUES($1,$2,$3,$4,$5,$6)',[note.id,e.position,i,mimes[e.fileIndex],f.size,f.buffer]);}
+        }
+      }
+      return {...note,images:await this.noteImages(client,note.id)};
+    });
+  }
+  async noteImage(a:InboxActor,id:string,image:string){
+    this.admin(a);
+    const {rows}=await this.db.query(`SELECT i.content FROM dev_inbox_note_images i JOIN dev_inbox_notes n ON n.id=i.note_id
+      WHERE n.id=$1 AND n.admin_id=$2 AND i.id=$3`,[validId(id),a.id,validId(image)]);
+    if(!rows[0])throw new NotFoundException();
+    return rows[0];
   }
   async deleteNote(a: InboxActor,id: string) {
     this.admin(a);
@@ -235,8 +300,11 @@ export class DevInboxService {
     const email=emailOf(rawEmail);
     await this.throttle('invite:'+a.id,20);
     const token=randomBytes(32).toString('hex'),hash=digest(token);
-    await this.db.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at,admin_id,access_scope)
+    await this.db.transaction(async client=>{
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+email]);
+      await client.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at,admin_id,access_scope)
       VALUES($1,$2,$3,now()+interval '48 hours',$4,$5)`,[hash,id,email,a.id,all?'all':'conversation']);
+    });
     const url='https://www.cortexaaicrm.com/dev-inbox#invite='+token;
     const delivered=await this.mail.sendDevInboxInvitation(email,label,url,all).catch(()=>false);
     if(!delivered){
@@ -251,43 +319,96 @@ export class DevInboxService {
       JOIN dev_inbox_accounts d ON d.id=m.account_id WHERE m.admin_id=$1 ORDER BY d.email`,[a.id]);
     return rows;
   }
-  async revokeDeveloper(a:InboxActor,id:string){
+  async access(a:InboxActor){
+    this.admin(a);
+    const {rows}=await this.db.query(`
+      SELECT d.id,d.email,CASE WHEN d.active THEN 'Active' ELSE 'Inactive' END AS status,'ongoing' AS scope,
+        NULL::uuid AS conversation_id,'All Dev Inbox projects' AS label,m.granted_at AS created_at
+      FROM dev_inbox_ongoing_members m JOIN dev_inbox_accounts d ON d.id=m.account_id WHERE m.admin_id=$1
+      UNION ALL
+      SELECT d.id,d.email,CASE WHEN d.active THEN 'Active' ELSE 'Inactive' END,'conversation',c.id,c.name,m.granted_at
+      FROM dev_inbox_members m JOIN dev_inbox_accounts d ON d.id=m.account_id JOIN dev_inbox_conversations c ON c.id=m.conversation_id WHERE c.admin_id=$1
+      UNION ALL
+      SELECT i.id,i.email,'Pending',CASE WHEN i.access_scope='all' THEN 'ongoing' ELSE 'conversation' END,i.conversation_id,
+        CASE WHEN i.access_scope='all' THEN 'All Dev Inbox projects' ELSE c.name END,i.created_at
+      FROM dev_inbox_invitations i LEFT JOIN dev_inbox_conversations c ON c.id=i.conversation_id
+      WHERE i.admin_id=$1 AND i.used_at IS NULL AND i.expires_at>now()
+      ORDER BY email,status,scope,label`,[a.id]);
+    return rows;
+  }
+  async cancelInvite(a:InboxActor,id:string){
+    this.admin(a);
+    const r=await this.db.query('DELETE FROM dev_inbox_invitations WHERE id=$1 AND admin_id=$2 AND used_at IS NULL AND expires_at>now() RETURNING id',[validId(id),a.id]);
+    if(!r.rowCount)throw new NotFoundException('Pending invitation not found. Refresh access and try again.');
+    return {ok:true};
+  }
+  async revokeDeveloper(a:InboxActor,id:string){return this.revokeAccess(a,id,'ongoing');}
+  async revokeAccess(a:InboxActor,id:string,kind:string,conversation?:string){
     this.admin(a);validId(id);
+    if(!['ongoing','conversation','all'].includes(kind))throw new BadRequestException('Invalid access scope');
+    if(kind==='conversation')validId(conversation||'');
     return this.db.transaction(async client=>{
-      // Lock/cancel pending all-project invitations BEFORE deleting the grant:
-      // a concurrent acceptance either completes first and is revoked, or fails.
-      await client.query(`DELETE FROM dev_inbox_invitations i USING dev_inbox_accounts d
-        WHERE d.id=$2 AND i.email=d.email AND i.admin_id=$1 AND i.access_scope='all' AND i.used_at IS NULL`,[a.id,id]);
-      const r=await client.query('DELETE FROM dev_inbox_ongoing_members WHERE admin_id=$1 AND account_id=$2 RETURNING account_id',[a.id,id]);
-      if(!r.rowCount)throw new NotFoundException('Ongoing access not found');
+      const account=(await client.query('SELECT email FROM dev_inbox_accounts WHERE id=$1',[id])).rows[0];
+      if(!account)throw new NotFoundException('Access not found');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+account.email]);
+      let count=0;
+      if(kind==='ongoing'||kind==='all'){
+        const r=await client.query('DELETE FROM dev_inbox_ongoing_members WHERE admin_id=$1 AND account_id=$2 RETURNING account_id',[a.id,id]);
+        count+=r.rowCount||0;
+      }
+      if(kind==='conversation'||kind==='all'){
+        const r=await client.query(`DELETE FROM dev_inbox_members m USING dev_inbox_conversations c
+          WHERE c.id=m.conversation_id AND c.admin_id=$1 AND m.account_id=$2 AND ($3::uuid IS NULL OR c.id=$3) RETURNING m.account_id`,[a.id,id,kind==='conversation'?conversation:null]);
+        count+=r.rowCount||0;
+      }
+      const r=await client.query(`DELETE FROM dev_inbox_invitations WHERE admin_id=$1 AND email=$2 AND used_at IS NULL
+        AND ($3='all' OR ($3='ongoing' AND access_scope='all') OR ($3='conversation' AND access_scope='conversation' AND conversation_id=$4::uuid)) RETURNING id`,[a.id,account.email,kind,kind==='conversation'?conversation:null]);
+      if(!count && !r.rowCount)throw new NotFoundException('Access not found');
       return {ok:true};
     });
   }
-  transcriptionStatus(){return {enabled:!!process.env.OPENAI_API_KEY};}
+  private transcriptionConfig(){
+    return {key:process.env.DEV_INBOX_TRANSCRIPTION_API_KEY?.trim()||process.env.OPENAI_API_KEY?.trim()||'',
+      model:process.env.DEV_INBOX_TRANSCRIPTION_MODEL?.trim()||'gpt-transcribe'};
+  }
+  transcriptionStatus(){const {key,model}=this.transcriptionConfig();return {enabled:!!key,model};}
   async transcribe(a:InboxActor,target:unknown,conversation:unknown,audio:Express.Multer.File|undefined){
     if(target==='notes')this.admin(a);
     else if(target==='chat'&&typeof conversation==='string')await this.thread(a,conversation);
     else throw new BadRequestException('Invalid transcription target');
-    if(!audio?.buffer||!audio.size||audio.size>8*1024*1024)throw new BadRequestException('Recording is empty or too large (maximum 8 MB)');
-    const mime=audio.mimetype.split(';')[0].toLowerCase();
-    const ext:Record<string,string>={'audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav','audio/mpeg':'mp3','audio/x-m4a':'m4a','video/webm':'webm'};
-    if(!ext[mime])throw new BadRequestException('Unsupported recording format');
-    const key=process.env.OPENAI_API_KEY;
-    if(!key)throw new ServiceUnavailableException('Transcription is not configured on the server.');
+    const requestId=randomUUID();
+    const failure=(code:string,status=503)=>new HttpException({message:'Couldn’t transcribe the audio. Please try again.',code,requestId},status);
+    const safe=(v:unknown)=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,120}$/.test(v)?v:'unknown';
+    if(!audio?.buffer||!audio.size||audio.size>8*1024*1024||audio.buffer.length!==audio.size)throw failure('invalid_audio',400);
+    const b=audio.buffer, tag=(start:number,end:number)=>b.subarray(start,end).toString('ascii');
+    // Use the actual recorded container, not a guessed browser extension.
+    const format=b.subarray(0,4).equals(Buffer.from([26,69,223,163]))?['webm','audio/webm']:
+      tag(4,8)==='ftyp'?['mp4','audio/mp4']:tag(0,4)==='OggS'?['ogg','audio/ogg']:
+      tag(0,4)==='RIFF'&&tag(8,12)==='WAVE'?['wav','audio/wav']:
+      tag(0,3)==='ID3'||(b[0]===255&&(b[1]&224)===224)?['mp3','audio/mpeg']:
+      tag(0,4)==='fLaC'?['flac','audio/flac']:null;
+    if(!format){this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,code:'invalid_audio',bytes:b.length}));throw failure('invalid_audio',400);}
+    const {key,model}=this.transcriptionConfig();
+    if(!key||!/^[a-zA-Z0-9._-]{1,120}$/.test(model)){
+      this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,code:'configuration_missing_or_invalid',model:safe(model)}));throw failure('configuration_missing_or_invalid');
+    }
     await this.throttle('transcribe:'+actorKey(a),20);
     const form=new FormData();
-    form.append('file',audio.buffer,{filename:'recording.'+ext[mime],contentType:mime});
-    form.append('model','whisper-1');form.append('response_format','json');
+    form.append('file',b,{filename:'recording.'+format[0],contentType:format[1],knownLength:b.length});
+    form.append('model',model);
     try{
       const result=await axios.post<{text?:string}>('https://api.openai.com/v1/audio/transcriptions',form,{
-        headers:{...form.getHeaders(),Authorization:'Bearer '+key},timeout:45000,maxBodyLength:10*1024*1024,maxContentLength:1024*1024
+        headers:{...form.getHeaders(),Authorization:'Bearer '+key,'Content-Length':form.getLengthSync()},timeout:60000,maxBodyLength:10*1024*1024,maxContentLength:1024*1024
       });
       const text=typeof result.data?.text==='string'?result.data.text.trim().slice(0,30000):'';
+      if(!text){this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,code:'empty_transcript',model}));throw failure('empty_transcript',422);}
       return {text};
     }catch(e:any){
-      // Never log raw provider response, audio, transcript or credentials.
-      this.logger.warn('Dev Inbox transcription provider failed: '+(e?.response?.status||e?.code||'unknown'));
-      throw new ServiceUnavailableException('Microphone capture succeeded, but speech-to-text failed. Please retry or check the transcription service configuration.');
+      if(e instanceof HttpException)throw e;
+      this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,model,format:format[0],bytes:b.length,
+        providerStatus:e?.response?.status||null,providerCode:safe(e?.response?.data?.error?.code),providerType:safe(e?.response?.data?.error?.type),
+        providerRequestId:safe(e?.response?.headers?.['x-request-id']),transportCode:safe(e?.code)}));
+      throw failure('provider_failed');
     }
   }
   private async session(db:Queryer,accountId:string) {
@@ -310,10 +431,10 @@ export class DevInboxService {
     if(!/^[a-f0-9]{64}$/.test(token)) throw new BadRequestException('Invalid or expired invitation');
     await this.throttle('accept-ip:'+ip,30); await this.throttle('accept-token:'+token,8);
     return this.db.transaction(async client=>{
+      // Serialize access creation/revocation before locking the individual invite.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+email]);
       const {rows}=await client.query(`SELECT conversation_id,email,admin_id,access_scope FROM dev_inbox_invitations WHERE token_hash=$1 AND email=$2 AND used_at IS NULL AND expires_at>now() FOR UPDATE`,[digest(token),email]);
       const inv=rows[0]; if(!inv) throw new BadRequestException('Invalid or expired invitation');
-      // Different invites for the same email serialize account creation and password checks.
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+email]);
       let account=(await client.query('SELECT id,password_hash,active FROM dev_inbox_accounts WHERE email=$1',[email])).rows[0];
       if(account) {
         if(!account.active || !await bcrypt.compare(password,account.password_hash)) throw new UnauthorizedException('Use your existing Dev Inbox password');

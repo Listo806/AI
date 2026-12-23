@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 // Server transcription is preferred when configured; native speech is retained
-// for installations without a server key. Text is appended only to the editor.
+// for installations without a server key. Text is inserted only into the editor.
+const TRANSCRIPTION_ERROR="Couldn’t transcribe the audio. Please try again.";
 export default function useDictation(onError,{enabled=false,transcribe}={}) {
   const current=useRef(null);
   const [listening,setListening]=useState(null),[interim,setInterim]=useState(''),[phase,setPhase]=useState('');
@@ -41,15 +42,15 @@ export default function useDictation(onError,{enabled=false,transcribe}={}) {
         if(current.current!==rec)return;
         rec.stage='transcribing';setPhase('transcribing');
         if(oversize){fail(rec,'Recording exceeds 8 MB. Please record a shorter clip.');return;}
-        const type=recorder.mimeType||chunks[0]?.type||'audio/webm';
+        const type=chunks[0]?.type||recorder.mimeType||'audio/webm';
         const blob=new Blob(chunks,{type});
         if(!blob.size){fail(rec,'No audio captured. Please speak and try again.');return;}
         try{
           const data=await transcribe(target,blob,rec.abort.signal);
           if(current.current!==rec)return;
           if(data?.text?.trim()){append(data.text.trim());complete(rec);}
-          else fail(rec,'Microphone capture succeeded, but no speech was recognized. Try again.');
-        }catch(e){if(e.name!=='AbortError')fail(rec,'Microphone capture succeeded. '+(e.message||'Speech-to-text request failed.'));}
+          else fail(rec,TRANSCRIPTION_ERROR);
+        }catch(e){if(e.name!=='AbortError')fail(rec,TRANSCRIPTION_ERROR);}
       };
       recorder.start(1000);rec.stage='recording';setPhase('recording');
       rec.timer=setTimeout(()=>{if(current.current===rec)stop();},60000);
@@ -73,8 +74,8 @@ export default function useDictation(onError,{enabled=false,transcribe}={}) {
     speech.onerror=e=>{
       if(current.current!==rec)return;
       if(e.error==='aborted'){complete(rec);return;}
-      const messages={network:'Browser speech-to-text failed (network). Enable server transcription to bypass the browser service.', 'not-allowed':'Microphone capture or recognition permission denied.', 'service-not-allowed':'Browser speech service is blocked.', 'audio-capture':'Microphone capture failed: no microphone available.', 'no-speech':'No speech was detected.'};
-      fail(rec,messages[e.error]||('Browser dictation failed: '+e.error));try{speech.abort();}catch{}
+      const messages={network:TRANSCRIPTION_ERROR, 'not-allowed':'Microphone capture or recognition permission denied.', 'service-not-allowed':TRANSCRIPTION_ERROR, 'audio-capture':'Microphone capture failed: no microphone available.', 'no-speech':TRANSCRIPTION_ERROR};
+      fail(rec,messages[e.error]||TRANSCRIPTION_ERROR);try{speech.abort();}catch{}
     };
     speech.onend=()=>complete(rec);
     try{speech.start();}catch(e){fail(rec,e.message||'Unable to start dictation');}

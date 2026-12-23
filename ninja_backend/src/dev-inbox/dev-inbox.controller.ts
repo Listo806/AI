@@ -53,6 +53,14 @@ export class DevInboxController {
   developers(@Req() r:InboxRequest){return this.service.developers(r.inboxActor);}
   @Delete('developers/:id')
   revokeDeveloper(@Req() r:InboxRequest,@Param('id') id:string){return this.service.revokeDeveloper(r.inboxActor,id);}
+  @Get('access') @Header('Cache-Control','no-store')
+  access(@Req() r:InboxRequest){return this.service.access(r.inboxActor);}
+  @Delete('access/invitations/:id')
+  cancelInvite(@Req() r:InboxRequest,@Param('id') id:string){return this.service.cancelInvite(r.inboxActor,id);}
+  @Delete('access/developers/:id')
+  revokeAccess(@Req() r:InboxRequest,@Param('id') id:string,@Query('scope') scope:string,@Query('conversation_id') conversation?:string){
+    return this.service.revokeAccess(r.inboxActor,id,scope,conversation);
+  }
   @Get('transcription/status') @Header('Cache-Control','no-store')
   transcriptionStatus(){return this.service.transcriptionStatus();}
   @Post('transcribe') @Header('Cache-Control','no-store')
@@ -79,10 +87,20 @@ export class DevInboxController {
   removeNote(@Req() r:InboxRequest,@Param('id') id:string) {return this.service.deleteNote(r.inboxActor,id);}
   @Get('notes/:id') @Header('Cache-Control','no-store')
   note(@Req() r:InboxRequest,@Param('id') id:string) {return this.service.note(r.inboxActor,id);}
+  @Get('notes/:id/images/:image')
+  async noteImage(@Req() r:InboxRequest,@Param('id') id:string,@Param('image') image:string,@Res() res:Response){
+    const f=await this.service.noteImage(r.inboxActor,id,image);
+    res.setHeader('Content-Type','application/octet-stream');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control','private, no-store');
+    res.send(f.content);
+  }
   @Post('notes')
-  save(@Req() r:InboxRequest,@Body() b:any) {return this.service.saveNote(r.inboxActor,b?.title,b?.body);}
+  @UseInterceptors(FilesInterceptor('images',5,{storage:memoryStorage(),limits:{fileSize:8*1024*1024,files:5,fields:3,fieldSize:500000,parts:9}}))
+  save(@Req() r:InboxRequest,@Body() b:any,@UploadedFiles() files:Express.Multer.File[]) {return this.service.saveNote(r.inboxActor,b?.title,b?.body,undefined,b?.image_manifest,files||[]);}
   @Patch('notes/:id')
-  update(@Req() r:InboxRequest,@Param('id') id:string,@Body() b:any) {return this.service.saveNote(r.inboxActor,b?.title,b?.body,id);}
+  @UseInterceptors(FilesInterceptor('images',5,{storage:memoryStorage(),limits:{fileSize:8*1024*1024,files:5,fields:3,fieldSize:500000,parts:9}}))
+  update(@Req() r:InboxRequest,@Param('id') id:string,@Body() b:any,@UploadedFiles() files:Express.Multer.File[]) {return this.service.saveNote(r.inboxActor,b?.title,b?.body,id,b?.image_manifest,files||[]);}
   @Post('conversations/:id/invite')
   invite(@Req() r:InboxRequest,@Param('id') id:string,@Body('email') email:unknown) {return this.service.invite(r.inboxActor,id,email);}
 }
