@@ -1,7 +1,7 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef} from 'react';
 
 // One short locally generated chime; no external asset, no autoplay before
-// first gesture. The event cursor is managed independently of the toggle.
+// first gesture. The event cursor is managed by Inbox.
 export function createDingPlayer(){
   let context=null,nextTime=0;const nodes=new Set();
   function mute(){for(const node of nodes){try{node.stop();}catch{}}nodes.clear();nextTime=0;}
@@ -23,28 +23,17 @@ export function createDingPlayer(){
   return {unlock,play,mute,close};
 }
 
-export default function useMessageSounds(req,actor,onError){
-  const key='cortexa_di_sounds_'+actor.kind+'_'+actor.id;
-  const readLocal=()=>{try{return localStorage.getItem(key)!=='false';}catch{return true;}};
-  const [enabled,setEnabled]=useState(readLocal),enabledRef=useRef(enabled),player=useRef(null),changed=useRef(false),saving=useRef(false),ready=useRef(false);
+export default function useMessageSounds(){
+  const player=useRef(null),unlocked=useRef(false);
   if(!player.current)player.current=createDingPlayer();
-  const apply=useCallback(v=>{enabledRef.current=v;setEnabled(v);try{localStorage.setItem(key,String(v));}catch{}if(!v)player.current.mute();},[key]);
   useEffect(()=>{
-    let alive=true;req('/preferences').then(p=>{if(alive&&!changed.current&&typeof p.message_sounds==='boolean')apply(p.message_sounds);}).catch(()=>{}).finally(()=>{if(alive)ready.current=true;});
-    function unlock(){if(enabledRef.current)void player.current.unlock();}
-    // User gesture may happen anywhere within Dev Inbox, including tabs.
-    const gesture=e=>{if(e.target.closest?.('.di-root,.di-modal'))unlock();};
+    let alive=true;
+    const gesture=e=>{if(e.target.closest?.('.di-root,.di-modal'))void player.current.unlock().then(ok=>{if(alive&&ok)unlocked.current=true;});};
     document.addEventListener('click',gesture,true);document.addEventListener('keydown',gesture,true);
-    return()=>{alive=false;document.removeEventListener('click',gesture,true);document.removeEventListener('keydown',gesture,true);player.current.close();};
-  },[req,apply]);
-  async function toggle(){
-    if(saving.current)return;const previous=enabledRef.current,next=!previous;
-    changed.current=true;saving.current=true;apply(next);
-    if(next){void player.current.unlock().then(ok=>{if(ok&&enabledRef.current)player.current.play(1);});}
-    try{await req('/preferences',{method:'PATCH',body:{message_sounds:next}});}
-    catch(e){apply(previous);onError(e.message||'Could not save message sound preference');}
-    finally{saving.current=false;}
-  }
-  const notify=useCallback(count=>{if(ready.current&&enabledRef.current&&count>0)player.current.play(count);},[]);
-  return {enabled,toggle,notify};
+    return()=>{alive=false;unlocked.current=false;document.removeEventListener('click',gesture,true);document.removeEventListener('keydown',gesture,true);player.current.close();};
+  },[]);
+  const notify=useCallback(count=>{
+    if(unlocked.current&&count>0)void player.current.unlock().then(ok=>{if(ok&&unlocked.current)player.current.play(count);});
+  },[]);
+  return {notify};
 }

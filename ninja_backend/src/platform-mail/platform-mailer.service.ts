@@ -475,10 +475,11 @@ export class PlatformMailerService {
   async sendDevInboxInvitation(to: string, conversation: string, url: string, allProjects = false): Promise<boolean> {
     const safe = conversation.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || c));
     const access=allProjects?'Access includes existing and future shared Dev Inbox conversations owned by the inviting Admin, until revoked. Private direct conversations require a separate recipient assignment. CRM and Notes are excluded.':'Access is limited to this conversation.';
+    const setup='First-time developers: verify your invited email and choose a separate Dev Inbox password (at least 12 characters, maximum 72 bytes). Returning developers: use your existing Dev Inbox password. Sign in at https://www.cortexaaicrm.com/dev-inbox after accepting.';
     const result = await this.deliver({
       to, subject: 'Dev Inbox invitation: ' + conversation.replace(/[\r\n]/g,' '),
-      html: '<p>You have been invited to join <strong>' + safe + '</strong> in Cortexa Dev Inbox.</p><p><a href="' + url + '">Accept invitation</a></p><p>This link is valid for 48 hours and can be used only once. ' + access + '</p>',
-      text: 'Accept your invitation to ' + conversation + ': ' + url + ' (valid for 48 hours). ' + access,
+      html: '<p>You have been invited to join <strong>' + safe + '</strong> in Cortexa Dev Inbox.</p><p><a href="' + url + '">Accept invitation</a></p><p>This link is valid for 48 hours and can be used only once. ' + access + '</p><p>' + setup + '</p>',
+      text: 'Accept your invitation to ' + conversation + ': ' + url + ' (one-time link, valid for 48 hours). ' + access + ' ' + setup,
       token: crypto.randomUUID(), disableTracking: true,
     });
     return result.ok;

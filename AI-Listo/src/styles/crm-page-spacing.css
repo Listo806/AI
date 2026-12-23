@@ -1,0 +1,53 @@
+/* Dev Inbox is the source of truth. Apply gutters at page-shell level only. */
+.crm-root {
+  --crm-page-max: 1500px;
+  --crm-page-gutter: clamp(18px, 3.3vw, 52px);
+  --crm-page-top: 18px;
+  --crm-page-bottom: 20px;
+}
+@media (max-width:700px) {
+  .crm-root {
+    --crm-page-gutter: 8px;
+    --crm-page-top: 10px;
+    --crm-page-bottom: 10px;
+  }
+}
+/* Clear outer CRM padding only when an actual matched page is rendered.
+   Workspace purchase/lock screens and loading states keep their own layout. */
+#root .crm-root .crm-main > .crm-content[data-crm-spacing]:has(> :is(
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
+  .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
+  .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,
+  .aw-page,.csw-page,.team-workspace
+)) {padding:0!important;min-width:0;}
+#root .crm-root .crm-main > .crm-content[data-crm-spacing] > :is(
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
+  .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
+  .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,
+  .aw-page,.csw-page,.team-workspace
+) {
+  box-sizing:border-box;
+  width:100%!important;
+  max-width:var(--crm-page-max)!important;
+  min-width:0!important;
+  margin:0 auto!important;
+  padding:var(--crm-page-top) var(--crm-page-gutter) var(--crm-page-bottom)!important;
+}
+body:not(.crm-dark) #root .crm-root .crm-main > .crm-content[data-crm-spacing] {
+  background:#F6F8FC!important;
+}
+body:not(.crm-dark) #root .crm-root .crm-main > .crm-content[data-crm-spacing] > :is(
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
+  .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
+  .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,
+  .aw-page,.csw-page,.team-workspace
+) {background:transparent!important;}
+/* Clients renders desktop/mobile shells as siblings; neither should add a
+   second outer gutter. Keep table/card interiors and visibility breakpoints. */
+#root .crm-root .crm-main > .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2 > :is(.clients-reference-header,.contacts-page) {
+  padding-inline:0!important; margin-inline:0!important; max-width:none!important;
+}
+#root .crm-root .crm-main > .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2 > .clients-reference-header {margin-top:0!important;}

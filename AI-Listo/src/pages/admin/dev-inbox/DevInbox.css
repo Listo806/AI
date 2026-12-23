@@ -195,15 +195,10 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
 .crm-root .crm-main:has(>.di-crm-content .di-root[data-di-tab]){display:flex;flex-direction:column;height:100dvh;min-height:0!important;overflow:hidden!important}
 .crm-main:has(>.di-crm-content .di-root[data-di-tab])>.crm-header{flex:none}
 .crm-root .crm-main>.di-crm-content:has(.di-root[data-di-tab]){flex:1 1 0;min-height:0;display:flex;overflow:hidden!important;padding:0!important}
-.di-root[data-di-tab]{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0!important;height:100%;width:100%;max-width:1500px;margin:0 auto!important;padding:18px clamp(18px,3.3vw,52px) 20px!important;gap:16px;overflow:hidden}
+.di-root[data-di-tab]{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0!important;height:100%;width:100%;max-width:var(--crm-page-max,1500px);margin:0 auto!important;padding:var(--crm-page-top,18px) var(--crm-page-gutter,clamp(18px,3.3vw,52px)) var(--crm-page-bottom,20px)!important;gap:16px;overflow:hidden}
 .di-root.di-standalone[data-di-tab]{height:100dvh;max-width:1500px}
 .di-root[data-di-tab] .di-header{flex:none;padding:0;min-width:0;flex-wrap:wrap}
 .di-header-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
-.di-sound-toggle{display:inline-flex;align-items:center;gap:7px;padding:6px 4px;border:0;background:transparent;color:var(--di-ink);white-space:nowrap;font-size:13px!important}
-.di-switch{display:inline-block;width:32px;height:18px;border-radius:999px;background:#8a98ac;position:relative;flex:none}
-.di-switch::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}
-.di-switch.on{background:var(--di-primary)}
-.di-switch.on::after{transform:translateX(14px)}
 .di-root[data-di-tab] .di-tabs{flex:none;margin:0;align-items:center;gap:10px;padding:0 10px}
 .di-tab-items{display:flex;flex:1;min-width:0;align-self:stretch}
 .di-root .di-tabs .di-invite{flex:none;min-width:max-content;border:1px solid var(--di-primary);border-radius:9px;background:#fff;color:var(--di-primary);padding:8px 18px;font-size:15px;min-height:39px;text-align:center}
@@ -234,7 +229,6 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
  .di-root[data-di-tab] .di-header{gap:7px}
  .di-header-tools{gap:6px}
  .di-header-tools .di-btn{min-height:32px;padding:6px 8px}
- .di-sound-toggle{font-size:12px!important;gap:4px}
  .di-root[data-di-tab] .di-tabs{padding:0 5px;gap:3px;flex-wrap:wrap}
  .di-tab-items{flex-basis:100%}
  .di-root .di-tabs .di-invite{margin:0 0 5px auto;min-height:30px;padding:5px 11px}
@@ -332,3 +326,21 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
 .di-root .di-recipient-needed{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:none;border:1px solid var(--di-line);border-radius:10px;padding:10px 12px;background:#f8faff;color:var(--di-muted);font-size:14px;text-align:left}
 .di-recipient-needed>span{flex:1 1 180px;min-width:0}
 @media(max-width:700px){.di-root .di-chat-heading{display:block;padding-bottom:10px}.di-chat-recipient{display:block;margin-top:4px;font-size:12px}.di-conversation-recipient{font-size:11px}}
+
+
+/* v4.7 — Conversation actions live next to the title, never inside the list. */
+.di-root .di-title-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;min-width:0}
+.di-root .di-title-actions .di-thread-search{max-width:320px;min-width:0;margin:0}
+.di-root .di-conversations>.di-list{margin-top:0}
+.di-root .di-chat-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;min-width:0}
+.di-root .di-quick-to{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:600;min-width:0}
+.di-root .di-quick-to select{padding:4px 4px;border:0;background:transparent;font:inherit;color:inherit;max-width:min(480px,60vw);text-overflow:ellipsis;min-width:0}
+.di-root .di-chat-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.di-root .di-chat-actions .di-text-button{white-space:nowrap;font-size:14px}
+@media(max-width:700px){
+ .di-root .di-title-actions{gap:6px}
+ .di-root .di-title-actions .di-thread-search{order:3;flex:1 1 100%;max-width:none}
+ .di-root .di-chat-heading{display:flex;align-items:center;gap:6px}
+ .di-root .di-quick-to{font-size:15px}
+ .di-root .di-chat-actions .di-text-button{font-size:12px}
+}

@@ -13,6 +13,8 @@ import { PlanProvider } from "../context/PlanContext";
 import { AiUnitsProvider } from "../context/AiUnitsContext";
 import { useTheme } from "../theme/ThemeProvider";
 import "../styles/crm-dashboard.css";
+import "../styles/crm-page-spacing.css";
+import { crmSpacingPage } from "./crmPageSpacing";
 import BottomNav from "../components/BottomNav";
 import FeatureAddOns from "../components/FeatureAddOns";
 import AiUnitsPurchaseModal from "../components/AiUnitsPurchaseModal";
@@ -451,7 +453,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <main className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''} ${location.pathname === '/dashboard/admin/dev-inbox' ? 'di-crm-content' : ''}`}>
+        <main data-crm-spacing={crmSpacingPage(location.pathname)} className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''} ${location.pathname === '/dashboard/admin/dev-inbox' ? 'di-crm-content' : ''}`}>
           <Outlet />
         </main>
         <BottomNav

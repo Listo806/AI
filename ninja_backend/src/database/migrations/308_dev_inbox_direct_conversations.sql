@@ -1,26 +1,11 @@
 BEGIN;
--- Existing rooms are explicitly shared unless a single accepted direct grant
--- unambiguously identifies the recipient. Do not guess from ongoing access.
+-- Existing rooms stay shared. Do not infer private recipients from old grants.
 ALTER TABLE dev_inbox_conversations ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'shared';
 ALTER TABLE dev_inbox_conversations ADD COLUMN IF NOT EXISTS direct_recipient_id uuid REFERENCES dev_inbox_accounts(id) ON DELETE RESTRICT;
 ALTER TABLE dev_inbox_conversations DROP CONSTRAINT IF EXISTS dev_inbox_conversation_visibility_check;
 ALTER TABLE dev_inbox_conversations ADD CONSTRAINT dev_inbox_conversation_visibility_check CHECK (
  visibility IN ('shared','direct') AND (visibility='direct' OR direct_recipient_id IS NULL)
 );
--- Keep ambiguous group rooms, rooms with other historical senders, and rooms
--- with other still-valid invitations shared. No messages/grants are deleted.
-WITH single_member AS (
- SELECT conversation_id,min(account_id::text)::uuid AS account_id
- FROM dev_inbox_members GROUP BY conversation_id HAVING count(*)=1
-)
-UPDATE dev_inbox_conversations c
-SET visibility='direct',direct_recipient_id=sm.account_id
-FROM single_member sm JOIN dev_inbox_accounts d ON d.id=sm.account_id
-WHERE c.id=sm.conversation_id AND c.visibility='shared'
- AND NOT EXISTS(SELECT 1 FROM dev_inbox_messages m WHERE m.conversation_id=c.id
-   AND m.sender_dev_id IS NOT NULL AND m.sender_dev_id<>sm.account_id)
- AND NOT EXISTS(SELECT 1 FROM dev_inbox_invitations i WHERE i.conversation_id=c.id
-   AND i.used_at IS NULL AND i.expires_at>now() AND i.email<>d.email);
 -- Any future insert without an explicit visibility is private/unassigned.
 ALTER TABLE dev_inbox_conversations ALTER COLUMN visibility SET DEFAULT 'direct';
 CREATE INDEX IF NOT EXISTS dev_inbox_direct_recipient_idx ON dev_inbox_conversations(direct_recipient_id) WHERE visibility='direct';

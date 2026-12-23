@@ -417,7 +417,7 @@ export default function WhatsAppQr() {
   const connected = status?.connected === true;
 
   return (
-    <div style={{ width: '100%', maxWidth: '900px', overflowX: 'hidden', boxSizing: 'border-box', margin: '0 auto' }}>
+    <div className="crm-whatsapp-qr-shell" style={{ width: '100%', maxWidth: '900px', overflowX: 'hidden', boxSizing: 'border-box', margin: '0 auto' }}>
       <h1 style={{ marginBottom: '12px', fontSize: '28px', fontWeight: 700 }}>
         {t('whatsappQr.pageTitle')}
       </h1>

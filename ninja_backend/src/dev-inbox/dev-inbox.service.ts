@@ -50,7 +50,7 @@ export class DevInboxService {
     return rows[0];
   }
   async list(a: InboxActor) {
-    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.direct_recipient_id AS recipient_id,d.email AS recipient_email,
+    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.is_quick,c.direct_recipient_id AS recipient_id,d.email AS recipient_email,
       CASE WHEN c.visibility='direct' THEN COALESCE(d.active AND EXISTS(
         SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=c.direct_recipient_id),false) ELSE NULL END AS recipient_active,
       CASE WHEN m.body='' THEN 'Attachment' ELSE m.body END AS last_message,m.created_at AS last_at,
@@ -69,13 +69,16 @@ export class DevInboxService {
     const {rows}=await this.db.query(`SELECT d.id,d.email FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')} ORDER BY d.email`,[a.id]);
     return rows;
   }
-  async create(a: InboxActor, name: unknown, rawRecipient?:unknown) {
+  async create(a: InboxActor, name: unknown, rawRecipient?:unknown, rawVisibility:unknown='direct', quick=false) {
     this.admin(a);const title=clean(name,150);
+    if(rawVisibility!=='direct'&&rawVisibility!=='shared')throw new BadRequestException('Invalid conversation type');
+    if(rawVisibility==='shared'&&(rawRecipient!=null||quick))throw new BadRequestException('Shared conversations do not have a direct recipient');
+    if(quick&&typeof rawRecipient!=='string')throw new BadRequestException('Choose a developer');
     if(rawRecipient!==undefined&&rawRecipient!==null&&typeof rawRecipient!=='string')throw new BadRequestException('Invalid developer');
     return this.db.transaction(async client=>{
       // Old clients omit recipient. Fail closed with multiple candidates,
       // select the sole eligible developer, or create a private empty draft.
-      let recipient=rawRecipient as string|null|undefined;
+      let recipient=rawVisibility==='shared'?null:rawRecipient as string|null|undefined;
       if(recipient===undefined){
         const choices=(await client.query(`SELECT d.id FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')} ORDER BY d.id LIMIT 2`,[a.id])).rows;
         if(choices.length>1)throw new BadRequestException('Choose a developer for this conversation.');
@@ -91,14 +94,26 @@ export class DevInboxService {
         const d=(await client.query(`SELECT d.id,d.email FROM dev_inbox_accounts d WHERE d.id=$1 AND d.active AND ${eligibleGrant('d','$2')}`,[recipient,a.id])).rows[0];
         if(!d)throw new BadRequestException('Developer access changed. Reopen New conversation and choose an eligible developer.');
         email=d.email;
+        if(quick){
+          const existing=(await client.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.is_quick,c.direct_recipient_id AS recipient_id,
+            EXISTS(SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=$2) AS recipient_active
+            FROM dev_inbox_conversations c WHERE c.admin_id=$1 AND c.direct_recipient_id=$2 AND c.is_quick FOR UPDATE`,[a.id,recipient])).rows[0];
+          if(existing){
+            if(!existing.recipient_active)throw new BadRequestException('Direct access was revoked. Invite the same developer again.');
+            return {...existing,recipient_email:email};
+          }
+        }
       } // Explicit null is a private draft, allowing a new single-thread
         // invitation without giving the new developer ongoing/shared access.
-      const {rows}=await client.query(`INSERT INTO dev_inbox_conversations(admin_id,name,visibility,direct_recipient_id)
-        VALUES($1,$2,'direct',$3) RETURNING id,name,created_at,visibility,direct_recipient_id AS recipient_id`,[a.id,title,recipient]);
+      const {rows}=await client.query(`INSERT INTO dev_inbox_conversations(admin_id,name,visibility,direct_recipient_id,is_quick)
+        VALUES($1,$2,$3,$4,$5) RETURNING id,name,created_at,visibility,is_quick,direct_recipient_id AS recipient_id`,[a.id,title,rawVisibility,recipient,quick]);
       const room=rows[0];
       if(recipient)await client.query('INSERT INTO dev_inbox_members(conversation_id,account_id) VALUES($1,$2)',[room.id,recipient]);
       return {...room,recipient_email:email,recipient_active:!!recipient,unread:false,last_message:null,last_at:null};
     });
+  }
+  async quickConversation(a:InboxActor,recipient:unknown){
+    return this.create(a,'Direct message',recipient,'direct',true);
   }
   // A single owner-filtered DELETE prevents a check/delete race. The existing
   // FK cascades remove messages, attachments, members, invitations, read states.
@@ -214,14 +229,11 @@ export class DevInboxService {
     const events=rows.slice(0,200);
     return {cursor:events.length?events[events.length-1].id:cursor,events,more:rows.length>200};
   }
-  async preferences(a:InboxActor){
-    const {rows}=await this.db.query('SELECT message_sounds FROM dev_inbox_preferences WHERE actor_key=$1',[actorKey(a)]);
-    return {message_sounds:rows[0]?.message_sounds??true};
-  }
+  // Keep legacy endpoints compatible, but old opt-outs no longer mute inbox audio.
+  async preferences(a:InboxActor){return {message_sounds:true};}
   async savePreferences(a:InboxActor,sounds:unknown){
     if(typeof sounds!=='boolean')throw new BadRequestException('Invalid message sounds preference');
-    await this.db.query('INSERT INTO dev_inbox_preferences(actor_key,message_sounds) VALUES($1,$2) ON CONFLICT(actor_key) DO UPDATE SET message_sounds=EXCLUDED.message_sounds',[actorKey(a),sounds]);
-    return {message_sounds:sounds};
+    return {message_sounds:true};
   }
   async search(a: InboxActor,q: unknown,filter: string) {
     const query=clean(q??'',200,false);
@@ -436,7 +448,8 @@ export class DevInboxService {
   transcriptionStatus(){const {key,model}=this.transcriptionConfig();return {enabled:!!key,model};}
   async transcribe(a:InboxActor,target:unknown,conversation:unknown,audio:Express.Multer.File|undefined){
     if(target==='notes')this.admin(a);
-    else if(target==='chat'&&typeof conversation==='string')await this.thread(a,conversation);
+    else if(target==='chat'&&typeof conversation==='string'&&conversation)await this.thread(a,conversation);
+    else if(target==='chat'&&!conversation)this.admin(a); // unsent admin quick draft
     else throw new BadRequestException('Invalid transcription target');
     const requestId=randomUUID();
     const failure=(code:string,status=503)=>new HttpException({message:'Couldn’t transcribe the audio. Please try again.',code,requestId},status);
@@ -458,6 +471,7 @@ export class DevInboxService {
     const form=new FormData();
     form.append('file',b,{filename:'recording.'+format[0],contentType:format[1],knownLength:b.length});
     form.append('model',model);
+    form.append('response_format','json');
     try{
       const result=await axios.post<{text?:string}>('https://api.openai.com/v1/audio/transcriptions',form,{
         headers:{...form.getHeaders(),Authorization:'Bearer '+key,'Content-Length':form.getLengthSync()},timeout:60000,maxBodyLength:10*1024*1024,maxContentLength:1024*1024
@@ -470,7 +484,9 @@ export class DevInboxService {
       this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,model,format:format[0],bytes:b.length,
         providerStatus:e?.response?.status||null,providerCode:safe(e?.response?.data?.error?.code),providerType:safe(e?.response?.data?.error?.type),
         providerRequestId:safe(e?.response?.headers?.['x-request-id']),transportCode:safe(e?.code)}));
-      throw failure('provider_failed');
+      const status=e?.response?.status;
+      const code=status===401?'provider_auth':status===403?'provider_access':status===404?'provider_model':status===429?'provider_quota_or_rate_limit':status===400?'provider_rejected_audio_or_config':'provider_failed';
+      throw failure(code);
     }
   }
   private async session(db:Queryer,accountId:string) {

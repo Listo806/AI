@@ -25,7 +25,9 @@ export class DevInboxController {
   @Get('conversations') @Header('Cache-Control','no-store')
   list(@Req() r:InboxRequest) {return this.service.list(r.inboxActor);}
   @Post('conversations')
-  create(@Req() r:InboxRequest,@Body('name') name:unknown,@Body('recipient_id') recipient:unknown) {return this.service.create(r.inboxActor,name,recipient);}
+  create(@Req() r:InboxRequest,@Body('name') name:unknown,@Body('recipient_id') recipient:unknown,@Body('visibility') visibility:unknown) {return this.service.create(r.inboxActor,name,recipient,visibility);}
+  @Post('conversations/quick')
+  quick(@Req() r:InboxRequest,@Body('recipient_id') recipient:unknown){return this.service.quickConversation(r.inboxActor,recipient);}
   @Get('eligible-developers') @Header('Cache-Control','no-store')
   eligibleDevelopers(@Req() r:InboxRequest){return this.service.eligibleDevelopers(r.inboxActor);}
   @Delete('conversations/:id')

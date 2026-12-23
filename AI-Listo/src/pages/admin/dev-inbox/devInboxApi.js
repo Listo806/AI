@@ -70,7 +70,11 @@ export async function inboxRequest(mode, path, { method = 'GET', body, signal, b
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const e = new Error(Array.isArray(data.message) ? data.message.join('; ') : data.message || 'Request failed (' + res.status + ')');
-    e.status = res.status; throw e;
+    e.status = res.status;
+    const safe=v=>typeof v==='string'&&/^[a-zA-Z0-9_.:-]{1,120}$/.test(v)?v:undefined;
+    e.code=safe(data.code);e.requestId=safe(data.requestId);
+    if(path==='/transcribe')console.warn('Dev Inbox transcription failed',{status:e.status,code:e.code,requestId:e.requestId});
+    throw e;
   }
   const data=await (binary?res.blob():res.json());
   if(mode==='admin')adminToken(expectedAdminId);
