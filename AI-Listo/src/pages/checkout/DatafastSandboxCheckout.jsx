@@ -23,6 +23,13 @@ const words = {
     unknown:'No se conoce el resultado de la creación del checkout. Contacta con soporte para conciliarlo antes de volver a intentar.',
     expired:'El formulario ha superado su tiempo de uso. Verifica el resultado: el vencimiento no prueba que el pago haya fallado.',
     widget:'No se pudo cargar o validar el formulario alojado. No vuelvas a iniciar el pago; verifica el estado.',
+    validationInactive:'El script adicional de Datafast no está disponible; la prueba Sandbox continúa con el formulario alojado.',
+    validationScript:'No se pudo cargar dfAdditionalValidations1.js. Verifica el estado del pago.',
+    validationTimeout:'dfAdditionalValidations1.js no terminó de cargar a tiempo. Verifica el estado del pago.',
+    widgetScript:'No se pudo cargar paymentWidgets.js. Revisa Network y Console; verifica el estado del pago.',
+    widgetTimeout:'paymentWidgets.js no terminó de cargar a tiempo. Verifica el estado del pago.',
+    widgetInit:'paymentWidgets.js se cargó, pero el formulario no confirmó su inicialización. Revisa Network y Console; verifica el estado del pago.',
+    widgetConsent:'No se pudo inicializar el consentimiento de la tarjeta guardada. Verifica el estado del pago.',
     quote:'No se pudo obtener la cotización del servidor. No se iniciará ningún pago.',methods:'No se pudieron cargar las tarjetas guardadas. Recarga la página antes de continuar.',
     blocked:'Bloqueado',session:'La sesión expiró. Inicia sesión de nuevo.',permission:'El usuario no tiene acceso al checkout de certificación.',
     payerError:'Revisa los datos del pagador requeridos por Datafast.',connection:'La configuración o conexión de Datafast no está disponible. El administrador debe revisar el entorno y las credenciales.',
@@ -48,6 +55,13 @@ const words = {
     unknown:'Checkout creation has an uncertain outcome. Contact support to reconcile it before retrying.',
     expired:'The form has reached its expiry. Verify the result: expiry is not evidence of failure.',
     widget:'The hosted form could not be loaded or validated. Do not start a second payment; verify its status.',
+    validationInactive:'The additional Datafast script is unavailable; the hosted Sandbox test continues.',
+    validationScript:'dfAdditionalValidations1.js could not load. Verify the payment status.',
+    validationTimeout:'dfAdditionalValidations1.js did not finish loading in time. Verify the payment status.',
+    widgetScript:'paymentWidgets.js could not load. Check Network and Console; verify the payment status.',
+    widgetTimeout:'paymentWidgets.js did not finish loading in time. Verify the payment status.',
+    widgetInit:'paymentWidgets.js loaded, but the form did not confirm initialization. Check Network and Console; verify the payment status.',
+    widgetConsent:'Saved-card consent could not be initialized. Verify the payment status.',
     quote:'The server quote is unavailable. No payment will be started.',methods:'Saved methods are unavailable. Reload before continuing.',
     blocked:'Blocked',session:'The session expired. Sign in again.',permission:'This user does not have certification checkout access.',
     payerError:'Review the payer details required by Datafast.',connection:'Datafast configuration or connection is unavailable. Ask the administrator to check the environment and credentials.',
@@ -74,27 +88,38 @@ export function PayerFields({payer,setPayer,disabled,t,phase2}) {
   </div></fieldset>;
 }
 
-function HostedWidget({order,resultUrl,t,locale,onFault}) {
+export function HostedWidget({order,resultUrl,t,locale,onFault}) {
   const hostRef=useRef(null);
   const [ready,setReady]=useState(false);
+  const [validationUnavailable,setValidationUnavailable]=useState(false);
   const onFaultRef=useRef(onFault);
   onFaultRef.current=onFault;
   useEffect(()=>{
     const host=hostRef.current;
     if(!host)return;
-    let alive=true,readyFlag=false;
+    let alive=true,readyFlag=false,widgetLoaded=false,widgetRequested=false;
+    // Datafast confirmed the documented additional script is currently inactive.
+    // Only Phase 2 Sandbox may continue without it; production and Phase 1 stay strict.
+    const optionalValidation=order.environment==='sandbox'&&order.phase===2;
+    setReady(false);setValidationUnavailable(false);
     const consentInitialized=new WeakSet();
     const validation=document.createElement('script'),widget=document.createElement('script');
     const previous=window.wpwlOptions;
-    const fail=()=>{if(!alive)return;alive=false;host.inert=true;setReady(false);validation.remove();widget.remove();onFaultRef.current('widget');};
-    const timer=window.setTimeout(()=>{if(!readyFlag)fail();},20000);
+    const fail=reason=>{
+      if(!alive)return;
+      alive=false;window.clearTimeout(timer);host.inert=true;setReady(false);
+      validation.remove();widget.remove();onFaultRef.current(reason);
+    };
+    const timer=window.setTimeout(()=>{
+      if(!readyFlag)fail(!widgetRequested?'validationTimeout':widgetLoaded?'widgetInit':'widgetTimeout');
+    },20000);
     const options={style:'card',locale,onReady(){
       if(!alive)return;
       // Only touch registration consent controls inside this widget, never card fields.
       const form=host.querySelector('form.wpwl-form-card');
       const inputs=host.querySelectorAll('input[name="createRegistration"]');
       if(order.saveCard){
-        if(!form){fail();return;}
+        if(!form){fail('widgetConsent');return;}
         let field=form.querySelector('input[name="createRegistration"]');
         if(!field){
           field=document.createElement('input');field.type='checkbox';field.name='createRegistration';
@@ -102,7 +127,7 @@ function HostedWidget({order,resultUrl,t,locale,onFault}) {
           const button=form.querySelector('.wpwl-button');
           if(button)button.before(label);else form.append(label);
         }
-        if(field.type!=='checkbox'){fail();return;}
+        if(field.type!=='checkbox'){fail('widgetConsent');return;}
         // User granted pre-checkout permission. Require an explicit checkbox in the hosted form as well.
         if(!consentInitialized.has(field)){field.checked=false;consentInitialized.add(field);}
         field.value='true';
@@ -119,17 +144,33 @@ function HostedWidget({order,resultUrl,t,locale,onFault}) {
     widget.src=order.widgetUrl;
     validation.async=true;widget.async=true;
     validation.referrerPolicy='no-referrer';widget.referrerPolicy='no-referrer';
-    validation.onerror=widget.onerror=fail;
-    validation.onload=()=>{if(alive)document.body.appendChild(widget);};
+    widget.onerror=()=>fail('widgetScript');
+    widget.onload=()=>{if(alive)widgetLoaded=true;};
+    validation.onerror=()=>{
+      if(!alive)return;
+      if(optionalValidation){
+        setValidationUnavailable(true);
+        // No checkout ID, credentials or payer/card data in diagnostics.
+        console.warn('[Datafast Phase 2 Sandbox] Additional validation script unavailable; hosted widget continues.');
+      }else fail('validationScript');
+    };
+    const requestWidget=()=>{
+      if(!alive||widgetRequested)return;
+      widgetRequested=true;document.body.appendChild(widget);
+    };
+    validation.onload=()=>{if(!optionalValidation)requestWidget();};
     document.body.appendChild(validation);
+    // Request the hosted widget independently, even if validation hangs or returns 404.
+    if(optionalValidation)requestWidget();
     return ()=>{
-      alive=false;window.clearTimeout(timer);validation.onload=null;validation.onerror=null;widget.onerror=null;
+      alive=false;window.clearTimeout(timer);validation.onload=null;validation.onerror=null;widget.onload=null;widget.onerror=null;
       validation.remove();widget.remove();
       if(window.wpwlOptions===options){if(previous===undefined)delete window.wpwlOptions;else window.wpwlOptions=previous;}
     };
   },[order,locale,t.hostedSave]);
   return <div className="df-host" data-ready={String(ready)} aria-busy={!ready} ref={hostRef}>
     <p role="status">{ready?t.ready:t.loading}</p>
+    {validationUnavailable&&<p role="status">{t.validationInactive}</p>}
     <form action={resultUrl} className="paymentWidgets" data-brands={order.brands}/>
   </div>;
 }
