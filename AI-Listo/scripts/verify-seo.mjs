@@ -90,9 +90,26 @@ for (const page of INDEXABLE_PAGES) {
       }
     }
 
-    // Body content written into the HTML, with exactly one H1.
+    // Homepage has two responsive copies, exactly one H1 in each. CSS makes
+    // only the chosen viewport copy visible, all other pages retain one copy.
     const pre = html.match(/<div id="prerender">([\s\S]*?)<\/div>\s*<div id="root">/);
-    if (!pre) warn(where, "page content not written into the HTML (prerender)");
+    if (page.path === "/") {
+      if (!pre) fail(where, "missing homepage first-paint content");
+      else {
+        const responsive = pre[1].match(/<!--cx-home:desktop-->([\s\S]*?)<!--cx-home:mobile-->([\s\S]*?)<!--cx-home:end-->/);
+        if (!responsive) fail(where, "missing desktop/mobile first-paint copies");
+        else {
+          for (const [i, name] of ["desktop", "mobile"].entries()) {
+            const h1 = (responsive[i+1].match(/<h1[\s>]/g) || []).length;
+            if (h1 !== 1) fail(where, `${name} snapshot has ${h1} h1 elements`);
+          }
+          if (!responsive[1].includes('data-prerender-id="cortexa-ai-crm-landing"')) fail(where, "desktop CSS hook missing");
+          if (!responsive[2].includes('class="mobile-landing"')) fail(where, "mobile landing missing");
+          const ids = all(pre[1], /\sid="([^"]+)"/g);
+          if (ids.length !== new Set(ids).size) fail(where, "duplicate snapshot IDs");
+        }
+      }
+    } else if (!pre) warn(where, "page content not written into the HTML (prerender)");
     else {
       const h1 = (pre[1].match(/<h1[\s>]/g) || []).length;
       if (h1 !== 1) fail(where, `${h1} h1 elements in the written content`);

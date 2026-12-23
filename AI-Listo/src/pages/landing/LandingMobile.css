@@ -1,3 +1,4 @@
+/* Keep ID-based styles identical for React and the namespaced home prerender. */
 .mobile-landing {
   min-height: 100vh;
   background: #000000;
@@ -712,7 +713,7 @@ body .m-header {
   padding-top: 12px;
 }
 
-body #analytics.m-bottom-cta {
+body :is(#analytics,[data-prerender-id="analytics"]).m-bottom-cta {
   background-color: #060814;
   padding: 40px 0px !important;
   font-family: sans-serif;
@@ -1525,11 +1526,11 @@ body .cx-reporting-footer .fdes{
   line-height: 1.2;
 }
 
-#m-workspace {
+:is(#m-workspace,[data-prerender-id="m-workspace"]) {
   padding: 20px 10px !important;
 }
 
-#m-workspace .team-left {
+:is(#m-workspace,[data-prerender-id="m-workspace"]) .team-left {
   text-align: left;
   padding: 10px;
 }

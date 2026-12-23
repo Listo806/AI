@@ -62,6 +62,7 @@ const TYPES = [
 ];
 const typeInfo = (t) => TYPES.find((x) => x.key === t) || TYPES[4];
 const DESKTOP_COLORS = {showing:"#0ba34c",consultation:"#8525ec",call:"#e98a05",meeting:"#064bfa",other:"#6b7a97"};
+const ALL_TYPE_KEYS = TYPES.map(({key}) => key);
 const STATUSES = ["pending", "confirmed", "completed", "canceled"];
 const REMINDERS = [
   { v: 0, l: "No reminder" },
@@ -78,9 +79,9 @@ const HOUR_PRESETS = [[8, 17], [7, 21], [0, 24]];
 // Small labels for the new desktop controls; don't overwrite the project's
 // large locale JSON files just to add a few Calendar-only strings.
 const DESKTOP_COPY = {
-  en: { upcoming: "Upcoming appointments", viewAgenda: "View all appointments", list: "List", mine: "My appointments", allAppointments: "All appointments", moreOptions: "More options", optional: "optional", previous: "Previous", next: "Next", chooseDate: "Choose date", quickCreate: "Appointment type", hours: "Visible hours", business: "Business hours (8 AM–5 PM)", extended: "Extended hours (7 AM–9 PM)", full: "Full day (24 hours)", timeZone: "Time zone", reset: "Reset filters", allStatuses: "All statuses", loadError: "Could not load appointments.", retry: "Retry", loading: "Loading appointments…", moreHours: "Scroll to see additional hours" },
-  es: { upcoming: "Próximas citas", viewAgenda: "Ver todas las citas", list: "Lista", mine: "Mis citas", allAppointments: "Todas las citas", moreOptions: "Más opciones", optional: "opcional", previous: "Anterior", next: "Siguiente", chooseDate: "Elegir fecha", quickCreate: "Tipo de cita", hours: "Horas visibles", business: "Horario laboral (8 a. m.–5 p. m.)", extended: "Horario extendido (7 a. m.–9 p. m.)", full: "Todo el día (24 horas)", timeZone: "Zona horaria", reset: "Restablecer filtros", allStatuses: "Todos los estados", loadError: "No se pudieron cargar las citas.", retry: "Reintentar", loading: "Cargando citas…", moreHours: "Desplázate para ver más horas" },
-  pt: { upcoming: "Próximos compromissos", viewAgenda: "Ver todos os compromissos", list: "Lista", mine: "Meus compromissos", allAppointments: "Todos os compromissos", moreOptions: "Mais opções", optional: "opcional", previous: "Anterior", next: "Próximo", chooseDate: "Escolher data", quickCreate: "Tipo de compromisso", hours: "Horário visível", business: "Horário comercial (8h–17h)", extended: "Horário estendido (7h–21h)", full: "Dia inteiro (24 horas)", timeZone: "Fuso horário", reset: "Redefinir filtros", allStatuses: "Todos os status", loadError: "Não foi possível carregar os compromissos.", retry: "Tentar novamente", loading: "Carregando compromissos…", moreHours: "Role para ver mais horários" }
+  en: { upcoming: "Upcoming appointments", upcomingFrom: "From today onward", viewAgenda: "View all appointments", list: "List", mine: "My appointments", allAppointments: "All appointments", moreOptions: "More options", optional: "optional", previous: "Previous", next: "Next", chooseDate: "Choose date", quickCreate: "Appointment type", hours: "Visible hours", business: "Business hours (8 AM–5 PM)", extended: "Extended hours (7 AM–9 PM)", full: "Full day (24 hours)", timeZone: "Time zone", reset: "Reset filters", allStatuses: "All statuses", loadError: "Could not load appointments.", retry: "Retry", loading: "Loading appointments…", moreHours: "Scroll to see additional hours" },
+  es: { upcoming: "Próximas citas", upcomingFrom: "Desde hoy", viewAgenda: "Ver todas las citas", list: "Lista", mine: "Mis citas", allAppointments: "Todas las citas", moreOptions: "Más opciones", optional: "opcional", previous: "Anterior", next: "Siguiente", chooseDate: "Elegir fecha", quickCreate: "Tipo de cita", hours: "Horas visibles", business: "Horario laboral (8 a. m.–5 p. m.)", extended: "Horario extendido (7 a. m.–9 p. m.)", full: "Todo el día (24 horas)", timeZone: "Zona horaria", reset: "Restablecer filtros", allStatuses: "Todos los estados", loadError: "No se pudieron cargar las citas.", retry: "Reintentar", loading: "Cargando citas…", moreHours: "Desplázate para ver más horas" },
+  pt: { upcoming: "Próximos compromissos", upcomingFrom: "A partir de hoje", viewAgenda: "Ver todos os compromissos", list: "Lista", mine: "Meus compromissos", allAppointments: "Todos os compromissos", moreOptions: "Mais opções", optional: "opcional", previous: "Anterior", next: "Próximo", chooseDate: "Escolher data", quickCreate: "Tipo de compromisso", hours: "Horário visível", business: "Horário comercial (8h–17h)", extended: "Horário estendido (7h–21h)", full: "Dia inteiro (24 horas)", timeZone: "Fuso horário", reset: "Redefinir filtros", allStatuses: "Todos os status", loadError: "Não foi possível carregar os compromissos.", retry: "Tentar novamente", loading: "Carregando compromissos…", moreHours: "Role para ver mais horários" }
 };
 
 const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -117,6 +118,8 @@ export default function CalendarPage() {
   const weekdayShort = (i) => t(`calendar.weekdayShort.${i}`);
 
   const [view, setView] = useState("week");
+  const [upcomingOnly, setUpcomingOnly] = useState(false);
+  const selectView = next => { setUpcomingOnly(false); setView(next); };
   const [anchor, setAnchor] = useState(() => new Date());
   const [items, setItems] = useState([]);
   const [stats, setStats] = useState(null);
@@ -132,16 +135,14 @@ export default function CalendarPage() {
   const [showAdvancedAppointment, setShowAdvancedAppointment] = useState(false);
   const advancedAppointmentRef = useRef(null);
   const [activity, setActivity] = useState([]);
-  const [mobileSearch, setMobileSearch] = useState("");
-  const [mobileOnlyMine, setMobileOnlyMine] = useState(true);
-  const [mobileShowCanceled, setMobileShowCanceled] = useState(false);
 
   // Desktop filters mirror the approved desktop Calendar layout while
   // continuing to operate on the real appointments returned by calendarApi.
   const [desktopSearch, setDesktopSearch] = useState("");
   const [desktopOnlyMine, setDesktopOnlyMine] = useState(true);
   const [desktopShowCanceled, setDesktopShowCanceled] = useState(false);
-  const [desktopType, setDesktopType] = useState("all");
+  const [selectedTypes, setSelectedTypes] = useState(() => [...ALL_TYPE_KEYS]);
+  const toggleType = key => setSelectedTypes(current => current.includes(key) ? current.filter(v => v !== key) : [...current, key]);
   const [desktopStatus, setDesktopStatus] = useState("all");
   const [desktopMenu, setDesktopMenu] = useState(null);
   const [hoursPreset, setHoursPreset] = useState(0);
@@ -188,10 +189,14 @@ export default function CalendarPage() {
   const range = useMemo(() => {
     if (view === "day") return { from: startOfDay(anchor), to: addDays(startOfDay(anchor), 1) };
     if (view === "month") { const from = startOfWeek(startOfMonth(anchor)); return { from, to: addDays(from, 42) }; }
-    if (view === "agenda") { const from = startOfDay(anchor); return { from, to: addDays(from, 30) }; }
+    if (view === "agenda") {
+      if (upcomingOnly) return { from: new Date(anchor), to: null };
+      const from = startOfDay(anchor);
+      return { from, to: addDays(from, 30) };
+    }
     const from = startOfWeek(anchor);
     return { from, to: addDays(from, 7) };
-  }, [view, anchor]);
+  }, [view, anchor, upcomingOnly]);
 
   const load = useCallback(async () => {
     const generation = ++loadGeneration.current;
@@ -219,8 +224,8 @@ export default function CalendarPage() {
         throw new Error(label + ": " + (e?.serverMessage || e?.message || copy.loadError));
       });
       const [appts, statsResult, memberResult] = await Promise.all([
-        named("Appointments", fetchAppointments(range.from.toISOString(), range.to.toISOString())),
-        named("Stats", fetchAppointmentStats(range.from.toISOString(), range.to.toISOString())),
+        named("Appointments", fetchAppointments(range.from.toISOString(), range.to?.toISOString())),
+        named("Stats", fetchAppointmentStats(range.from.toISOString(), range.to?.toISOString())),
         named("Team members", fetchTeamMembers()),
       ]);
       if (generation !== loadGeneration.current) return;
@@ -286,6 +291,7 @@ export default function CalendarPage() {
   }, [crmQuery, crmOpen, scopeReady, isPersonal]);
 
   const move = (dir) => {
+    if (upcomingOnly) return;
     if (view === "day") setAnchor((d) => addDays(d, dir));
     else if (view === "week") setAnchor((d) => addDays(d, dir * 7));
     else if (view === "month") setAnchor((d) => { return new Date(d.getFullYear(), d.getMonth() + dir, 1); });
@@ -293,11 +299,12 @@ export default function CalendarPage() {
   };
 
   const rangeLabel = useMemo(() => {
+    if (upcomingOnly) return copy.upcomingFrom;
     if (view === "day") return anchor.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     if (view === "month") return anchor.toLocaleDateString(locale, { month: "long", year: "numeric" });
     const s = view === "agenda" ? startOfDay(anchor) : startOfWeek(anchor);
     return compactRangeLabel(s, addDays(s, view === "agenda" ? 29 : 6), locale);
-  }, [view, anchor, locale]);
+  }, [view, anchor, locale, upcomingOnly, copy.upcomingFrom]);
 
   const blankForm = (preset = {}) => {
     const start = preset.at ? new Date(preset.at) : (() => { const x = new Date(anchor); x.setHours(9, 0, 0, 0); return x; })();
@@ -437,11 +444,6 @@ export default function CalendarPage() {
     else if (editing.contactId) navigate(`/dashboard/contacts`);
   };
 
-  const upcoming = useMemo(() => {
-    const now = new Date();
-    return items.filter((a) => a.end >= now).sort((a, b) => a.start - b.start).slice(0, 5);
-  }, [items]);
-
   const kpi = stats || { total: 0, confirmed: 0, pending: 0, completed: 0, canceled: 0 };
   const gridDays = view === "day" ? [startOfDay(anchor)] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i));
   const monthCells = Array.from({ length: 42 }, (_, i) => addDays(startOfWeek(startOfMonth(anchor)), i));
@@ -461,24 +463,43 @@ export default function CalendarPage() {
     return m ? m.name : null;
   };
 
-  const mobileToday = useMemo(() => {
-    const today = new Date();
-    return items
-      .filter((a) => sameDay(a.start, today))
-      .filter((a) => mobileShowCanceled || a.status !== "canceled")
-      .filter((a) => {
-        if (!mobileOnlyMine || !user?.id) return true;
-        return !a.assignedTo || a.assignedTo === user.id;
-      })
-      .filter((a) => {
-        const q = mobileSearch.trim().toLowerCase();
-        if (!q) return true;
-        return [a.title, a.attendeeName, a.location, typeLabel(a.type)]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q));
-      })
-      .sort((a, b) => a.start - b.start);
-  }, [items, mobileSearch, mobileOnlyMine, mobileShowCanceled, user?.id]);
+  const desktopItems = useMemo(() => {
+    const q = desktopSearch.trim().toLowerCase();
+    const now = new Date();
+    return items.filter((a) => {
+      if (!selectedTypes.includes(typeInfo(a.type).key)) return false;
+      if (upcomingOnly && (!(a.start >= now) || !["pending", "confirmed"].includes(a.status))) return false;
+      if (desktopStatus !== "all" && a.status !== desktopStatus) return false;
+      if (!desktopShowCanceled && a.status === "canceled") return false;
+      if (desktopOnlyMine && user?.id && a.assignedTo && a.assignedTo !== user.id) return false;
+      if (!q) return true;
+      return [
+        a.title,
+        a.attendeeName,
+        a.attendeeEmail,
+        a.location,
+        a.leadName,
+        a.contactName,
+        typeLabel(a.type),
+      ]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [
+    items,
+    selectedTypes,
+    upcomingOnly,
+    desktopStatus,
+    desktopShowCanceled,
+    desktopOnlyMine,
+    desktopSearch,
+    user?.id,
+    t,
+  ]);
+
+  const mobileToday = useMemo(() => desktopItems
+    .filter(a => sameDay(a.start, new Date()))
+    .sort((a, b) => a.start - b.start), [desktopItems]);
 
   const mobileHours = useMemo(() => {
     const ms = mobileToday.reduce((sum, a) => sum + Math.max(0, a.end - a.start), 0);
@@ -532,63 +553,6 @@ export default function CalendarPage() {
     return gaps;
   }, [mobileToday]);
 
-  const mobileUpcoming = useMemo(() => {
-    const q = mobileSearch.trim().toLowerCase();
-    return upcoming
-      .filter((a) => mobileShowCanceled || a.status !== "canceled")
-      .filter((a) => {
-        if (!mobileOnlyMine || !user?.id) return true;
-        return !a.assignedTo || a.assignedTo === user.id;
-      })
-      .filter((a) => {
-        if (!q) return true;
-        return [a.title, a.attendeeName, a.location, typeLabel(a.type)]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q));
-      })
-      .slice(0, 4);
-  }, [upcoming, mobileSearch, mobileOnlyMine, mobileShowCanceled, user?.id]);
-
-
-  const desktopItems = useMemo(() => {
-    const q = desktopSearch.trim().toLowerCase();
-    return items.filter((a) => {
-      if (desktopType !== "all" && typeInfo(a.type).key !== desktopType) return false;
-      if (desktopStatus !== "all" && a.status !== desktopStatus) return false;
-      if (!desktopShowCanceled && a.status === "canceled") return false;
-      if (desktopOnlyMine && user?.id && a.assignedTo && a.assignedTo !== user.id) return false;
-      if (!q) return true;
-      return [
-        a.title,
-        a.attendeeName,
-        a.attendeeEmail,
-        a.location,
-        a.leadName,
-        a.contactName,
-        typeLabel(a.type),
-      ]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q));
-    });
-  }, [
-    items,
-    desktopType,
-    desktopStatus,
-    desktopShowCanceled,
-    desktopOnlyMine,
-    desktopSearch,
-    user?.id,
-    t,
-  ]);
-
-  const desktopUpcoming = useMemo(() => {
-    const now = new Date();
-    return desktopItems
-      .filter((a) => a.end >= now && a.status !== "canceled")
-      .sort((a, b) => a.start - b.start)
-      .slice(0, 3);
-  }, [desktopItems]);
-
   const desktopMonthCells = monthCells;
   const displayWindow = hourWindow(gridDays, desktopItems, HOUR_PRESETS[hoursPreset]);
   const hours = Array.from({ length: displayWindow.end - displayWindow.start }, (_, i) => displayWindow.start + i);
@@ -603,7 +567,7 @@ export default function CalendarPage() {
   }, [desktopItems]);
   const desktopTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const resetDesktopFilters = () => {
-    setDesktopType("all"); setDesktopStatus("all"); setDesktopSearch("");
+    setSelectedTypes([...ALL_TYPE_KEYS]); setDesktopStatus("all"); setDesktopSearch("");
     setDesktopOnlyMine(true); setDesktopShowCanceled(false);
   };
   const selectAnchorDate = value => {
@@ -613,9 +577,61 @@ export default function CalendarPage() {
     }
   };
   const viewUpcomingAgenda = () => {
-    setAnchor(desktopUpcoming.length ? new Date(desktopUpcoming[0].start) : new Date());
+    setDesktopMenu(null);
+    setAnchor(new Date());
+    setUpcomingOnly(true);
+    setDesktopStatus(current => ["completed", "canceled"].includes(current) ? "all" : current);
     setView("agenda");
   };
+  const viewAllAgenda = () => {
+    setAnchor(new Date());
+    selectView("agenda");
+  };
+  const filtersActive = selectedTypes.length !== ALL_TYPE_KEYS.length || desktopStatus !== "all" || (!upcomingOnly && desktopShowCanceled);
+
+  // Use the same filter controls and agenda rendering on mobile and desktop.
+  const renderFilters = () => (
+    <div className="cal-popover cal-filter-popover">
+      <fieldset className="cal-appointment-type-filter">
+        <legend>{copy.quickCreate}</legend>
+        {TYPES.map(ty => (
+          <label key={ty.key} className="cal-popover-check cal-type-option">
+            <span aria-hidden="true" className="cal-filter-color" style={{background:DESKTOP_COLORS[ty.key]}} />
+            <span className="cal-filter-type-label">{typeLabel(ty.key)}</span>
+            <input type="checkbox" aria-label={typeLabel(ty.key)} checked={selectedTypes.includes(ty.key)} onChange={() => toggleType(ty.key)} />
+          </label>
+        ))}
+      </fieldset>
+      <label>{t("calendar.field.status")}<select value={desktopStatus} onChange={e => { setDesktopStatus(e.target.value); if (e.target.value === "canceled") setDesktopShowCanceled(true); }}>
+        <option value="all">{copy.allStatuses}</option>
+        {STATUSES.filter(status => !upcomingOnly || ["pending", "confirmed"].includes(status)).map(status => <option key={status} value={status}>{t(`calendar.status.${status}`)}</option>)}
+      </select></label>
+      {!upcomingOnly && <label className="cal-popover-check"><input type="checkbox" checked={desktopShowCanceled} onChange={e => { setDesktopShowCanceled(e.target.checked); if (!e.target.checked && desktopStatus === "canceled") setDesktopStatus("all"); }} />{t("calendar.desktop.showCanceled")}</label>}
+      <button type="button" className="cal-btn" onClick={() => { resetDesktopFilters(); setDesktopMenu(null); }}>{copy.reset}</button>
+    </div>
+  );
+  const renderAgenda = () => (
+    <div className="cal-agenda">
+      {upcomingOnly && <div className="cal-upcoming-list-head"><span>{copy.upcomingFrom}</span><button type="button" className="cal-agenda-link" onClick={viewAllAgenda}>{copy.viewAgenda}</button></div>}
+      {scopeReady && !calendarLoading && !calendarLoadError && !desktopAgenda.length && <div className="cal-empty">{upcomingOnly ? t("calendar.nothingUpcoming") : t("calendar.emptyRange")}</div>}
+      {desktopAgenda.map(([key, evs]) => <div key={key} className="cal-agenda-day">
+        <h4>{new Date(key).toLocaleDateString(locale, { weekday:"long", month:"long", day:"numeric" })}</h4>
+        {evs.map(a => <button type="button" key={a.id} className="cal-agenda-item" style={{borderLeftColor:DESKTOP_COLORS[typeInfo(a.type).key]}} onClick={() => openView(a)}>
+          <span className="time">{fmtTime(a.start)} – {fmtTime(a.end)}</span><span><strong>{a.title}</strong>{a.attendeeName ? ` · ${a.attendeeName}` : ""}</span>
+        </button>)}
+      </div>)}
+    </div>
+  );
+  const renderSettings = () => (
+    <div className="cal-popover cal-settings-popover">
+      <strong>{t("calendar.desktop.settings")}</strong>
+      <label>{copy.hours}<select value={hoursPreset} onChange={e => setHoursPreset(Number(e.target.value))}>
+        <option value={0}>{copy.business}</option><option value={1}>{copy.extended}</option><option value={2}>{copy.full}</option>
+      </select></label>
+      <p>{copy.timeZone}: <b>{desktopTimeZone}</b></p>
+      <button className="cal-btn" type="button" onClick={() => setDesktopMenu(null)}>{t("calendar.close")}</button>
+    </div>
+  );
 
   const renderCalendarAccess = () => (
     <>
@@ -633,8 +649,8 @@ export default function CalendarPage() {
   );
 
   return (
-    <div className="cal-page cal-reference-v2 cal-reference-v3">
-      <section className="cal-mobile-shell">
+    <div className="cal-page cal-reference-v2 cal-reference-v3 cal-live-layout">
+      <section className={`cal-mobile-shell ${view === "agenda" ? "cal-mobile-list-mode" : ""}`}>
         <div className="cal-mobile-top">
           <div className="cal-mobile-title">
             <h1>{t("calendar.title")}</h1>
@@ -649,13 +665,16 @@ export default function CalendarPage() {
             <Sparkles />
             <span>AI Assistant</span>
           </button>
-          <button type="button" className="cal-mobile-action">
-            <Settings />
-            <span>Calendar Settings</span>
+          <button type="button" className="cal-mobile-action cal-upcoming-trigger" aria-pressed={upcomingOnly} onClick={viewUpcomingAgenda}>
+            <CalendarDays /><span>{copy.upcoming}</span>
           </button>
+          <div className="cal-menu-anchor cal-mobile-settings" data-calendar-menu>
+            <button type="button" className="cal-mobile-action" aria-expanded={desktopMenu === "settings"} onClick={() => toggleDesktopMenu("settings")}><Settings /><span>{t("calendar.desktop.settings")}</span></button>
+            {desktopMenu === "settings" && renderSettings()}
+          </div>
         </div>
 
-        <section className="cal-mobile-section">
+        <section className="cal-mobile-section cal-mobile-overview">
           <h2>CALENDAR OVERVIEW</h2>
           <div className="cal-mobile-kpis">
             {[
@@ -680,24 +699,24 @@ export default function CalendarPage() {
         <section className="cal-mobile-section">
           <h2>CALENDAR CONTROLS</h2>
 
-          <button type="button" className="cal-mobile-control blue" onClick={() => setAnchor(new Date())}>
+          <button type="button" className="cal-mobile-control blue" disabled={upcomingOnly} onClick={() => setAnchor(new Date())}>
             <CalendarDays />
             <strong>{t("calendar.today").toUpperCase()}</strong>
             <ChevronRight />
           </button>
 
-          <button type="button" className="cal-mobile-control green">
+          <button type="button" className="cal-mobile-control green" disabled={upcomingOnly}>
             <CalendarRange />
             <strong>{rangeLabel.toUpperCase()}</strong>
             <ChevronRight />
           </button>
 
           <div className="cal-mobile-prev-next">
-            <button type="button" onClick={() => move(-1)}>
+            <button type="button" disabled={upcomingOnly} onClick={() => move(-1)}>
               <ChevronLeft />
               <span>PREVIOUS</span>
             </button>
-            <button type="button" onClick={() => move(1)}>
+            <button type="button" disabled={upcomingOnly} onClick={() => move(1)}>
               <span>NEXT</span>
               <ChevronRight />
             </button>
@@ -715,7 +734,7 @@ export default function CalendarPage() {
               ["month", <CalendarDays key="m" />, "orange"],
               ["agenda", <List key="a" />, "red"],
             ].map(([v, icon, cls]) => (
-              <button key={v} type="button" className={cls} onClick={() => setView(v)}>
+              <button key={v} type="button" className={cls} aria-pressed={view === v} onClick={() => selectView(v)}>
                 {icon}
                 <strong>{t(`calendar.view.${v}`).toUpperCase()}</strong>
                 <ChevronRight />
@@ -724,57 +743,52 @@ export default function CalendarPage() {
           </div>
 
           <div className="cal-mobile-filter-row">
-            <button type="button">
-              <Filter />
-              <span>ALL TYPES</span>
-              <ChevronRight />
-            </button>
             <button
               type="button"
-              className={mobileOnlyMine ? "active" : ""}
-              onClick={() => setMobileOnlyMine((v) => !v)}
+              className={desktopOnlyMine ? "active" : ""}
+              onClick={() => setDesktopOnlyMine((v) => !v)}
             >
-              <span className="cal-mobile-check">{mobileOnlyMine ? "✓" : ""}</span>
+              <span className="cal-mobile-check">{desktopOnlyMine ? "✓" : ""}</span>
               <span>MY APPOINTMENTS</span>
             </button>
-            <button
+            {!upcomingOnly && <button
               type="button"
-              className={mobileShowCanceled ? "active" : ""}
-              onClick={() => setMobileShowCanceled((v) => !v)}
+              className={desktopShowCanceled ? "active" : ""}
+              onClick={() => { if (desktopShowCanceled && desktopStatus === "canceled") setDesktopStatus("all"); setDesktopShowCanceled(v => !v); }}
             >
-              <span className="cal-mobile-check">{mobileShowCanceled ? "✓" : ""}</span>
+              <span className="cal-mobile-check">{desktopShowCanceled ? "✓" : ""}</span>
               <span>SHOW CANCELED</span>
-            </button>
+            </button>}
           </div>
 
           <div className="cal-mobile-search-row">
             <label>
               <Search />
               <input
-                value={mobileSearch}
-                onChange={(e) => setMobileSearch(e.target.value)}
+                value={desktopSearch}
+                onChange={(e) => setDesktopSearch(e.target.value)}
                 placeholder="Search appointments..."
               />
             </label>
-            <button type="button">
-              <SlidersHorizontal />
-              <span>FILTERS</span>
-            </button>
+            <div className="cal-menu-anchor cal-toolbar-filter" data-calendar-menu>
+              <button type="button" className={filtersActive ? "is-active" : ""} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><SlidersHorizontal /><span>{t("calendar.desktop.filters")}</span></button>
+              {desktopMenu === "filters" && renderFilters()}
+            </div>
           </div>
         </section>
 
         <section className="cal-mobile-section">
-          <h2>CALENDAR SCHEDULE</h2>
-
+          <h2>{view === "agenda" ? (upcomingOnly ? copy.upcoming : copy.list) : "CALENDAR SCHEDULE"}</h2>
+          {view === "agenda" ? renderAgenda() : <>
           <div className="cal-mobile-schedule">
             <div className="cal-mobile-schedule-head">
               <CalendarDays />
-              <button type="button" onClick={() => move(-1)}><ChevronLeft /></button>
+              <button type="button" disabled={upcomingOnly} onClick={() => move(-1)}><ChevronLeft /></button>
               <div>
                 <strong>{anchor.toLocaleDateString([], { weekday: "long" }).toUpperCase()}</strong>
                 <span>{anchor.toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }).toUpperCase()}</span>
               </div>
-              <button type="button" onClick={() => move(1)}><ChevronRight /></button>
+              <button type="button" disabled={upcomingOnly} onClick={() => move(1)}><ChevronRight /></button>
             </div>
 
             <div className="cal-mobile-timeline">
@@ -789,7 +803,7 @@ export default function CalendarPage() {
                       key={a.id}
                       className="cal-mobile-event-row"
                       onClick={() => openView(a)}
-                      style={{ "--event-color": info.color }}
+                      style={{ "--event-color": DESKTOP_COLORS[info.key] }}
                     >
                       <time>{fmtTime(a.start)}</time>
                       <span className="cal-mobile-event-dot" />
@@ -809,7 +823,7 @@ export default function CalendarPage() {
               )}
             </div>
 
-            <button type="button" className="cal-mobile-view-full" onClick={() => setView("day")}>
+            <button type="button" className="cal-mobile-view-full" onClick={() => selectView("day")}>
               <CalendarDays />
               <span>View Full Calendar</span>
               <ChevronRight />
@@ -822,9 +836,10 @@ export default function CalendarPage() {
             <div><Timer /><strong>{mobileHours}</strong><span><span>Hours Scheduled</span><br />Today</span></div>
             <div><CheckCircle2 /><strong>{mobileFollowUps}</strong><span><span>Tasks Due</span><br />Today</span></div>
           </div>
+          </>}
         </section>
 
-        <section className="cal-mobile-section">
+        <section className="cal-mobile-section cal-mobile-insights-section">
           <h2>AI CALENDAR INSIGHTS</h2>
           <div className="cal-mobile-insights">
             <button type="button" className="green">
@@ -861,7 +876,7 @@ export default function CalendarPage() {
         </section>
 
         <section className="cal-mobile-section cal-mobile-upcoming-section">
-          <h2>UPCOMING OVERVIEW</h2>
+          <h2>{t("calendar.title")}</h2>
           <div className="cal-mobile-mini-calendar-card">
             <div className="cal-mobile-mini-title">
               <CalendarDays />
@@ -871,48 +886,20 @@ export default function CalendarPage() {
             <div className="cal-mobile-mini-grid">
               {WEEKDAYS.map((w) => <div key={w} className="head">{w.toUpperCase()}</div>)}
               {monthCells.map((d, i) => {
-                const dayEvents = items.filter((a) => sameDay(a.start, d));
+                const dayEvents = desktopItems.filter((a) => sameDay(a.start, d));
                 return (
                   <button
                     type="button"
                     key={i}
                     className={`${d.getMonth() === anchor.getMonth() ? "" : "muted"} ${isToday(d) ? "today" : ""}`}
-                    onClick={() => { setAnchor(new Date(d)); setView("day"); }}
+                    onClick={() => { setAnchor(new Date(d)); selectView("day"); }}
                   >
                     <span>{d.getDate()}</span>
-                    {dayEvents.length > 0 ? <i style={{ background: typeInfo(dayEvents[0].type).color }} /> : null}
+                    {dayEvents.length > 0 ? <i style={{ background: DESKTOP_COLORS[typeInfo(dayEvents[0].type).key] }} /> : null}
                   </button>
                 );
               })}
             </div>
-          </div>
-
-          <div className="cal-mobile-upcoming-card">
-            <div className="cal-mobile-upcoming-head">
-              <span><CalendarDays /> UPCOMING APPOINTMENTS</span>
-              <button type="button" onClick={() => setView("agenda")}>View All <ChevronRight /></button>
-            </div>
-            {mobileUpcoming.length === 0 ? (
-              <div className="cal-mobile-empty">{t("calendar.nothingUpcoming")}</div>
-            ) : (
-              mobileUpcoming.map((a) => (
-                <button
-                  type="button"
-                  key={a.id}
-                  className="cal-mobile-upcoming-row"
-                  onClick={() => openView(a)}
-                  style={{ "--event-color": typeInfo(a.type).color }}
-                >
-                  <div className="cal-mobile-upcoming-icon"><Users /></div>
-                  <div>
-                    <strong>{a.title}</strong>
-                    <span>{sameDay(a.start, new Date()) ? "Today" : a.start.toLocaleDateString([], { month: "short", day: "numeric" })} · {fmtTime(a.start)} - {fmtTime(a.end)}</span>
-                  </div>
-                  <em className={`s-${a.status}`}>{t(`calendar.status.${a.status}`)}</em>
-                  <ChevronRight />
-                </button>
-              ))
-            )}
           </div>
 
           <button type="button" className="cal-mobile-create-bottom" onClick={() => openNew()}>
@@ -930,18 +917,12 @@ export default function CalendarPage() {
         <header className="cal-desktop-topline">
           <div className="cal-header"><h1>{t("calendar.title")}</h1></div>
           <div className="cal-desktop-head-actions">
+            <button type="button" className="cal-btn cal-upcoming-trigger" aria-pressed={upcomingOnly} onClick={viewUpcomingAgenda}><CalendarDays size={19} />{copy.upcoming}</button>
             <div className="cal-menu-anchor" data-calendar-menu>
               <button type="button" className="cal-btn" aria-expanded={desktopMenu === "settings"} onClick={() => toggleDesktopMenu("settings")}>
                 <Settings size={19} />{t("calendar.desktop.settings")}
               </button>
-              {desktopMenu === "settings" && <div className="cal-popover cal-settings-popover">
-                <strong>{t("calendar.desktop.settings")}</strong>
-                <label>{copy.hours}<select value={hoursPreset} onChange={e => setHoursPreset(Number(e.target.value))}>
-                  <option value={0}>{copy.business}</option><option value={1}>{copy.extended}</option><option value={2}>{copy.full}</option>
-                </select></label>
-                <p>{copy.timeZone}: <b>{desktopTimeZone}</b></p>
-                <button className="cal-btn" type="button" onClick={() => setDesktopMenu(null)}>{t("calendar.close")}</button>
-              </div>}
+              {desktopMenu === "settings" && renderSettings()}
             </div>
             <div className="cal-menu-anchor" data-calendar-menu>
               <div className="cal-new-split">
@@ -960,7 +941,7 @@ export default function CalendarPage() {
         <div className="cal-desktop-content-grid">
           <div className="cal-desktop-main">
             <div className="cal-desktop-toolbar" role="group" aria-label={t("calendar.title")}>
-              <div className="cal-desktop-navleft">
+              {!upcomingOnly && <div className="cal-desktop-navleft">
                 <button type="button" className="cal-btn" onClick={() => setAnchor(new Date())}>{t("calendar.today")}</button>
                 <button type="button" className="cal-btn cal-square-btn" aria-label={copy.previous} onClick={() => move(-1)}><ChevronLeft size={17} /></button>
                 <button type="button" className="cal-btn cal-square-btn" aria-label={copy.next} onClick={() => move(1)}><ChevronRight size={17} /></button>
@@ -973,55 +954,35 @@ export default function CalendarPage() {
                     <button type="button" className="cal-btn" onClick={() => setDesktopMenu(null)}>{t("calendar.close")}</button>
                   </div>}
                 </div>
-              </div>
+              </div>}
               <button type="button" className="cal-btn cal-my-appointments" aria-pressed={desktopOnlyMine}
                 aria-label={copy.mine} title={desktopOnlyMine ? copy.mine : copy.allAppointments}
                 onClick={() => setDesktopOnlyMine(value => !value)}>
                 <CalendarDays size={16} />{desktopOnlyMine ? copy.mine : copy.allAppointments}
               </button>
               <div className="cal-views" role="group" aria-label={t("calendar.title")}>
-                {VIEWS.map(v => <button type="button" key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => setView(v)}>{v === "agenda" ? copy.list : t(`calendar.view.${v}`)}</button>)}
+                {VIEWS.map(v => <button type="button" key={v} className={view === v ? "active" : ""} aria-pressed={view === v} onClick={() => selectView(v)}>{v === "agenda" ? copy.list : t(`calendar.view.${v}`)}</button>)}
               </div>
               <label className="cal-searchbox"><Search size={17} /><input aria-label={t("calendar.desktop.searchPlaceholder")} value={desktopSearch} onChange={e => setDesktopSearch(e.target.value)} placeholder={t("calendar.desktop.searchPlaceholder")} /></label>
               <div className="cal-menu-anchor cal-toolbar-filter" data-calendar-menu>
-                <button type="button" className={`cal-btn cal-filter-trigger ${desktopStatus !== "all" || desktopType !== "all" || desktopShowCanceled ? "is-active" : ""}`} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><Filter size={17} />{t("calendar.desktop.filters")}</button>
-                {desktopMenu === "filters" && <div className="cal-popover cal-filter-popover">
-                  <strong>{t("calendar.desktop.filters")}</strong>
-                  <label>{t("calendar.field.meetingType")}<select value={desktopType} onChange={e => setDesktopType(e.target.value)}>
-                    <option value="all">{t("calendar.desktop.allTypes")}</option>
-                    {TYPES.map(ty => <option key={ty.key} value={ty.key}>{typeLabel(ty.key)}</option>)}
-                  </select></label>
-                  <label>{t("calendar.field.status")}<select value={desktopStatus} onChange={e => { setDesktopStatus(e.target.value); if (e.target.value === "canceled") setDesktopShowCanceled(true); }}>
-                    <option value="all">{copy.allStatuses}</option>
-                    {STATUSES.map(status => <option key={status} value={status}>{t(`calendar.status.${status}`)}</option>)}
-                  </select></label>
-                  <label className="cal-popover-check"><input type="checkbox" checked={desktopShowCanceled} onChange={e => { setDesktopShowCanceled(e.target.checked); if (!e.target.checked && desktopStatus === "canceled") setDesktopStatus("all"); }} />{t("calendar.desktop.showCanceled")}</label>
-                  <button type="button" className="cal-btn" onClick={() => { resetDesktopFilters(); setDesktopMenu(null); }}>{copy.reset}</button>
-                </div>}
+                <button type="button" className={`cal-btn cal-filter-trigger ${filtersActive ? "is-active" : ""}`} aria-expanded={desktopMenu === "filters"} onClick={() => toggleDesktopMenu("filters")}><Filter size={17} />{t("calendar.desktop.filters")}</button>
+                {desktopMenu === "filters" && renderFilters()}
               </div>
             </div>
 
             {renderCalendarAccess()}
             <div className="cal-calendar-stage" aria-busy={calendarLoading}>
               {view === "agenda" ? (
-                <div className="cal-agenda">
-                  {scopeReady && !calendarLoading && !calendarLoadError && !desktopAgenda.length && <div className="cal-empty">{t("calendar.emptyRange")}</div>}
-                  {desktopAgenda.map(([key, evs]) => <div key={key} className="cal-agenda-day">
-                    <h4>{new Date(key).toLocaleDateString(locale, { weekday:"long", month:"long", day:"numeric" })}</h4>
-                    {evs.map(a => <button type="button" key={a.id} className="cal-agenda-item" style={{borderLeftColor:typeInfo(a.type).color}} onClick={() => openView(a)}>
-                      <span className="time">{fmtTime(a.start)} – {fmtTime(a.end)}</span><span><strong>{a.title}</strong>{a.attendeeName ? ` · ${a.attendeeName}` : ""}</span>
-                    </button>)}
-                  </div>)}
-                </div>
+                renderAgenda()
               ) : view === "month" ? (
                 <div className="cal-month">
                   {WEEKDAYS.map((w,i) => <div key={w} className="mh">{weekdayShort(i)}</div>)}
                   {desktopMonthCells.map((d,i) => {
                     const dayEvents = desktopItems.filter(a => sameDay(a.start,d));
                     return <div key={i} className={`cal-month-cell ${d.getMonth() === anchor.getMonth() ? "" : "muted"} ${isToday(d) ? "today" : ""}`}>
-                      <button type="button" className="dn cal-month-date" onClick={() => { setAnchor(new Date(d)); setView("day"); }}>{d.getDate()}</button>
-                      {dayEvents.slice(0,3).map(a => <button type="button" key={a.id} className="cal-chip" style={{background:typeInfo(a.type).bg,borderLeftColor:typeInfo(a.type).color}} onClick={() => openView(a)}>{fmtTime(a.start)} {a.title}</button>)}
-                      {dayEvents.length > 3 && <button type="button" className="cal-chip cal-more-events" onClick={() => { setAnchor(new Date(d)); setView("day"); }}>{t("calendar.moreCount",{count:dayEvents.length-3})}</button>}
+                      <button type="button" className="dn cal-month-date" onClick={() => { setAnchor(new Date(d)); selectView("day"); }}>{d.getDate()}</button>
+                      {dayEvents.slice(0,3).map(a => <button type="button" key={a.id} className="cal-chip" style={{background:typeInfo(a.type).bg,borderLeftColor:DESKTOP_COLORS[typeInfo(a.type).key]}} onClick={() => openView(a)}>{fmtTime(a.start)} {a.title}</button>)}
+                      {dayEvents.length > 3 && <button type="button" className="cal-chip cal-more-events" onClick={() => { setAnchor(new Date(d)); selectView("day"); }}>{t("calendar.moreCount",{count:dayEvents.length-3})}</button>}
                     </div>;
                   })}
                 </div>
@@ -1050,21 +1011,7 @@ export default function CalendarPage() {
                   {hours.length > 9 && <p className="cal-scroll-hint">{copy.moreHours}</p>}
                 </>
               )}
-              <div className="cal-legend cal-reference-legend">
-                {TYPES.map(ty => <span key={ty.key}><span className="dot" style={{background:DESKTOP_COLORS[ty.key]}} />{typeLabel(ty.key)}</span>)}
-              </div>
             </div>
-
-            <section className="cal-upcoming-wide">
-              <div className="cal-upcoming-head"><h2>{copy.upcoming}</h2><button type="button" className="cal-agenda-link" onClick={viewUpcomingAgenda}>{copy.viewAgenda}</button></div>
-              <div className="cal-upcoming-rows">
-                {!calendarLoading && !calendarLoadError && desktopUpcoming.length ? desktopUpcoming.map(a => <button type="button" key={a.id} className="cal-upcoming-line" onClick={() => openView(a)}>
-                  <span className="cal-upcoming-date"><CalendarDays size={20} /><strong>{a.start.toLocaleDateString(locale,{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</strong></span>
-                  <span className="cal-upcoming-time"><Clock3 size={20} /><span>{fmtTime(a.start)} – {fmtTime(a.end)}</span></span>
-                  <span className="cal-upcoming-name"><span className="cal-type-dot" style={{background:DESKTOP_COLORS[typeInfo(a.type).key]}} /><span>{a.title}</span></span>
-                </button>) : <p className="cal-upcoming-empty">{calendarLoading ? copy.loading : calendarLoadError ? calendarLoadError : !scopeReady ? scopeText.unavailable : t("calendar.nothingUpcoming")}</p>}
-              </div>
-            </section>
           </div>
         </div>
       </div>

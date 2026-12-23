@@ -7,18 +7,15 @@
 // it into that page's HTML file, so the headline, the text and the links are in
 // the first response.
 //
-// In the browser nothing changes for the visitor: the written content is shown
-// on wide screens until the application has rendered the same page, and is then
-// swapped out in a single frame (src/prerenderHandoff.js). Narrow screens use a
-// different layout, so on them the written copy stays hidden and the page loads
-// exactly as before.
-//
-// If a headless browser cannot be started (for example on a build machine that
-// lacks one), the step says so and leaves the pages as they are: every page
-// still has its full metadata, and the site works exactly as before.
+// Homepages have separate desktop/mobile snapshots, with all layout-related
+// IDs retained as styling hooks. Both are built from the current React render.
+// Other public pages keep their existing desktop-only snapshot behavior.
+// A failed homepage snapshot now fails the build instead of shipping a broken
+// first paint; non-home snapshot failures remain non-fatal.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { HOME_VIEWPORTS, captureSnapshot, injectHomeDocument } from "./prerender-home.mjs";
 
 const DIST = path.resolve("dist");
 const VIEWPORT = { width: 1440, height: 900 };
@@ -51,11 +48,11 @@ function serve() {
 // build machine as a visitor.
 const BLOCKED = /taboola\.com|googletagmanager\.com|google-analytics\.com|doubleclick\.net|googleadservices\.com|google\.com\/ccm|facebook\.net|connect\.facebook|hotjar|clarity\.ms|paymentez\.com|paddle\.com/;
 
-async function snapshot(browser, origin, pagePath) {
+async function snapshot(browser, origin, pagePath, variant = null) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
   try {
-    await page.setViewport(VIEWPORT);
+    await page.setViewport(variant ? HOME_VIEWPORTS[variant] : VIEWPORT);
     await page.setExtraHTTPHeaders({ "Accept-Language": "en-US,en;q=0.9" });
     await page.evaluateOnNewDocument(() => {
       window.__cortexaPrerender = true;
@@ -73,31 +70,20 @@ async function snapshot(browser, origin, pagePath) {
     // The application has rendered this page when the loading splash is gone
     // and the page has a headline.
     await page.waitForFunction(
-      () => {
+      (expected) => {
         const root = document.getElementById("root");
-        return root && !root.querySelector(".app-splash") && root.querySelector("h1");
+        if (!root || root.querySelector(".app-splash")) return false;
+        const layout = expected === "desktop" ? root.querySelector("#cortexa-ai-crm-landing")
+          : expected === "mobile" ? root.querySelector(".mobile-landing") : root;
+        return !!layout?.querySelector("h1");
       },
-      { timeout: 30000 },
+      { timeout: 30000 }, variant,
     );
     await new Promise((r) => setTimeout(r, 600));
     const finalPath = new URL(page.url()).pathname.replace(/\/+$/, "") || "/";
     const wanted = pagePath.replace(/\/+$/, "") || "/";
     if (finalPath !== wanted) throw new Error(`redirected to ${finalPath}`);
-    return await page.evaluate(() => {
-      const root = document.getElementById("root").cloneNode(true);
-      root.querySelectorAll("script, noscript, iframe, object, embed, [data-prerender-skip]").forEach((n) => n.remove());
-      // The application renders the same page next to this copy; duplicate ids
-      // would make its scripts find the copy's elements instead of its own.
-      root.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-      // Forms cannot work before the application loads; keep them visible but
-      // make sure nothing submits from the written copy.
-      root.querySelectorAll("form").forEach((f) => f.setAttribute("onsubmit", "return false"));
-      return {
-        html: root.innerHTML,
-        h1: root.querySelectorAll("h1").length,
-        text: root.innerText.replace(/\s+/g, " ").trim().length,
-      };
-    });
+    return await page.evaluate(captureSnapshot, variant);
   } finally {
     await context.close();
   }
@@ -136,31 +122,40 @@ async function main() {
       args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--lang=en-US"],
     });
   } catch (err) {
-    console.warn(`Prerender skipped: no headless browser available (${err.message.split("\n")[0]}).`);
-    console.warn("Pages keep their full metadata; their body is rendered by the application as before.");
-    return;
+    throw new Error(`Cannot build homepage first paint: no headless browser available (${err.message.split("\n")[0]}).`);
   }
 
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const done = [];
   const failed = [];
+  const failedHome = [];
   try {
     for (const p of pages) {
       const url = urlPath(p);
       try {
-        let snap;
-        try {
-          snap = await snapshot(browser, origin, url);
-        } catch (_first) {
-          snap = await snapshot(browser, origin, url); // one retry for a slow load
+        const captureWithRetry = async (variant) => {
+          try { return await snapshot(browser, origin, url, variant); }
+          catch (_first) { return await snapshot(browser, origin, url, variant); }
+        };
+        if (p.path === "/") {
+          const variants = {
+            desktop: await captureWithRetry("desktop"),
+            mobile: await captureWithRetry("mobile"),
+          };
+          const file = path.join(DIST, p.out);
+          fs.writeFileSync(file, injectHomeDocument(fs.readFileSync(file, "utf8"), variants), "utf8");
+        } else {
+          const snap = await captureWithRetry(null);
+          if (snap.h1 !== 1) throw new Error(`expected one h1, found ${snap.h1}`);
+          if (snap.text < 200) throw new Error(`only ${snap.text} characters of text`);
+          inject(p.out, snap.html);
         }
-        if (snap.h1 !== 1) throw new Error(`expected one h1, found ${snap.h1}`);
-        if (snap.text < 200) throw new Error(`only ${snap.text} characters of text`);
-        inject(p.out, snap.html);
         done.push(url);
       } catch (err) {
-        failed.push(`${url}: ${err.message.split("\n")[0]}`);
+        const message = `${url}: ${err.message.split("\n")[0]}`;
+        failed.push(message);
+        if (p.path === "/") failedHome.push(message);
       }
     }
   } finally {
@@ -170,6 +165,7 @@ async function main() {
   console.log(`Prerender: ${done.length} of ${pages.length} pages written with their content.`);
   // A page that could not be written keeps working exactly as before; say which.
   for (const f of failed) console.warn(`  not prerendered: ${f}`);
+  if (failedHome.length) throw new Error(`Homepage prerender failed: ${failedHome.join("; ")}`);
 }
 
 function urlPath({ path: base, code }) {
@@ -178,6 +174,7 @@ function urlPath({ path: base, code }) {
 }
 
 main().catch((err) => {
-  // Never fail the deploy over the written copy: the site is complete without it.
-  console.warn(`Prerender skipped: ${err.message}`);
+  // Keep the previous known-good deploy if a complete home first paint cannot be built.
+  console.error(`Prerender build failed: ${err.message}`);
+  process.exitCode = 1;
 });
