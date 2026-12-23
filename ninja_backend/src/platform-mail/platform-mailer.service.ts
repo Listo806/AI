@@ -474,7 +474,7 @@ export class PlatformMailerService {
   // Security-sensitive invitation URLs must never be passed through click tracking.
   async sendDevInboxInvitation(to: string, conversation: string, url: string, allProjects = false): Promise<boolean> {
     const safe = conversation.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || c));
-    const access=allProjects?'Access includes existing and future Dev Inbox conversations owned by the inviting Admin, until revoked. CRM and Notes are excluded.':'Access is limited to this conversation.';
+    const access=allProjects?'Access includes existing and future shared Dev Inbox conversations owned by the inviting Admin, until revoked. Private direct conversations require a separate recipient assignment. CRM and Notes are excluded.':'Access is limited to this conversation.';
     const result = await this.deliver({
       to, subject: 'Dev Inbox invitation: ' + conversation.replace(/[\r\n]/g,' '),
       html: '<p>You have been invited to join <strong>' + safe + '</strong> in Cortexa Dev Inbox.</p><p><a href="' + url + '">Accept invitation</a></p><p>This link is valid for 48 hours and can be used only once. ' + access + '</p>',

@@ -319,3 +319,16 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
 .di-access-menu button:first-child{border-radius:8px 8px 0 0}
 .di-access-menu button:last-child{border-radius:0 0 8px 8px}
 @media(max-width:700px){.di-access-menu{max-width:min(200px,65vw)}}
+
+/* v4.6 — direct recipient and private-conversation state */
+.di-root .di-chat-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;border-bottom:1px solid var(--di-line);padding:1px 4px 14px;flex:none;min-width:0;text-align:left}
+.di-root .di-chat-heading h2{padding:0;border:0;min-width:0;overflow-wrap:anywhere}
+.di-chat-recipient{font-size:13px;color:var(--di-muted);min-width:0;overflow-wrap:anywhere}
+.di-chat-recipient:empty{display:none}
+.di-conversation-recipient{display:block;color:var(--di-muted);font-size:12px;font-weight:500;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.di-modal #di-recipient{width:100%;min-width:0;background:#fff;color:var(--di-ink);border:1px solid var(--di-input);border-radius:8px;font:inherit;padding:10px 12px}
+.di-modal #di-recipient:focus-visible{outline:2px solid var(--di-primary);outline-offset:2px}
+.di-modal .di-recipient-help{font-size:13px;color:var(--di-muted);line-height:1.45}
+.di-root .di-recipient-needed{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex:none;border:1px solid var(--di-line);border-radius:10px;padding:10px 12px;background:#f8faff;color:var(--di-muted);font-size:14px;text-align:left}
+.di-recipient-needed>span{flex:1 1 180px;min-width:0}
+@media(max-width:700px){.di-root .di-chat-heading{display:block;padding-bottom:10px}.di-chat-recipient{display:block;margin-top:4px;font-size:12px}.di-conversation-recipient{font-size:11px}}

@@ -21,10 +21,22 @@ const passwordOf = (value: unknown, create = false) => {
   return value;
 };
 type Queryer = Pick<PoolClient,'query'> | DatabaseService;
-// Admins, including Super Admins, see only threads they own. Developers see only invited threads.
-const scope = (alias: string, kindParam: number, idParam: number) => `(($${kindParam}='admin' AND ${alias}.admin_id=$${idParam}::uuid) OR
-  ($${kindParam}='dev' AND (EXISTS(SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=${alias}.id AND dm.account_id=$${idParam}::uuid)
-    OR EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=${alias}.admin_id AND om.account_id=$${idParam}::uuid))))`;
+// Ongoing access applies ONLY to shared rooms. A direct conversation always
+// requires the nominated recipient AND an active explicit membership.
+const explicitGrant=(c:string,id:string,when='')=>`EXISTS(SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=${c}.id AND dm.account_id=${id}::uuid${when})`;
+const ongoingGrant=(c:string,id:string,when='')=>`EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=${c}.admin_id AND om.account_id=${id}::uuid${when})`;
+const developerScope=(c:string,id:string,event=false)=>{
+  const direct=explicitGrant(c,id,event?' AND dm.granted_at<=e.created_at':'');
+  const ongoing=ongoingGrant(c,id,event?' AND om.granted_at<=e.created_at':'');
+  return `((${c}.visibility='direct' AND ${c}.direct_recipient_id=${id}::uuid AND ${direct})
+    OR (${c}.visibility='shared' AND (${direct} OR ${ongoing})))`;
+};
+const scope=(c:string,kindParam:number,idParam:number,event=false)=>`(($${kindParam}='admin' AND ${c}.admin_id=$${idParam}::uuid)
+  OR ($${kindParam}='dev' AND ${developerScope(c,'$'+idParam,event)}))`;
+// A selectable recipient must already hold an accepted, owner-scoped grant.
+const eligibleGrant=(d:string,admin:string)=>`(EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=${admin}::uuid AND om.account_id=${d}.id)
+ OR EXISTS(SELECT 1 FROM dev_inbox_members dm JOIN dev_inbox_conversations c ON c.id=dm.conversation_id
+ WHERE c.admin_id=${admin}::uuid AND dm.account_id=${d}.id AND (c.visibility='shared' OR c.direct_recipient_id=${d}.id)))`;
 const actorKey = (a: InboxActor) => `${a.kind}:${a.id}`;
 
 @Injectable()
@@ -33,24 +45,60 @@ export class DevInboxService {
   constructor(private db: DatabaseService, private mail: PlatformMailerService) {}
   private admin(a: InboxActor) { if (a.kind !== 'admin') throw new ForbiddenException('Admin only'); }
   private async thread(a: InboxActor, id: string, db: Queryer = this.db) {
-    const { rows }=await db.query(`SELECT c.id,c.name FROM dev_inbox_conversations c WHERE c.id=$1 AND ${scope('c',2,3)}`, [validId(id),a.kind,a.id]);
+    const { rows }=await db.query(`SELECT c.id,c.name,c.visibility,c.direct_recipient_id FROM dev_inbox_conversations c WHERE c.id=$1 AND ${scope('c',2,3)}`, [validId(id),a.kind,a.id]);
     if (!rows[0]) throw new NotFoundException('Conversation not found');
     return rows[0];
   }
   async list(a: InboxActor) {
-    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at, CASE WHEN m.body='' THEN 'Attachment' ELSE m.body END AS last_message,m.created_at AS last_at,
+    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.direct_recipient_id AS recipient_id,d.email AS recipient_email,
+      CASE WHEN c.visibility='direct' THEN COALESCE(d.active AND EXISTS(
+        SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=c.direct_recipient_id),false) ELSE NULL END AS recipient_active,
+      CASE WHEN m.body='' THEN 'Attachment' ELSE m.body END AS last_message,m.created_at AS last_at,
       EXISTS(SELECT 1 FROM dev_inbox_messages unread
         WHERE unread.conversation_id=c.id AND unread.id>COALESCE(r.last_message_id,0)
           AND NOT COALESCE(($1='admin' AND unread.sender_admin_id=$2::uuid) OR ($1='dev' AND unread.sender_dev_id=$2::uuid),false)) AS unread
       FROM dev_inbox_conversations c
+      LEFT JOIN dev_inbox_accounts d ON d.id=c.direct_recipient_id
       LEFT JOIN LATERAL (SELECT id,body,created_at,sender_admin_id,sender_dev_id FROM dev_inbox_messages WHERE conversation_id=c.id ORDER BY id DESC LIMIT 1) m ON true
       LEFT JOIN dev_inbox_read_states r ON r.conversation_id=c.id AND r.actor_key=$3
       WHERE ${scope('c',1,2)} ORDER BY COALESCE(m.created_at,c.created_at) DESC,c.id`, [a.kind,a.id,actorKey(a)]);
     return rows;
   }
-  async create(a: InboxActor, name: unknown) {
+  async eligibleDevelopers(a:InboxActor){
     this.admin(a);
-    return (await this.db.query('INSERT INTO dev_inbox_conversations(admin_id,name) VALUES($1,$2) RETURNING id,name', [a.id,clean(name,150)])).rows[0];
+    const {rows}=await this.db.query(`SELECT d.id,d.email FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')} ORDER BY d.email`,[a.id]);
+    return rows;
+  }
+  async create(a: InboxActor, name: unknown, rawRecipient?:unknown) {
+    this.admin(a);const title=clean(name,150);
+    if(rawRecipient!==undefined&&rawRecipient!==null&&typeof rawRecipient!=='string')throw new BadRequestException('Invalid developer');
+    return this.db.transaction(async client=>{
+      // Old clients omit recipient. Fail closed with multiple candidates,
+      // select the sole eligible developer, or create a private empty draft.
+      let recipient=rawRecipient as string|null|undefined;
+      if(recipient===undefined){
+        const choices=(await client.query(`SELECT d.id FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')} ORDER BY d.id LIMIT 2`,[a.id])).rows;
+        if(choices.length>1)throw new BadRequestException('Choose a developer for this conversation.');
+        recipient=choices[0]?.id||null;
+      }
+      let email=null;
+      if(recipient!==null){
+        validId(recipient);
+        const initial=(await client.query('SELECT email FROM dev_inbox_accounts WHERE id=$1 AND active',[recipient])).rows[0];
+        if(!initial)throw new BadRequestException('Choose an eligible developer.');
+        // Serializes with accept/revoke, then re-check owner scope after lock.
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+initial.email]);
+        const d=(await client.query(`SELECT d.id,d.email FROM dev_inbox_accounts d WHERE d.id=$1 AND d.active AND ${eligibleGrant('d','$2')}`,[recipient,a.id])).rows[0];
+        if(!d)throw new BadRequestException('Developer access changed. Reopen New conversation and choose an eligible developer.');
+        email=d.email;
+      } // Explicit null is a private draft, allowing a new single-thread
+        // invitation without giving the new developer ongoing/shared access.
+      const {rows}=await client.query(`INSERT INTO dev_inbox_conversations(admin_id,name,visibility,direct_recipient_id)
+        VALUES($1,$2,'direct',$3) RETURNING id,name,created_at,visibility,direct_recipient_id AS recipient_id`,[a.id,title,recipient]);
+      const room=rows[0];
+      if(recipient)await client.query('INSERT INTO dev_inbox_members(conversation_id,account_id) VALUES($1,$2)',[room.id,recipient]);
+      return {...room,recipient_email:email,recipient_active:!!recipient,unread:false,last_message:null,last_at:null};
+    });
   }
   // A single owner-filtered DELETE prevents a check/delete race. The existing
   // FK cascades remove messages, attachments, members, invitations, read states.
@@ -90,10 +138,15 @@ export class DevInboxService {
     if(files.length>3 || files.some(f=>!f.buffer || f.size<1 || f.size>8388608)) throw new BadRequestException('Maximum 3 files, 8 MB each');
     return this.db.transaction(async client=>{
       await this.thread(a,id,client);
+      // Serialize message-ID assignment within a thread so a later read marker
+      // cannot skip an earlier concurrently uncommitted message.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox-thread:'+id]);
       const {rows}=await client.query(`INSERT INTO dev_inbox_messages(conversation_id,sender_admin_id,sender_dev_id,sender_name,body)
-        SELECT c.id,$4,$5,$6,$7 FROM dev_inbox_conversations c WHERE c.id=$1 AND ${scope('c',2,3)} RETURNING id`,
+        SELECT c.id,$4,$5,$6,$7 FROM dev_inbox_conversations c WHERE c.id=$1 AND ${scope('c',2,3)}
+        AND (c.visibility='shared' OR EXISTS(SELECT 1 FROM dev_inbox_members dm JOIN dev_inbox_accounts d ON d.id=dm.account_id
+          WHERE dm.conversation_id=c.id AND dm.account_id=c.direct_recipient_id AND d.active)) RETURNING id`,
         [id,a.kind,a.id,a.kind==='admin'?a.id:null,a.kind==='dev'?a.id:null,a.name,content]);
-      if(!rows[0]) throw new NotFoundException();
+      if(!rows[0]) throw new BadRequestException('This conversation has no active recipient. Invite the assigned developer first.');
       for(const f of files) await client.query('INSERT INTO dev_inbox_attachments(message_id,name,mime,size,content) VALUES($1,$2,$3,$4,$5)',
         [rows[0].id, f.originalname.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,255)||'attachment', f.mimetype.slice(0,120),f.size,f.buffer]);
       await this.recordEvent(client,id,String(rows[0].id),'message',a);
@@ -148,9 +201,7 @@ export class DevInboxService {
   async activity(a:InboxActor,after?:string){
     // Baseline on mount means old messages are silent. Newly authorized
     // developers never hear backlog created before either active grant.
-    const allowed=`${scope('c',1,2)} AND ($1='admin' OR EXISTS(
-      SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=$2 AND dm.granted_at<=e.created_at)
-      OR EXISTS(SELECT 1 FROM dev_inbox_ongoing_members om WHERE om.admin_id=c.admin_id AND om.account_id=$2 AND om.granted_at<=e.created_at))`;
+    const allowed=scope('c',1,2,true);
     if(after===undefined){
       const {rows}=await this.db.query(`SELECT COALESCE(MAX(e.id),0)::text AS cursor FROM dev_inbox_events e JOIN dev_inbox_conversations c ON c.id=e.conversation_id WHERE ${allowed}`,[a.kind,a.id]);
       return {cursor:rows[0].cursor,events:[],more:false};
@@ -294,7 +345,7 @@ export class DevInboxService {
   }
   async inviteAll(a:InboxActor,rawEmail:unknown){
     this.admin(a);
-    return this.sendInvitation(a,null,rawEmail,'All Dev Inbox projects',true);
+    return this.sendInvitation(a,null,rawEmail,'All shared Dev Inbox projects',true);
   }
   private async sendInvitation(a:InboxActor,id:string|null,rawEmail:unknown,label:string,all:boolean){
     const email=emailOf(rawEmail);
@@ -302,6 +353,17 @@ export class DevInboxService {
     const token=randomBytes(32).toString('hex'),hash=digest(token);
     await this.db.transaction(async client=>{
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['dev-inbox:'+email]);
+      if(!all){
+        const room=(await client.query(`SELECT c.id,c.visibility,c.direct_recipient_id,d.email AS recipient_email
+          FROM dev_inbox_conversations c LEFT JOIN dev_inbox_accounts d ON d.id=c.direct_recipient_id
+          WHERE c.id=$1 AND c.admin_id=$2 FOR UPDATE OF c`,[id,a.id])).rows[0];
+        if(!room)throw new NotFoundException('Conversation not found');
+        if(room.visibility==='direct'){
+          if(room.direct_recipient_id&&room.recipient_email!==email)throw new BadRequestException('This direct conversation is assigned to another developer. Create a new conversation instead.');
+          const pending=await client.query(`SELECT 1 FROM dev_inbox_invitations WHERE conversation_id=$1 AND used_at IS NULL AND expires_at>now() AND email<>$2 LIMIT 1`,[id,email]);
+          if(pending.rowCount)throw new BadRequestException('Cancel the existing invitation before inviting another developer.');
+        }
+      }
       await client.query(`INSERT INTO dev_inbox_invitations(token_hash,conversation_id,email,expires_at,admin_id,access_scope)
       VALUES($1,$2,$3,now()+interval '48 hours',$4,$5)`,[hash,id,email,a.id,all?'all':'conversation']);
     });
@@ -323,14 +385,14 @@ export class DevInboxService {
     this.admin(a);
     const {rows}=await this.db.query(`
       SELECT d.id,d.email,CASE WHEN d.active THEN 'Active' ELSE 'Inactive' END AS status,'ongoing' AS scope,
-        NULL::uuid AS conversation_id,'All Dev Inbox projects' AS label,m.granted_at AS created_at
+        NULL::uuid AS conversation_id,'All shared Dev Inbox projects' AS label,m.granted_at AS created_at
       FROM dev_inbox_ongoing_members m JOIN dev_inbox_accounts d ON d.id=m.account_id WHERE m.admin_id=$1
       UNION ALL
       SELECT d.id,d.email,CASE WHEN d.active THEN 'Active' ELSE 'Inactive' END,'conversation',c.id,c.name,m.granted_at
       FROM dev_inbox_members m JOIN dev_inbox_accounts d ON d.id=m.account_id JOIN dev_inbox_conversations c ON c.id=m.conversation_id WHERE c.admin_id=$1
       UNION ALL
       SELECT i.id,i.email,'Pending',CASE WHEN i.access_scope='all' THEN 'ongoing' ELSE 'conversation' END,i.conversation_id,
-        CASE WHEN i.access_scope='all' THEN 'All Dev Inbox projects' ELSE c.name END,i.created_at
+        CASE WHEN i.access_scope='all' THEN 'All shared Dev Inbox projects' ELSE c.name END,i.created_at
       FROM dev_inbox_invitations i LEFT JOIN dev_inbox_conversations c ON c.id=i.conversation_id
       WHERE i.admin_id=$1 AND i.used_at IS NULL AND i.expires_at>now()
       ORDER BY email,status,scope,label`,[a.id]);
@@ -445,6 +507,12 @@ export class DevInboxService {
       if(inv.access_scope==='all'){
         await client.query('INSERT INTO dev_inbox_ongoing_members(admin_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[inv.admin_id,account.id]);
       }else{
+        const room=(await client.query('SELECT id,visibility,direct_recipient_id FROM dev_inbox_conversations WHERE id=$1 AND admin_id=$2 FOR UPDATE',[inv.conversation_id,inv.admin_id])).rows[0];
+        if(!room)throw new BadRequestException('Invalid or expired invitation');
+        if(room.visibility==='direct'){
+          if(room.direct_recipient_id&&room.direct_recipient_id!==account.id)throw new BadRequestException('Invalid or expired invitation');
+          if(!room.direct_recipient_id)await client.query('UPDATE dev_inbox_conversations SET direct_recipient_id=$2 WHERE id=$1',[room.id,account.id]);
+        }
         await client.query('INSERT INTO dev_inbox_members(conversation_id,account_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[inv.conversation_id,account.id]);
       }
       await client.query('UPDATE dev_inbox_invitations SET used_at=now() WHERE token_hash=$1',[digest(token)]);
