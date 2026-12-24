@@ -1,3 +1,4 @@
+import { DatafastV53VoidService } from './datafast-v53-void.service';
 import { DatafastReconciliationService } from './datafast-reconciliation.service';
 import { Controller, Get, Post, Body, Req, Param, ParseUUIDPipe, UseGuards, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -10,25 +11,30 @@ import { DatabaseService } from '../database/database.service';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
 export class DatafastAdminController {
-  constructor(private readonly db: DatabaseService, private readonly reconciliation: DatafastReconciliationService) {}
+  constructor(private readonly db: DatabaseService, private readonly reconciliation: DatafastReconciliationService, private readonly v53Void:DatafastV53VoidService) {}
 
   @Get('customers/:id/payments')
   async payments(@Param('id', new ParseUUIDPipe()) id: string) {
     const result = await this.db.query(`
       SELECT * FROM (
         SELECT o.id, 'checkout' AS kind, o.environment, o.amount_cents, o.currency,
-          o.status, o.result_code, o.provider_payment_id, o.created_at
+          o.status, o.result_code, o.provider_payment_id, o.created_at,o.v53_case
         FROM datafast_checkout_orders o WHERE o.user_id=$1
         UNION ALL
         SELECT r.id, 'renewal' AS kind, g.environment, r.amount_cents, 'USD' AS currency,
-          r.status, r.result_code, r.provider_payment_id, r.created_at
+          r.status, r.result_code, r.provider_payment_id, r.created_at,NULL::text AS v53_case
         FROM datafast_renewals r JOIN datafast_registrations g ON g.id=r.registration_id
         WHERE g.user_id=$1
       ) t ORDER BY created_at DESC, id DESC LIMIT 101`, [id]);
     return { items: await Promise.all(result.rows.slice(0,100).map(async p => {
       const cases = (await this.db.query(`SELECT id,action,amount_cents,note,actor_id,created_at FROM datafast_admin_cases WHERE ${p.kind==='checkout'?'checkout_id':'renewal_id'}=$1 ORDER BY created_at DESC`,[p.id])).rows;
-      return {...p, cases, remaining_cents: Math.max(0, Number(p.amount_cents)-cases.filter(c=>c.action==='refund_request').reduce((n,c)=>n+Number(c.amount_cents),0))};
+      const certificationVoid=p.v53_case?(await this.db.query('SELECT id,status,response_json,http_status FROM datafast_v53_voids WHERE order_id=$1',[p.id])).rows[0]||null:null;
+      return {...p, cases, certificationVoid, sandboxVoidEnabled:process.env.DATAFAST_ENV==='sandbox'&&process.env.DATAFAST_V53_ENABLED==='true'&&process.env.DATAFAST_V53_VOID_APPROVED==='true'&&p.v53_case==='approval_b'&&p.status==='verified'&&!certificationVoid, remaining_cents: Math.max(0, Number(p.amount_cents)-cases.filter(c=>c.action==='refund_request').reduce((n,c)=>n+Number(c.amount_cents),0))};
     })), truncated: result.rows.length>100, refundsEnabled: false };
+  }
+  @Post('customers/:id/payments/checkout/:paymentId/certification-void')
+  async certificationVoid(@Req() req:any,@Param('id',new ParseUUIDPipe()) customer:string,@Param('paymentId',new ParseUUIDPipe()) payment:string,@Body() body:any){
+    return this.v53Void.run(req.user?.id||req.user?.sub,customer,payment,body);
   }
   @Post('customers/:id/payments/:kind/:paymentId/reconcile')
   async reconcile(@Req() req: any, @Param('id',new ParseUUIDPipe()) customer: string, @Param('kind') kind: string, @Param('paymentId',new ParseUUIDPipe()) payment: string) {

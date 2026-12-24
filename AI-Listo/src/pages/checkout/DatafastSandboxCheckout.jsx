@@ -5,7 +5,7 @@ import { UUID, defaultPayer, readPending, markPending, pendingKey, validQuote, v
   validateWidgetOrder, blockedReason, safePreclaimRejection, e2eDependency } from './datafastCheckoutFlow.mjs';
 import './datafastCheckout.css';
 
-const words = {
+export const words = {
   es: {
     title:'Pago con Datafast',sandbox:'Sandbox · Pruebas',live:'Pago con tarjeta',
     test:'Usa únicamente las tarjetas de prueba autorizadas por Datafast. No se activará una suscripción real.',
@@ -188,10 +188,21 @@ function CheckoutSession({planKey,billing,source,userId,availability,prefix='/es
   const [methods,setMethods]=useState([]),[methodsLoaded,setMethodsLoaded]=useState(false);
   const [busy,setBusy]=useState(false),[removing,setRemoving]=useState(false),[error,setError]=useState('');
   const [dependency,setDependency]=useState('');
+  const [certification,setCertification]=useState(null),[certError,setCertError]=useState(false);
   const lock=useRef(false),alive=useRef(true);
   const production=availability?.production===true,enabled=availability?.enabled===true,phase2=availability?.phase2===true;
   const tokenization=enabled&&!production&&phase2&&availability?.tokenization===true;
+  const v53=enabled&&!production&&phase2&&availability?.certificationV53===true;
+  const v53Case=v53?certification?.next:null;
+  const caseLabel={decline:locale==='es'?'Rechazo esperado':'Expected decline',approval_a:'Corriente · A',approval_b:'Corriente · B',tokenized:locale==='es'?'Compra tokenizada':'Tokenized payment'};
   const supported=allowedPlan(planKey,billing,source);
+  useEffect(()=>{
+    let active=true;
+    if(v53)apiClient.request('/datafast/certification/v53/next',{cache:'no-store'})
+      .then(data=>{if(active&&data&&typeof data==='object')setCertification(data);})
+      .catch(()=>{if(active)setCertError(true);});
+    return()=>{active=false;};
+  },[v53,userId]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(()=>{
     try{setPending(readPending(window.sessionStorage,userId));}catch{setStorageError(true);}
@@ -219,7 +230,7 @@ function CheckoutSession({planKey,billing,source,userId,availability,prefix='/es
   const quoteReady=!production||(validQuote(quote)&&quote.planKey===planKey&&quote.billing===billing);
   const resultLink=id=>`${prefix}/checkout/success?datafast=${encodeURIComponent(id)}`;
   const validSaved=(!savedMethodId||methods.some(m=>m.id===savedMethodId&&!m.disabled_at&&!m.revoked_at));
-  const blocked=!enabled||!supported||storageError||!!pending||!!error||!quoteReady||!methodsLoaded||!validSaved;
+  const blocked=!enabled||!supported||storageError||!!pending||!!error||!quoteReady||!methodsLoaded||!validSaved||(v53&&(!v53Case||certError||(v53Case==='tokenized'&&!saveCard)));
   async function start(event){
     event.preventDefault();
     if(lock.current||busy||removing||!consent||blocked||order)return;
@@ -233,10 +244,10 @@ function CheckoutSession({planKey,billing,source,userId,availability,prefix='/es
       markPending(window.sessionStorage,userId);
     }catch{setStorageError(true);return;}
     lock.current=true;setBusy(true);setPending({id:null});setError('');setDependency('');
-    const expected={production,phase2,acceptedAmountCents:production?quote.amountCents:undefined,saveCard:tokenization&&saveCard&&!savedMethodId};
+    const expected={production,phase2,v53Case:v53?v53Case:undefined,v53AmountCents:v53?certification.amountCents:undefined,acceptedAmountCents:production?quote.amountCents:undefined,saveCard:tokenization&&saveCard&&!savedMethodId};
     try{
       const created=await apiClient.request('/datafast/checkout',{method:'POST',body:JSON.stringify({
-        planKey,billing,source,consent:true,acceptedAmountCents:expected.acceptedAmountCents,
+        planKey,billing,source,v53Case:expected.v53Case,consent:true,acceptedAmountCents:expected.acceptedAmountCents,
         payer:details,saveCard:expected.saveCard,savedMethodId:tokenization&&savedMethodId?savedMethodId:undefined
       })});
       // Preserve a known order ID even if the widget response fails validation.
@@ -275,18 +286,24 @@ function CheckoutSession({planKey,billing,source,userId,availability,prefix='/es
     <div className="df-head"><span className="df-head-icon"><CreditCard size={22}/></span><div><h1>{t.title}</h1></div>
       {enabled&&<span className="df-badge">{production?t.live:t.sandbox}</span>}</div>
     {enabled&&<p>{production?t.prod:t.test}</p>}
+    {v53&&<div className="df-notice" role="status">
+      {certError?(locale==='es'?'Certificación no disponible. Contacta al operador.':'Certification unavailable. Contact the operator.'):
+       !certification?(locale==='es'?'Cargando escenario…':'Loading scenario…'):
+       v53Case?<><strong>{caseLabel[v53Case]} · USD {formatCents(certification.amountCents)}</strong><p>{locale==='es'?'Solo certificación; no se activa una suscripción.':'Certification only; no subscription is created.'}</p></>:
+       <>{locale==='es'?'No hay otra prueba disponible.':'No further test available.'} {certification.last?.id&&<a href={resultLink(certification.last.id)}>{t.status}</a>}</>}
+    </div>}
     {storageError&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.storage}</div>}
     {!enabled&&!pending&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.unavailable}</div>}
     {enabled&&!supported&&<div className="df-notice df-warning" role="alert">{t.blocked}: {t.unsupported}</div>}
     {error&&<div className="df-notice df-warning" role="alert">{t.blocked}: {dependency||t[error]||t.unknown}</div>}
-    {enabled&&supported&&!pending&&!storageError&&!order&&<form onSubmit={start} noValidate>
+    {enabled&&supported&&!pending&&!storageError&&!order&&(!v53||!!v53Case&&!certError)&&<form onSubmit={start} noValidate>
       {production&&quoteReady&&<div className="df-summary"><div><span>{t.net}</span><strong>USD {formatCents(quote.netCents)}</strong></div><div><span>{t.tax}</span><strong>USD {formatCents(quote.vatCents)}</strong></div><div className="df-total"><span>{t.total}</span><strong>USD {formatCents(quote.amountCents)}</strong></div></div>}
-      {tokenization&&<fieldset className="df-fieldset" disabled={busy||removing||!methodsLoaded}>
+      {tokenization&&(!v53||v53Case==='tokenized')&&<fieldset className="df-fieldset" disabled={busy||removing||!methodsLoaded}>
         <legend>{t.method}</legend><label className="df-field">{t.method}<select aria-label={t.method} value={savedMethodId} onChange={e=>{setSavedMethodId(e.target.value);setSaveCard(false);}}>
-          <option value="">{t.newCard}</option>{methods.filter(m=>!m.disabled_at&&!m.revoked_at).map((m,i)=><option key={m.id} value={m.id}>{t.saved} {i+1}</option>)}
+          <option value="">{t.newCard}</option>{!v53&&methods.filter(m=>!m.disabled_at&&!m.revoked_at).map((m,i)=><option key={m.id} value={m.id}>{t.saved} {i+1}</option>)}
         </select></label>
         {!savedMethodId&&<label className="df-check"><input type="checkbox" checked={saveCard} onChange={e=>setSaveCard(e.target.checked)}/>{t.save}</label>}
-        <div className="df-method-list">{methods.filter(m=>!m.revoked_at).map((m,i)=><div className="df-method-row" key={m.id}><span>{t.saved} {i+1}{m.disabled_at?' · '+t.removePending:''}</span><button type="button" className="df-text-button" disabled={removing||busy||!!m.disabled_at} onClick={()=>removeMethod(m.id)}>{removing?t.removing:t.remove}</button></div>)}</div>
+        <div className="df-method-list">{!v53&&methods.filter(m=>!m.revoked_at).map((m,i)=><div className="df-method-row" key={m.id}><span>{t.saved} {i+1}{m.disabled_at?' · '+t.removePending:''}</span><button type="button" className="df-text-button" disabled={removing||busy||!!m.disabled_at} onClick={()=>removeMethod(m.id)}>{removing?t.removing:t.remove}</button></div>)}</div>
       </fieldset>}
       {phase2&&!production&&<p>{t.testPayer}</p>}
       <PayerFields payer={payer} setPayer={clearPayerError} disabled={busy||removing} t={t} phase2={phase2}/>

@@ -1,3 +1,4 @@
+import { v53User } from './datafast-v53.guard';
 import { DatafastE2eService } from './datafast-e2e.service';
 import { DatafastRenewalConsentService } from './datafast-renewal-consent.service';
 import { DatafastSandboxCertificationService } from './datafast-sandbox-certification.service';
@@ -22,7 +23,9 @@ export class DatafastController {
   @Get('recurring/:team') recurring(@CurrentUser() user:any,@Param('team') team:string){return this.renewalConsent.get(user.id,team);}
   @Post('recurring/:team') setRecurring(@CurrentUser() user:any,@Param('team') team:string,@Body() body:any){return this.renewalConsent.set(user.id,team,body);}
   @Get('quote') quote(@CurrentUser() user:any,@Query('plan') plan:string,@Query('billing') billing:string){return this.checkout.quote(user.id,plan,billing);}
-  @Get('availability') availability(@CurrentUser() user: any) { return { production: this.checkout.productionAvailable(user.id), enabled: this.checkout.available(user.id), phase2: this.checkout.available(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true', tokenization: !this.checkout.productionAvailable(user.id) && this.checkout.available(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true' && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true', sandboxRecurringCertification: this.checkout.available(user.id) && !this.checkout.productionAvailable(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true' && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true' && process.env.DATAFAST_SANDBOX_RECURRING_ENABLED === 'true' }; }
+  @Header('Cache-Control','no-store')
+  @Get('certification/v53/next') v53Next(@CurrentUser() user:any){return this.checkout.certificationNext(user.id);}
+  @Get('availability') availability(@CurrentUser() user: any) { return { certificationV53:v53User(user.id), production: this.checkout.productionAvailable(user.id), enabled: this.checkout.available(user.id), phase2: this.checkout.available(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true', tokenization: !this.checkout.productionAvailable(user.id) && this.checkout.available(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true' && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true', sandboxRecurringCertification: this.checkout.available(user.id) && !this.checkout.productionAvailable(user.id) && process.env.DATAFAST_PHASE2_ENABLED === 'true' && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true' && process.env.DATAFAST_SANDBOX_RECURRING_ENABLED === 'true' }; }
   @Post('checkout/:id/verify') verify(@CurrentUser() user: any, @Param('id') id: string, @Body() body: any) { return this.verification.verify(user.id,id,body?.resourcePath); }
   @Get('registrations') list(@CurrentUser() user: any) { return this.registrations.list(user.id); }
   @Delete('registrations/:id') remove(@CurrentUser() user: any, @Param('id') id: string) { return this.registrations.remove(user.id,id); }

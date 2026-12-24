@@ -15,6 +15,7 @@ export class DatafastReconciliationService {
     const renewal=kind==='renewal';
     const row=(await this.db.query(renewal ? `SELECT r.*,g.environment FROM datafast_renewals r JOIN datafast_registrations g ON g.id=r.registration_id WHERE r.id=$1 AND g.user_id=$2` : `SELECT * FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2`,[id,customer])).rows[0];
     if(!row) throw new NotFoundException('Payment unavailable');
+    if(row.v53_case) throw new ConflictException('Certification blocked: verify v53 order via its owner and certification evidence');
     const cfg=this.config.requireCheckout();
     if(cfg.env!==row.environment || (!renewal && row.environment==='sandbox' && row.certification_phase!=null && row.certification_phase!==cfg.phase)) throw new ConflictException('Environment mismatch');
     const merchant=renewal?id:row.merchant_transaction_id;

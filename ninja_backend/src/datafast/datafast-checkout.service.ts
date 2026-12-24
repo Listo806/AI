@@ -1,3 +1,4 @@
+import { v53User, v53Next, v53Quote } from './datafast-v53.guard';
 import { certificationExportEnabled, requirePhase2Certification } from './datafast-phase2-evidence';
 import { e2eEnabled, quoteE2e } from './datafast-e2e-guard';
 import { phase2Fields } from './datafast-phase2.util';
@@ -25,12 +26,20 @@ export class DatafastCheckoutService {
     const vat=Math.round(net*Number(rate)/10000);
     return {amountCents:net+vat,netCents:net,vatCents:vat,currency:'USD'};
   }
+  async certificationNext(userId:string) {
+    if(!this.available(userId)||!v53User(userId)) throw new ServiceUnavailableException('Certification blocked: v53 account not enabled');
+    return this.db.transaction(async c=>{
+      const {next,last}=await v53Next(c,userId,this.config.requireCheckout());
+      return {next,amountCents:next?v53Quote(next).cents:null,last};
+    });
+  }
   async create(userId: string, input: any, ip: string) {
     if (!this.available(userId)) throw new ServiceUnavailableException('Datafast certification checkout disabled');
 
     const cfg = this.config.requireCheckout();
     if (certificationExportEnabled()) requirePhase2Certification(cfg);
     const phase2 = cfg.phase === 2;
+    const v53=v53User(userId);
     const production = cfg.env === 'production';
     if (production && !this.productionAvailable(userId)) throw new ServiceUnavailableException('Production unavailable');
     if (input?.consent !== true) throw new BadRequestException('Consent required');
@@ -50,6 +59,7 @@ export class DatafastCheckoutService {
       if (!u.rows.length) throw new BadRequestException('Customer unavailable');
       let cents: number, tax: {zeroRatedCents:number;taxableCents:number;vatCents:number};
       let teamId=null, planId=null, seats=null, e2eRun=null;
+      let scenario:string|null=null;
       if (production) {
         const team=(await client.query('SELECT id FROM teams WHERE id=$1 AND owner_id=$2 FOR UPDATE',[u.rows[0].team_id,userId])).rows[0];
         if(!team) throw new ConflictException('Team owner required');
@@ -74,13 +84,22 @@ export class DatafastCheckoutService {
         tax={zeroRatedCents:Number(process.env.DATAFAST_PHASE1_BASE0_CENTS),taxableCents:Number(process.env.DATAFAST_PHASE1_BASEIMP_CENTS),vatCents:Number(process.env.DATAFAST_PHASE1_VAT_CENTS)};
         if(!['AMOUNT','BASE0','BASEIMP','VAT'].every(k=>/^\d+$/.test(process.env[`DATAFAST_PHASE1_${k}_CENTS`]||''))||cents>5000) throw new ServiceUnavailableException('Certification quote not configured');
       }
-      if (!production && e2eEnabled()) {
+      if(v53) {
+        const {a,next}=await v53Next(client,userId,cfg);
+        if(!next || input?.v53Case!==next) throw new ConflictException('Certification blocked: v53 case unavailable');
+        if(input?.savedMethodId||save!==(next==='tokenized')) throw new BadRequestException('Certification blocked: v53 registration consent mismatch');
+        const q=v53Quote(next); cents=q.cents; tax=q.tax;
+        scenario=next;teamId=a.team_id;e2eRun=a.run;
+        // Do not bind a live plan or subscription; these are certificate-only transactions.
+      } else if(input?.v53Case!==undefined) {
+        throw new BadRequestException('Certification blocked: v53 case not enabled');
+      } else if (!production && e2eEnabled()) {
         const bound=await quoteE2e(client,userId,u.rows[0].team_id,plan);
         teamId=bound.teamId;planId=bound.planId;seats=bound.seats;e2eRun=bound.run;
       }
       // The supplied Visa approval scenario excludes these totals. Decline scenarios
       // remain separately testable with certification export disabled.
-      if (certificationExportEnabled() && [200,300,400,500,5000].includes(cents)) throw new ServiceUnavailableException('Certification blocked: amount excluded by Datafast for approval');
+      if (certificationExportEnabled() && scenario!=='decline' && [200,300,400,500,5000].includes(cents)) throw new ServiceUnavailableException('Certification blocked: amount excluded by Datafast for approval');
       let fields:ReturnType<typeof datafastTaxFields>;
       try { fields=datafastTaxFields(cents,tax); }
       catch(error) {
@@ -92,8 +111,8 @@ export class DatafastCheckoutService {
       if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');
       const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL AND revoked_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
       if(input?.savedMethodId&&!method) throw new BadRequestException('Saved method unavailable');
-      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit,certification_phase,e2e_run_id) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,u.rows[0].taboola_click_id,save,teamId,planId,seats,cfg.phase,e2eRun])).rows[0];
-      return {...order, registration:method?.registration_id, extra, cents, fields};
+      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit,certification_phase,e2e_run_id,v53_case) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,scenario?null:u.rows[0].taboola_click_id,save,teamId,planId,seats,cfg.phase,e2eRun,scenario])).rows[0];
+      return {...order, registration:method?.registration_id, extra, cents, fields,scenario};
     });
     try {
       const result = await this.gateway.createCheckout({amount:datafastAmount(row.cents),currency:'USD',paymentType:'DB',merchantTransactionId:id,...(phase2?row.fields:{}),...row.extra,...(row.registration ? {"registrations[0].id":row.registration} : {})});
@@ -101,7 +120,7 @@ export class DatafastCheckoutService {
       if ((result.result as {code?:string}|undefined)?.code !== '000.200.100') throw new Error('Checkout creation not confirmed');
       if (typeof checkoutId !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(checkoutId)) throw new Error('Invalid checkout response');
       await this.db.query("UPDATE datafast_checkout_orders SET checkout_id=$2,status='pending',updated_at=now() WHERE id=$1 AND status='created'",[row.id,checkoutId]);
-      return {id,checkoutId,environment:cfg.env,saveCard:save,phase:cfg.phase,amount:datafastAmount(row.cents),currency:'USD',brands:brands.join(' '),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(checkoutId)}`,additionalValidationsUrl:'https://www.datafast.com.ec/js/dfAdditionalValidations1.js',checkoutExpiresInSeconds:1800};
+      return {id,checkoutId,environment:cfg.env,...(row.scenario?{v53Case:row.scenario}:{}),saveCard:save,phase:cfg.phase,amount:datafastAmount(row.cents),currency:'USD',brands:brands.join(' '),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(checkoutId)}`,additionalValidationsUrl:'https://www.datafast.com.ec/js/dfAdditionalValidations1.js',checkoutExpiresInSeconds:1800};
     } catch {
       await this.db.query("UPDATE datafast_checkout_orders SET status='review_required',updated_at=now() WHERE id=$1 AND status='created'",[id]);
       throw new ServiceUnavailableException('Checkout requires reconciliation; do not retry');

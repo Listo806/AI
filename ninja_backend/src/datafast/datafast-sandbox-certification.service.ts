@@ -1,3 +1,5 @@
+import { v53User, requireV53Account, v53GatewayMatches, merchantCustomerId } from './datafast-v53.guard';
+import { phase2Projection } from './datafast-phase2-evidence';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { DatafastCheckoutService } from './datafast-checkout.service';
@@ -7,7 +9,7 @@ import { phase2Fields } from './datafast-phase2.util';
 import { datafastAmount, datafastTaxFields } from './datafast-tax.util';
 import { approvedDatafastCode, datafastResultCode } from './datafast-result.util';
 
-const TEST_COLUMNS = 'id,source_order_id,amount_cents,status,result_code,provider_payment_id,created_at,updated_at';
+const TEST_COLUMNS = 'id,source_order_id,amount_cents,status,result_code,provider_payment_id,created_at,updated_at,v53_response_json,(SELECT o.v53_case FROM datafast_checkout_orders o WHERE o.id=datafast_sandbox_recurring_tests.source_order_id) AS v53_case';
 
 /** One explicit, isolated test per verified sandbox checkout. Never activates or renews
  * a subscription and never automatically retries a gateway debit. */
@@ -26,8 +28,10 @@ export class DatafastSandboxCertificationService {
 
   async status(userId: string, orderId: string) {
     this.guard(userId);
+    if(v53User(userId)) await this.db.transaction(c=>requireV53Account(c,userId,this.config.requireCheckout()));
     const test = (await this.db.query(`SELECT ${TEST_COLUMNS} FROM datafast_sandbox_recurring_tests WHERE source_order_id=$1 AND user_id=$2`, [orderId,userId])).rows[0];
     if (!test) throw new NotFoundException('Certification test unavailable');
+    if(test.v53_case&&!v53User(userId)) throw new ServiceUnavailableException('Certification blocked: v53 account not enabled');
     return { ...test, sandbox: true, subscriptionChanged: false, retryAllowed: false };
   }
 
@@ -40,7 +44,10 @@ export class DatafastSandboxCertificationService {
       const u = (await c.query('SELECT email FROM users WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [userId])).rows[0];
       if (!u) throw new NotFoundException('Customer unavailable');
       const existing = (await c.query(`SELECT ${TEST_COLUMNS} FROM datafast_sandbox_recurring_tests WHERE source_order_id=$1 AND user_id=$2`, [orderId,userId])).rows[0];
-      if (existing) return { existing, order: null, fields: null, test: null };
+      if (existing) {
+        if(existing.v53_case&&!v53User(userId))throw new ServiceUnavailableException('Certification blocked: v53 account not enabled');
+        return { existing, order: null, fields: null, test: null };
+      }
       const order = (await c.query(`SELECT o.*,r.id AS method_id,r.registration_id FROM datafast_checkout_orders o
         JOIN datafast_registrations r ON r.source_order_id=o.id AND r.user_id=o.user_id AND r.environment=o.environment
         WHERE o.id=$1 AND o.user_id=$2 AND o.environment='sandbox' AND o.certification_phase=2
@@ -49,6 +56,10 @@ export class DatafastSandboxCertificationService {
         ORDER BY r.created_at DESC LIMIT 1 FOR UPDATE OF o,r`, [orderId,userId])).rows[0];
       if (!order || !/^[A-Za-z0-9_-]{1,200}$/.test(order.registration_id)) {
         throw new ConflictException('A verified Phase 2 sandbox checkout with consented registration is required');
+      }
+      if(order.v53_case||v53User(userId)){
+        if(order.v53_case!=='tokenized') throw new ConflictException('Certification blocked: tokenized v53 purchase required');
+        await requireV53Account(c,userId,this.config.requireCheckout(),order.e2e_run_id);
       }
       const amount = Number(order.amount_cents);
       if (!Number.isSafeInteger(amount) || amount<1 || amount>5000 || input?.acceptedAmountCents!==amount) {
@@ -76,7 +87,7 @@ export class DatafastSandboxCertificationService {
         'risk.parameters[USER_DATA2]':cfg.channel,
       });
     } catch { /* A timeout may have reached the gateway. Never retry. */ }
-    await this.record(test.id, Number(order.amount_cents), result);
+    await this.record(test.id, Number(order.amount_cents), result, order.v53_case?order:undefined);
     return this.status(userId,orderId);
   }
 
@@ -92,18 +103,23 @@ export class DatafastSandboxCertificationService {
       const response = await this.gateway.sandboxRecurringStatus(test.id);
       if (Array.isArray(response.payments) && response.payments.length===1) result=response.payments[0];
     } catch { /* Unavailable query: preserve conservative state. */ }
-    await this.record(test.id,Number(test.amount_cents),result);
+    let v53Order:any;
+    if(test.v53_case){
+      v53Order=(await this.db.query("SELECT * FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 AND v53_case='tokenized'",[orderId,userId])).rows[0];
+      if(!v53Order)throw new ConflictException('Certification blocked: tokenized v53 purchase required');
+    }
+    await this.record(test.id,Number(test.amount_cents),result,v53Order);
     return this.status(userId,orderId);
   }
 
-  private async record(testId:string, amount:number, result:any) {
+  private async record(testId:string, amount:number, result:any,v53Order?:any) {
     const code = datafastResultCode(result);
     const providerId = typeof result?.id==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(result.id) ? result.id : null;
     // Data 2's sample lacks merchantTransactionId. Require an independently
     // matching query result if the immediate response omits it.
     let verified = approvedDatafastCode('sandbox',2,code) && !!providerId &&
       result?.merchantTransactionId===testId && result?.paymentType==='DB' &&
-      result?.currency==='USD' && result?.amount===datafastAmount(amount);
+      result?.currency==='USD' && result?.amount===datafastAmount(amount) && (!v53Order||v53GatewayMatches(v53Order,result));
     await this.db.transaction(async c => {
       const current=(await c.query('SELECT status FROM datafast_sandbox_recurring_tests WHERE id=$1 FOR UPDATE',[testId])).rows[0];
       if (!current || current.status==='verified') return;
@@ -114,8 +130,8 @@ export class DatafastSandboxCertificationService {
         if (duplicate.rows.length) verified=false;
       }
       await c.query(`UPDATE datafast_sandbox_recurring_tests SET status=$2,result_code=COALESCE($3,result_code),
-        provider_payment_id=$4,updated_at=now() WHERE id=$1 AND status IN ('sending','review_required')`,
-        [testId,verified?'verified':'review_required',code,verified?providerId:null]);
+        provider_payment_id=$4,v53_response_json=COALESCE($5::jsonb,v53_response_json),updated_at=now() WHERE id=$1 AND status IN ('sending','review_required')`,
+        [testId,verified?'verified':'review_required',code,verified?providerId:null,v53Order&&result?JSON.stringify(phase2Projection(result,merchantCustomerId(v53Order.user_id))):null]);
     });
   }
 }

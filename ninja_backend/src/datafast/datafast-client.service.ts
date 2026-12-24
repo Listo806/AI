@@ -20,6 +20,13 @@ export class DatafastClientService {
     // Second function in Datafast guide: GET only, no new payment, no testMode.
     return this.requestResponse(`/v1/checkouts/${encodeURIComponent(checkoutId)}/payment`,undefined,'GET',cfg);
   }
+  async sandboxVoid(paymentId:string,amount:string) {
+    const cfg=this.config.requireCheckout();
+    requirePhase2Certification(cfg);
+    if(process.env.DATAFAST_V53_ENABLED!=='true'||process.env.DATAFAST_V53_VOID_APPROVED!=='true'||amount!=='3.12'||
+       !/^[A-Za-z0-9_-]{1,200}$/.test(paymentId)) throw new Error('Certification void disabled');
+    return this.requestResponse(`/v1/payments/${encodeURIComponent(paymentId)}`,{amount,currency:'USD',paymentType:'RF'},'POST',cfg);
+  }
   async deleteRegistration(token: string) {
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(token)) throw new Error("Invalid registration");
     return this.request(`/v1/registrations/${encodeURIComponent(token)}`, undefined, "DELETE");

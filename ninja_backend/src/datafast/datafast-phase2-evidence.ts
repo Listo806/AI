@@ -9,12 +9,12 @@ export function requirePhase2Certification(cfg:{env:string;phase:number}) {
 }
 
 // Deliberately allowlist gateway field names and constrain values. Do not serialize
-// card, customer, address, authentication, registration token, arbitrary descriptions,
+// card, customer profile (except explicitly matched merchantCustomerId), address, authentication, registration token, arbitrary descriptions,
 // or any other response subtree. This is a redacted projection, not the raw response.
-export function phase2Projection(r:any): Record<string,unknown> {
+export function phase2Projection(r:any,expectedCustomerId?:string): Record<string,unknown> {
   const out:Record<string,unknown>={};
   const identifier=(v:unknown)=>typeof v==='string'&&/^[A-Za-z0-9._-]{1,200}$/.test(v)&&!/^\d{12,19}$/.test(v);
-  for(const k of ['id','merchantTransactionId','ndc','buildNumber'] as const)
+  for(const k of ['id','referencedId','merchantTransactionId','ndc','buildNumber'] as const)
     if(identifier(r?.[k])) out[k]=r[k];
   if(typeof r?.amount==='string'&&/^\d{1,8}\.\d{2}$/.test(r.amount)) out.amount=r.amount;
   if(['USD','EUR'].includes(r?.currency)) out.currency=r.currency;
@@ -27,6 +27,15 @@ export function phase2Projection(r:any): Record<string,unknown> {
   for(const k of ['AuthCode','Authcode','ReferenceNbr','ReferenceNo','Response','ResponseCode','AcquirerResponse','BatchNo','BatchNbr','TransactionId','TransactionID'] as const)
     if(identifier(r?.resultDetails?.[k])) details[k]=r.resultDetails[k];
   if(Object.keys(details).length) out.resultDetails=details;
+  // Only the actual gateway response value; no customer profile or token.
+  if(expectedCustomerId && /^[a-f0-9]{16}$/.test(expectedCustomerId) &&
+      r?.customer?.merchantCustomerId===expectedCustomerId) out.customer={merchantCustomerId:r.customer.merchantCustomerId};
+  const taxes:Record<string,string>={};
+  for(const k of ['SHOPPER_VAL_BASE0','SHOPPER_VAL_BASEIMP','SHOPPER_VAL_IVA'] as const){
+    const value=r?.customParameters?.[k];
+    if(typeof value==='string'&&/^\d{1,8}\.\d{2}$/.test(value)) taxes[k]=value;
+  }
+  if(Object.keys(taxes).length) out.customParameters=taxes;
   return out;
 }
 

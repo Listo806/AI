@@ -1,3 +1,5 @@
+import { requireV53Account, v53GatewayMatches, v53Declined } from './datafast-v53.guard';
+import { recordV53Evidence } from './datafast-v53-evidence';
 import { Injectable, BadRequestException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { DatafastCheckoutService } from './datafast-checkout.service';
@@ -21,14 +23,15 @@ export class DatafastVerificationService {
     if (!row) throw new NotFoundException('Order unavailable');
     if(row.e2e_run_id && (environment!=='sandbox' || await requireE2eRun(this.db)!==row.e2e_run_id)) throw new ServiceUnavailableException('E2E blocked: order belongs to a different isolated run');
     const capture=certificationExportEnabled() && !!row.e2e_run_id && row.certification_phase===2 && environment==='sandbox';
+    if(row.v53_case&&!capture) throw new ServiceUnavailableException('Certification blocked: v53 evidence required');
     if(capture) {
       requirePhase2Certification(this.config.requireCheckout());
-      await this.db.transaction(c=>requireE2eAccount(c,row.e2e_run_id,userId,row.quoted_team_id));
+      await this.db.transaction(c=>row.v53_case?requireV53Account(c,userId,this.config.requireCheckout(),row.e2e_run_id):requireE2eAccount(c,row.e2e_run_id,userId,row.quoted_team_id));
     }
-    const response = (status: string) => ({id, status, sandbox:environment==='sandbox', paymentConfirmed:environment==='production'&&status==='activated', sandboxVerified:environment==='sandbox'&&status==='verified',...(capture?{phase2CertificationExport:true}:{})});
+    const response = (status: string) => ({id, status, sandbox:environment==='sandbox', paymentConfirmed:environment==='production'&&status==='activated', sandboxVerified:environment==='sandbox'&&status==='verified',...(capture?{phase2CertificationExport:true}:{}),...(row.v53_case?{v53Case:row.v53_case}:{})});
     if (resourcePath !== undefined && resourcePath !== `/v1/checkouts/${row.checkout_id}/payment`) throw new BadRequestException('Invalid resource path');
     const finishSandbox=async (r:ReturnType<typeof response>)=>{
-      if(environment==='sandbox'&&r.status==='verified'&&row.e2e_run_id) {
+      if(environment==='sandbox'&&r.status==='verified'&&row.e2e_run_id&&!row.v53_case) {
         const test=await this.e2e.activate(userId,id);
         return {...r,sandboxActivated:true,testActivation:test};
       }
@@ -45,10 +48,12 @@ export class DatafastVerificationService {
     }
     catch { return response('review_required'); }
     const code = datafastResultCode(result);
-    const matches = result.merchantTransactionId === row.merchant_transaction_id && result.paymentType === 'DB' && result.currency === row.currency && result.amount === datafastAmount(Number(row.amount_cents)) && typeof result.id === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(result.id);
+    const matchesBase = result.merchantTransactionId === row.merchant_transaction_id && result.paymentType === 'DB' && result.currency === row.currency && result.amount === datafastAmount(Number(row.amount_cents)) && typeof result.id === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(result.id);
+    const matches=matchesBase&&(!row.v53_case||v53GatewayMatches(row,result));
+    const record=row.v53_case?recordV53Evidence:recordPhase2Evidence;
     // Only documented sandbox approvals; all other responses require review unless explicitly pending.
     const httpOK=httpStatus>=200&&httpStatus<300;
-    const status = httpOK && matches && approvedDatafastCode(environment,row.certification_phase ?? this.config.requireCheckout().phase,code) ? 'verified' : httpOK && code === '000.200.000' ? 'pending' : 'review_required';
+    const status = v53Declined(row,code,matches,httpStatus)?'declined':httpOK && matches && approvedDatafastCode(environment,row.certification_phase ?? this.config.requireCheckout().phase,code) ? 'verified' : httpOK && code === '000.200.000' ? 'pending' : 'review_required';
     const safe = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(v) ? v : null;
     const verified = await this.db.transaction(async client => {
       const current = (await client.query("SELECT status FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,userId])).rows[0];
@@ -60,7 +65,7 @@ export class DatafastVerificationService {
         const duplicate = await client.query("SELECT id FROM datafast_checkout_orders WHERE environment=$3 AND provider_payment_id=$1 AND id<>$2 UNION ALL SELECT id FROM datafast_renewals WHERE $3='production' AND provider_payment_id=$1 UNION ALL SELECT id FROM datafast_sandbox_recurring_tests WHERE $3='sandbox' AND provider_payment_id=$1",[result.id,id,environment]);
         if (duplicate.rows.length) {
           await client.query("UPDATE datafast_checkout_orders SET status='review_required',updated_at=now() WHERE id=$1",[id]);
-          if(capture) await recordPhase2Evidence(client,row,result,httpStatus,matches,'review_required');
+          if(capture) await record(client,row,result,httpStatus,matches,'review_required');
           return response('review_required');
         }
       }
@@ -68,7 +73,7 @@ export class DatafastVerificationService {
       if (environment==='sandbox' && status === 'verified' && this.config.requireCheckout().phase===2 && row.registration_consent && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true' && typeof result.registrationId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(result.registrationId)) {
         await client.query(`INSERT INTO datafast_registrations(user_id,environment,source_order_id,registration_id) VALUES($1,'sandbox',$2,$3) ON CONFLICT(environment,registration_id) DO NOTHING`,[userId,id,result.registrationId]);
       }
-      if(capture) await recordPhase2Evidence(client,row,result,httpStatus,matches,status);
+      if(capture) await record(client,row,result,httpStatus,matches,status);
       return response(status);
     });
     if(environment==='production'&&verified.status==='verified'){await this.activation.activate(userId,id);return response('activated');}
@@ -81,14 +86,15 @@ export class DatafastVerificationService {
     if(!this.checkout.available(userId)) throw new NotFoundException('Certification order unavailable');
     const run=await requireE2eRun(this.db);
     return this.db.transaction(async c=>{
-      const row=(await c.query(`SELECT id,quoted_team_id FROM datafast_checkout_orders
+      const row=(await c.query(`SELECT id,quoted_team_id,v53_case FROM datafast_checkout_orders
         WHERE id=$1 AND user_id=$2 AND e2e_run_id=$3 AND environment='sandbox' AND certification_phase=2`,[id,userId,run])).rows[0];
       if(!row) throw new NotFoundException('Certification order unavailable');
-      await requireE2eAccount(c,run,userId,row.quoted_team_id);
+      if(row.v53_case) await requireV53Account(c,userId,this.config.requireCheckout(),run);
+      else await requireE2eAccount(c,run,userId,row.quoted_team_id);
       const ev=(await c.query(`SELECT http_status,gateway_matches,verification_status,response_json,registration_returned,captured_at
-         FROM datafast_phase2_certification_evidence WHERE order_id=$1 AND user_id=$2 AND run_id=$3`,[id,userId,run])).rows[0];
+         FROM ${row.v53_case?'datafast_v53_evidence':'datafast_phase2_certification_evidence'} WHERE order_id=$1 AND user_id=$2 AND run_id=$3`,[id,userId,run])).rows[0];
       if(!ev) throw new NotFoundException('No captured JSON; run payment verification first or collect an already verified order');
-      return {environment:'sandbox',phase:2,orderId:id,runId:run,redacted:true,httpStatus:ev.http_status,gatewayMatches:ev.gateway_matches,verificationStatus:ev.verification_status,registrationReturned:ev.registration_returned,capturedAt:ev.captured_at,response:ev.response_json};
+      return {environment:'sandbox',phase:2,orderId:id,runId:run,redacted:true,...(row.v53_case?{v53Case:row.v53_case}:{}),httpStatus:ev.http_status,gatewayMatches:ev.gateway_matches,verificationStatus:ev.verification_status,registrationReturned:ev.registration_returned,capturedAt:ev.captured_at,response:ev.response_json};
     });
   }
 
@@ -102,6 +108,7 @@ export class DatafastVerificationService {
       const r=(await c.query(`SELECT * FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 AND e2e_run_id=$3
         AND environment='sandbox' AND certification_phase=2 AND status='verified'`,[id,userId,run])).rows[0];
       if(!r) throw new NotFoundException('Verified certification order unavailable');
+      if(r.v53_case) throw new ServiceUnavailableException('Certification blocked: v53 evidence is collected at verification');
       await requireE2eAccount(c,run,userId,r.quoted_team_id);
       return r;
     });

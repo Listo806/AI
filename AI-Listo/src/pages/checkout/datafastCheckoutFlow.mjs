@@ -39,6 +39,8 @@ export function validateWidgetOrder(order,expected) {
   if(order.environment!==environment||order.phase!==(expected.phase2?2:1)||order.currency!=='USD')throw new Error('Environment or phase mismatch');
   const amount=moneyCents(order.amount);
   if(amount===null||(!expected.production&&amount>5000)||(expected.production&&amount!==expected.acceptedAmountCents))throw new Error('Invalid amount');
+  if(expected.v53Case&&(order.v53Case!==expected.v53Case||amount!==expected.v53AmountCents||environment!=='sandbox'||order.phase!==2))throw new Error('Certification case mismatch');
+  if(!expected.v53Case&&order.v53Case)throw new Error('Unexpected certification case');
   if(order.saveCard!==!!expected.saveCard)throw new Error('Registration consent mismatch');
   const brands=typeof order.brands==='string'?order.brands.trim().split(/ +/):[];
   if(!brands.length||brands.some(x=>!BRANDS.has(x))||new Set(brands).size!==brands.length)throw new Error('Invalid brands');
@@ -100,12 +102,13 @@ const CONFIG_PRECLAIM = new Set([
   'Phase 2 merchant name not configured','Plan mapping unavailable','Plan unavailable',
   'Price unavailable','Approved tax or price unavailable','Invalid seat limit',
   'Certification blocked: isolated Phase 2 sandbox export must be enabled','Certification blocked: configure VISA only for supplied test card','Certification blocked: amount excluded by Datafast for approval','Certification blocked: invalid test tax breakdown',
+  'Certification blocked: v53 tax quote not configured','Certification blocked: invalid v53 amount','Certification blocked: invalid v53 tax breakdown',
   'E2E requires sandbox','E2E blocked: sandbox-only flags, run ID and isolated database required',
   'E2E blocked: wrong database','E2E blocked: isolated run marker not provisioned',
   'E2E blocked: test plan mapping not configured','E2E blocked: test plan unavailable'
 ]);
-const E2E_PRECLAIM_AUTH=new Set(['E2E blocked: test account/team not enrolled or ownership changed','E2E blocked: incorrect admin or standard customer permissions','E2E blocked: test identity email changed']);
-const E2E_PRECLAIM_CONFLICT=new Set(['E2E blocked: verify test account email first','E2E blocked: confirm sandbox test identity first','E2E blocked: test account requires no prior payment or active subscription']);
+const E2E_PRECLAIM_AUTH=new Set(['Certification blocked: v53 account not enabled','Certification blocked: invalid v53 customer fixture','Certification blocked: v53 run mismatch','E2E blocked: test account/team not enrolled or ownership changed','E2E blocked: incorrect admin or standard customer permissions','E2E blocked: test identity email changed']);
+const E2E_PRECLAIM_CONFLICT=new Set(['Certification blocked: v53 case unavailable','E2E blocked: verify test account email first','E2E blocked: confirm sandbox test identity first','E2E blocked: test account requires no prior payment or active subscription']);
 const E2E_REVIEW=new Set(['E2E blocked: order belongs to a different isolated run','E2E blocked: verified sandbox order and frozen quote required','E2E evidence requires review','E2E order already linked; reconciliation required','E2E test plan changed']);
 export function e2eDependency(error) {
   const msg=error?.serverMessage||error?.message||'';
@@ -116,7 +119,7 @@ export function safePreclaimRejection(error) {
   const status=error?.status??error?.response?.status;
   const msg=error?.serverMessage||error?.message||'';
   return (status===503&&CONFIG_PRECLAIM.has(msg)) || (status===403&&E2E_PRECLAIM_AUTH.has(msg)) || (status===409&&E2E_PRECLAIM_CONFLICT.has(msg)) ||
-    (status===400&&(/^(Invalid payer (givenName|middleName|surname|phone|billingStreet|billingCountry|shippingStreet|shippingCountry|documentId)|Invalid RUC|Invalid customer IP or email)$/.test(msg)));
+    (status===400&&(['Certification blocked: v53 case not enabled','Certification blocked: v53 registration consent mismatch'].includes(msg)||/^(Invalid payer (givenName|middleName|surname|phone|billingStreet|billingCountry|shippingStreet|shippingCountry|documentId)|Invalid RUC|Invalid customer IP or email)$/.test(msg)));
 }
 
 // Never apply the sandbox continuation rule to a production result.

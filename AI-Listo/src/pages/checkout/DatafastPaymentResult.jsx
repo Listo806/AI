@@ -6,6 +6,49 @@ import {localePrefixFromPath,withLocalePrefix} from '../../i18n/funnelLocale';
 import {safeResultParams,classifyResult,clearMatchingPending,blockedReason,e2eDependency,mayContinueDatafastAccount} from './datafastCheckoutFlow.mjs';
 import {datafastSignInUrl,inspectPostPaymentEvidence} from './datafastPostPayment.mjs';
 import './datafastCheckout.css';
+import {PayerFields,words} from './DatafastSandboxCheckout';
+import {defaultPayer,validatePayer} from './datafastCheckoutFlow.mjs';
+
+function V53Recurring({id,es}){
+  const t=words[es?'es':'en'];
+  const [enabled,setEnabled]=useState(false),[result,setResult]=useState(null),[loaded,setLoaded]=useState(false);
+  const [payer,setPayer]=useState(defaultPayer),[consent,setConsent]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const lock=useRef(false);
+  const url=`/datafast/certification/recurring/${encodeURIComponent(id)}`;
+  useEffect(()=>{
+    let active=true;
+    apiClient.request('/datafast/availability',{cache:'no-store'}).then(async a=>{
+      if(!active||a?.certificationV53!==true||a?.sandboxRecurringCertification!==true)return;
+      setEnabled(true);
+      try{const r=await apiClient.request(url,{cache:'no-store'});if(active)setResult(r);}
+      catch(err){if(active&&err?.status!==404)setError(es?'No se pudo consultar. Contacta al operador.':'Status unavailable. Contact the operator.');}
+      finally{if(active)setLoaded(true);}
+    }).catch(()=>{});
+    return()=>{active=false;};
+  },[id,es,url]);
+  async function run(e,reconcile=false){
+    e.preventDefault();if(lock.current||!loaded||!enabled||(!reconcile&&(!consent||result||!!error)))return;
+    let details;try{if(!reconcile)details=validatePayer(payer);}catch{setError(t.payerError);return;}
+    lock.current=true;setBusy(true);setError('');
+    try{const r=await apiClient.request(url+(reconcile?'/reconcile':''),{method:'POST',body:JSON.stringify(reconcile?{}:{payer:details,consent:true,acceptedAmountCents:312})});setResult(r);}
+    catch{setError(es?'Resultado incierto. Recarga y consulta el estado; no repitas.':'Uncertain result. Reload and check status; do not retry.');}
+    finally{lock.current=false;setBusy(false);}
+  }
+  if(!enabled)return null;
+  return <div className="df-notice"><h2>{es?'Prueba de cobro recurrente':'Recurring certification'}</h2>
+    {loaded&&!result&&<form onSubmit={e=>run(e)}><p>USD 3.12 · Sandbox</p><PayerFields payer={payer} setPayer={next=>{if(error===t.payerError)setError('');setPayer(next);}} disabled={busy} t={t} phase2/>
+      <label className="df-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{es?'Autorizo un único cobro recurrente de prueba.':'I authorize one recurring sandbox debit.'}</label>
+      <button className="df-button" disabled={busy||!consent||!!error}>{es?'Ejecutar prueba':'Run test'}</button></form>}
+    {result&&<><p>{result.status}</p>
+      {result.status!=='verified'&&<button className="df-button df-secondary" disabled={busy} onClick={e=>run(e,true)}>{es?'Consultar estado':'Reconcile status'}</button>}
+      {result.v53_response_json&&<button className="df-button df-secondary" onClick={()=>{
+        const u=URL.createObjectURL(new Blob([JSON.stringify({environment:'sandbox',redacted:true,orderId:id,verificationStatus:result.status,response:result.v53_response_json},null,2)],{type:'application/json'}));
+        const a=document.createElement('a');a.href=u;a.download=`datafast-v53-recurring-${id}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+      }}>{es?'Descargar JSON recurrente':'Download recurring JSON'}</button>}</>}
+    {error&&<p role="alert">{error}</p>}
+  </div>;
+}
+
 
 export default function DatafastPaymentResult(){
   const [params]=useSearchParams(),location=useLocation(),navigate=useNavigate();
@@ -41,6 +84,7 @@ export default function DatafastPaymentResult(){
   },[key,loading,user?.id,id,resourcePath]);
   const current=!loading&&user?.id&&id&&result?.key===key?result:null;
   const status=!details?'invalid':loading?'checking':!user?.id?'signin':current?.classification||'checking';
+  const v53Case=current?.data?.v53Case;
   const success=status==='sandbox'||status==='activated';
   const staged=status==='sandbox'&&current?.data?.sandboxActivated===true&&!!current?.data?.testActivation?.subscriptionId;
   const needsNewSession=staged&&current.data.testActivation.alreadyProcessed===false;
@@ -85,7 +129,7 @@ export default function DatafastPaymentResult(){
       // Include metadata so the export is never mistaken for an unredacted response.
       const url=URL.createObjectURL(new Blob([JSON.stringify(evidence,null,2)+'\n'],{type:'application/json'}));
       try{
-        const a=document.createElement('a');a.href=url;a.download=`datafast-phase2-${id}.json`;document.body.append(a);a.click();a.remove();
+        const a=document.createElement('a');a.href=url;a.download=`datafast-${v53Case?'v53':'phase2'}-${id}.json`;document.body.append(a);a.click();a.remove();
       }finally{setTimeout(()=>URL.revokeObjectURL(url),1000);}
       setExportState({key,downloaded:true});
     }catch(err){if(exportKey.current===key)setExportState({key,error:true,session:blockedReason(err)==='session',missing:err?.status===404&&status==='sandbox'});}
@@ -118,9 +162,12 @@ export default function DatafastPaymentResult(){
     <h1>{title}</h1>
     <div className={'df-notice '+(success?'df-success':status==='checking'?'':'df-warning')}><p>{description}</p></div>
     {staged&&current.data.testActivation.emailVerificationMode==='operator_confirmed_sandbox_identity'&&<p>{t('Test identity confirmed by the operator. Real email verification was not performed.','Identidad de prueba confirmada por el operador. No se realizó la verificación real del correo.','Identidade de teste confirmada pelo operador. A verificação real do e-mail não foi realizada.')}</p>}
+    {v53Case&&<p>{t('Certification scenario','Escenario de certificación','Cenário de certificação')}: {v53Case}</p>}
+    {v53Case==='decline'&&status==='sandbox'&&<div className="df-notice df-warning">{t('Unexpected approval. Do not retry; contact the operator.','Aprobación inesperada. No reintentes; contacta al operador.','Aprovação inesperada. Contate o operador.')}</div>}
+    {v53Case==='decline'&&status==='declined'&&<Link className="df-button df-secondary" to={path('/checkout?plan=solo&billing=monthly&payment=datafast')}>{t('Continue to approval test','Continuar a prueba aprobada','Continuar para teste aprovado')}</Link>}
     {id&&user?.id&&current&&<p className="df-ref">{t('Order reference','Referencia del pedido','Referência do pedido')}: {id}</p>}
     {staged&&current.data.testActivation.alreadyProcessed===true&&<p role="status">{t('Existing test activation reused. No second activation was requested by the server.','Se reutilizó la activación de prueba existente. El servidor no creó otra activación.','Ativação de teste existente reutilizada. O servidor não criou outra ativação.')}</p>}
-    {status==='sandbox'&&attempt>0&&<p>{t('Verification was requested again and the order is verified. Server-side count checks remain part of certification.','Se volvió a verificar el pedido. Falta comprobar los conteos del servidor en certificación.','O pedido foi verificado novamente. Falta verificar as contagens no servidor.')}</p>}
+    {status==='sandbox'&&!v53Case&&attempt>0&&<p>{t('Verification was requested again and the order is verified. Server-side count checks remain part of certification.','Se volvió a verificar el pedido. Falta comprobar los conteos del servidor en certificación.','O pedido foi verificado novamente. Falta verificar as contagens no servidor.')}</p>}
     <div className="df-actions">
       {(status==='activated'||(staged&&!needsNewSession))&&<button type="button" className="df-button" disabled={continuing} onClick={continueAccount}>{t('Continue to your account','Continuar a tu cuenta','Continuar para sua conta')}</button>}
       {(status==='signin'||(status==='blocked'&&current?.reason==='session')||needsNewSession||exportInfo?.session||auditInfo?.session)&&<Link className="df-button" to={signInUrl}>{t('Sign in','Iniciar sesión','Entrar')}</Link>}
@@ -136,6 +183,7 @@ export default function DatafastPaymentResult(){
       {!success&&status!=='checking'&&<a href={path('/contact')} className="df-link">{t('Contact support','Contactar con soporte','Contatar suporte')}</a>}
       {['sandbox','declined','expired'].includes(status)&&<Link className="df-link" to={path('/pricing')}>{t('Back to plans','Volver a planes','Voltar aos planos')}</Link>}
     </div>
+    {v53Case==='tokenized'&&status==='sandbox'&&<V53Recurring key={id} id={id} es={es}/>}
     {auditInfo?.error&&<div className="df-notice df-warning" role="status">{t('Post-payment evidence unavailable. Check your session or ask support; do not pay again.','Evidencia pospago no disponible. Verifica tu sesión o contacta con soporte; no pagues de nuevo.','Evidência pós-pagamento indisponível. Verifique a sessão ou contate suporte; não pague novamente.')}</div>}
     {auditInfo?.report&&<div className={'df-notice '+(auditInfo.report.pass?'df-success':'df-warning')} role="status">
       <h2>{auditInfo.report.pass?t('Post-payment checks passed','Validación pospago correcta','Validação pós-pagamento correta'):t('Post-payment checks require review','Validación pospago requiere revisión','Validação pós-pagamento requer revisão')}</h2>
