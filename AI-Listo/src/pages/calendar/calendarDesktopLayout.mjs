@@ -28,16 +28,23 @@ export function hourWindow(days, appointments, preferred = [8, 17]) {
   return { start: Math.max(0, start), end: Math.min(24, end) };
 }
 
-export function dayCards(day, appointments, window) {
-  const maxHeight = (window.end - window.start) * HOUR_HEIGHT;
+// Measure the real available height rather than assuming a screen resolution.
+export function fitWeekHourHeight(availableHeight, headerHeight, hourCount) {
+  if (!Number.isFinite(availableHeight) || availableHeight <= 0 || !Number.isFinite(headerHeight) || headerHeight <= 0 || !Number.isFinite(hourCount) || hourCount <= 0) return HOUR_HEIGHT;
+  // Keep dense/extended schedules readable; they scroll inside the grid.
+  return Math.max(34, Math.floor((availableHeight - headerHeight) / hourCount * 16) / 16);
+}
+
+export function dayCards(day, appointments, window, hourHeight = HOUR_HEIGHT) {
+  const maxHeight = (window.end - window.start) * hourHeight;
   const cards = appointments.map(a => daySegment(a, day)).filter(Boolean).flatMap(segment => {
     const start = Math.max(window.start * 60, segment.startMinute);
     const end = Math.min(window.end * 60, segment.endMinute);
     if (end <= start) return [];
     // Compact two-line cards (like the approved layout). Short appointments
     // keep their exact printed start/end; the visual minimum is for legibility.
-    const startTop = (start - window.start * 60) / 60 * HOUR_HEIGHT;
-    const height = Math.min(maxHeight, Math.max(MIN_CARD_HEIGHT, (end - start) / 60 * HOUR_HEIGHT));
+    const startTop = (start - window.start * 60) / 60 * hourHeight;
+    const height = Math.min(maxHeight, Math.max(Math.min(MIN_CARD_HEIGHT, hourHeight), (end - start) / 60 * hourHeight));
     const top = Math.max(0, Math.min(startTop, maxHeight - height));
     return [{ ...segment, top, height, bottom: top + height }];
   }).sort((a, b) => a.top - b.top || b.bottom - a.bottom);

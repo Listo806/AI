@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import "./CalendarPage.css";
 import "./CalendarReference.css";
-import { HOUR_HEIGHT, hourWindow, dayCards, compactRangeLabel } from "./calendarDesktopLayout.mjs";
+import { HOUR_HEIGHT, hourWindow, dayCards, compactRangeLabel, fitWeekHourHeight } from "./calendarDesktopLayout.mjs";
 import { useAuth } from "../../context/AuthContext";
 import workspaceApi from "../../api/workspaceApi";
 import {
@@ -556,6 +556,26 @@ export default function CalendarPage() {
   const desktopMonthCells = monthCells;
   const displayWindow = hourWindow(gridDays, desktopItems, HOUR_PRESETS[hoursPreset]);
   const hours = Array.from({ length: displayWindow.end - displayWindow.start }, (_, i) => displayWindow.start + i);
+  const desktopGridRef = useRef(null);
+  const desktopHeaderRef = useRef(null);
+  const [weekHourHeight, setWeekHourHeight] = useState(HOUR_HEIGHT);
+  useEffect(() => {
+    if (view !== "week") return;
+    const wrap = desktopGridRef.current, header = desktopHeaderRef.current;
+    if (!wrap || !header) return;
+    const measure = () => {
+      const next = fitWeekHourHeight(wrap.clientHeight, header.offsetHeight, hours.length);
+      setWeekHourHeight(previous => previous === next ? previous : next);
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(wrap);
+    observer?.observe(header);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, [view, hours.length]);
+  const desktopHourHeight = view === "week" ? weekHourHeight : HOUR_HEIGHT;
+
   const desktopAgenda = useMemo(() => {
     const groups = new Map();
     [...desktopItems].sort((a,b) => a.start - b.start).forEach(a => {
@@ -649,7 +669,7 @@ export default function CalendarPage() {
   );
 
   return (
-    <div className="cal-page cal-reference-v2 cal-reference-v3 cal-live-layout">
+    <div className="cal-page cal-reference-v2 cal-reference-v3 cal-live-layout" data-calendar-view={view}>
       <section className={`cal-mobile-shell ${view === "agenda" ? "cal-mobile-list-mode" : ""}`}>
         <div className="cal-mobile-top">
           <div className="cal-mobile-title">
@@ -988,14 +1008,14 @@ export default function CalendarPage() {
                 </div>
               ) : (
                 <>
-                  <div className="cal-grid-wrap cal-grid-reference" style={{"--cal-hour-height":`${HOUR_HEIGHT}px`}}>
+                  <div className="cal-grid-wrap cal-grid-reference" ref={desktopGridRef} tabIndex={view==="week"?0:undefined} aria-label={t("calendar.title")} style={{"--cal-hour-height":`${desktopHourHeight}px`}}>
                     <div className={`cal-grid ${view === "day" ? "day" : ""}`}>
-                      <div className="cal-corner" title={desktopTimeZone}><span>{desktopTimeZone}</span></div>
+                      <div className="cal-corner" ref={desktopHeaderRef} title={desktopTimeZone}><span>{desktopTimeZone}</span></div>
                       {gridDays.map(d => <div key={d.toISOString()} className={`cal-daycol-head ${isToday(d) ? "today" : ""}`}><strong>{weekdayShort(d.getDay())}</strong><span>{d.getDate()}</span></div>)}
                       <div className="cal-time-column">{hours.map(h => <div key={h} className="cal-hourlabel">{formatHour(h)}</div>)}</div>
                       {gridDays.map(d => <div key={d.toISOString()} className={`cal-daycol ${isToday(d) ? "today" : ""}`}>
                         {hours.map(h => <button type="button" key={h} className="cal-hourcell" disabled={!scopeReady || calendarLoading} aria-label={`${t("calendar.newAppointment")}: ${d.toLocaleDateString(locale)} ${formatHour(h)}`} onClick={() => { const at = new Date(d); at.setHours(h,0,0,0); openNew({at}); }} />)}
-                        {dayCards(d,desktopItems,displayWindow).map(({appointment:a,top,height,lane,lanes}) => {
+                        {dayCards(d,desktopItems,displayWindow,desktopHourHeight).map(({appointment:a,top,height,lane,lanes}) => {
                           const info=typeInfo(a.type);
                           const title=`${a.title} · ${fmtTime(a.start)} – ${fmtTime(a.end)}`;
                           return <button type="button" key={a.id} title={title} aria-label={title} className={`cal-event cal-event-${info.key} ${a.status === "canceled" ? "is-canceled" : ""}`}

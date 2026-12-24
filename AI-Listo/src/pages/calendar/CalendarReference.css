@@ -571,3 +571,38 @@ body.crm-dark .cal-appointment-overlay .cal-personal-form-note {color:#a2aec1;}
   .cal-live-layout .cal-mobile-list-mode .cal-mobile-view-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .cal-live-layout .cal-mobile-list-mode .cal-mobile-view-list button { min-width: 0; }
 }
+
+/* Calendar: desktop Week fits the real viewport at normal browser zoom.
+   The existing side gutters and mobile/day/month/list layouts are unchanged. */
+@media (min-width:1025px) {
+  #root .crm-root .crm-main:has(> .crm-content > .cal-live-layout[data-calendar-view="week"]) {
+    display:flex;flex-direction:column;box-sizing:border-box;height:100vh;height:100dvh;min-height:0!important;
+  }
+  #root .crm-root .crm-main:has(> .crm-content > .cal-live-layout[data-calendar-view="week"]) > .crm-header {flex:0 0 auto;}
+  #root .crm-root .crm-main > .crm-content:has(> .cal-live-layout[data-calendar-view="week"]) {
+    display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding-block:0!important;
+  }
+  .cal-live-layout[data-calendar-view="week"] {display:flex;flex-direction:column;flex:1 1 0;min-height:0;}
+  .cal-live-layout[data-calendar-view="week"] .cal-desktop-reference,
+  .cal-live-layout[data-calendar-view="week"] .cal-desktop-content-grid,
+  .cal-live-layout[data-calendar-view="week"] .cal-desktop-main,
+  .cal-live-layout[data-calendar-view="week"] .cal-calendar-stage {
+    display:flex;flex-direction:column;flex:1 1 0;min-height:0;min-width:0;
+  }
+  .cal-live-layout[data-calendar-view="week"] :is(.cal-desktop-topline,.cal-desktop-toolbar,.cal-access-picker,.cal-load-message,.cal-scroll-hint) {flex:0 0 auto;}
+  .cal-live-layout[data-calendar-view="week"] .cal-grid-wrap.cal-grid-reference {
+    flex:1 1 0;min-height:100px;max-height:none;overflow:auto;
+  }
+  .cal-live-layout[data-calendar-view="week"] .cal-grid-reference :is(.cal-hourlabel,.cal-hourcell) {
+    box-sizing:border-box;height:var(--cal-hour-height);min-height:var(--cal-hour-height);
+  }
+  .cal-live-layout[data-calendar-view="week"] .cal-grid-reference .cal-event {gap:1px;padding:3px 5px;}
+  .cal-live-layout[data-calendar-view="week"] .cal-event-title strong {font-size:13px;}
+  .cal-live-layout[data-calendar-view="week"] .cal-event-time {font-size:11px;}
+}
+/* At exceptionally short window heights, let the controls remain accessible
+   instead of forcing the calendar into a zero-height panel. */
+@media (min-width:1025px) and (max-height:440px) {
+  #root .crm-root .crm-main:has(> .crm-content > .cal-live-layout[data-calendar-view="week"]) {height:auto;min-height:100dvh!important;}
+  .cal-live-layout[data-calendar-view="week"] .cal-grid-wrap.cal-grid-reference {flex:auto;max-height:340px;}
+}
