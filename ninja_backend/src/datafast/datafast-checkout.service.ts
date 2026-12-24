@@ -107,7 +107,7 @@ export class DatafastCheckoutService {
         throw error;
       }
       const extra = phase2 ? phase2Fields(input,userId,u.rows[0].email,ip,plan,period,tax.zeroRatedCents+tax.taxableCents) : {};
-      const existing = await client.query("SELECT id FROM datafast_checkout_orders WHERE user_id=$1 AND environment=$2 AND status IN ('created','pending','review_required','verified') AND (environment='production' OR status<>'verified') LIMIT 1",[userId,cfg.env]);
+      const existing = await client.query("SELECT id FROM datafast_checkout_orders WHERE user_id=$1 AND environment=$2 AND status IN ('created','pending','review_required','verified') AND (environment='production' OR status<>'verified') AND (v53_validation_closed_at IS NULL OR e2e_run_id IS DISTINCT FROM $3::uuid) LIMIT 1",[userId,cfg.env,v53?e2eRun:null]);
       if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');
       const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL AND revoked_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
       if(input?.savedMethodId&&!method) throw new BadRequestException('Saved method unavailable');

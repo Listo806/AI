@@ -51,13 +51,14 @@ export default function DatafastAdminPayments({ customerId }) {
     {state.error && <div role="alert">Datafast payment history unavailable.</div>}
     {Array.isArray(items) && !items.length && <div>No Datafast transactions.</div>}
     {Array.isArray(items) && items.map(p => <details key={`${p.kind}-${p.id}`} className="cxc-final-order">
-      <summary>{p.kind === 'renewal' ? 'Renewal' : 'Card checkout'} · {p.currency} {(Number(p.amount_cents)/100).toFixed(2)} · {p.status}{p.environment === 'sandbox' ? ' (TEST)' : ''}</summary>
+      <summary>{p.kind === 'renewal' ? 'Renewal' : 'Card checkout'} · {p.currency} {(Number(p.amount_cents)/100).toFixed(2)} · {p.v53_validation_closed_at?'validation reconciled':p.status}{p.environment === 'sandbox' ? ' (TEST)' : ''}</summary>
       <div>Order: {p.id}</div><div>Date: {new Date(p.created_at).toLocaleString()}</div>
       <div>Gateway payment: {p.provider_payment_id || '—'}</div><div>Result: {p.result_code || '—'}</div>
       {!p.v53_case&&['created','pending','review_required','verified'].includes(p.status)&&<ReconcileButton p={p} customerId={customerId} refresh={()=>setRevision(v=>v+1)}/>}
       {p.v53_case&&<SandboxVoid p={p} customerId={customerId} refresh={()=>setRevision(v=>v+1)}/>}
-      {p.status === 'review_required' && <div role="status">Reconciliation required. Verify with Datafast before any further charge.</div>}
-      {(p.status==='review_required'||(p.environment==='production'&&p.provider_payment_id&&['paid','verified','activated'].includes(p.status)&&p.remaining_cents>0))&&<CaseForm p={p} customerId={customerId} refresh={()=>setRevision(v=>v+1)}/>}
+      {p.v53_validation_closed_at&&<div role="status">Validation error reconciled; original result retained. Not a successful decline certification test.</div>}
+      {!p.v53_validation_closed_at&&p.status === 'review_required' && <div role="status">Reconciliation required. Verify with Datafast before any further charge.</div>}
+      {(!p.v53_validation_closed_at&&(p.status==='review_required'||(p.environment==='production'&&p.provider_payment_id&&['paid','verified','activated'].includes(p.status)&&p.remaining_cents>0)))&&<CaseForm p={p} customerId={customerId} refresh={()=>setRevision(v=>v+1)}/>}
       {p.cases?.map(c=><div key={c.id}>{c.action==='refund_request'?`Refund requested: USD ${(Number(c.amount_cents)/100).toFixed(2)} (not refunded)`:'Reconciliation note'} · {new Date(c.created_at).toLocaleString()} · {c.note}</div>)}
     </details>)}
     {state.data?.truncated && <div>Showing latest 100 transactions.</div>}

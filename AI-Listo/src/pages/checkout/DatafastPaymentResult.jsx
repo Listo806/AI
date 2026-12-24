@@ -74,7 +74,7 @@ export default function DatafastPaymentResult(){
     }).then(data=>{
       if(!live)return;
       const classification=classifyResult(data,id);
-      if(['activated','sandbox','declined','expired'].includes(classification)){
+      if(['activated','sandbox','declined','expired','validation_closed'].includes(classification)){
         try{clearMatchingPending(sessionStorage,user.id,id);}catch{/* payment status stays server-authoritative */}
       }
       setResult({key,data,classification});
@@ -95,6 +95,7 @@ export default function DatafastPaymentResult(){
     checking:t('Checking payment…','Verificando pago…','Verificando pagamento…'),
     pending:t('Payment pending','Pago pendiente','Pagamento pendente'),
     declined:t('Payment not approved','Pago no aprobado','Pagamento não aprovado'),
+    validation_closed:t('Validation attempt reconciled','Intento de validación conciliado','Tentativa de validação conciliada'),
     expired:t('Checkout expired','Checkout vencido','Checkout expirado'),
     review:t('Payment requires review','El pago requiere revisión','Pagamento requer revisão'),
     blocked:t('Blocked: verification unavailable','Bloqueado: no se pudo verificar','Bloqueado: verificação indisponível'),
@@ -106,6 +107,7 @@ export default function DatafastPaymentResult(){
     t('Datafast or the backend is unavailable. Reconcile before retrying.','Datafast o el backend no está disponible. Concilia antes de reintentar.','Datafast ou backend indisponível. Concilie antes de tentar novamente.');
   const description=staged?t('Sandbox test only. A subscription was activated in the test-only database. The tracking test is not sent to Realize.','Solo prueba Sandbox. Se activó una suscripción en la base de datos de pruebas. El evento de prueba no se envió a Realize.','Somente teste Sandbox. Uma assinatura foi ativada no banco de testes. O evento de teste não foi enviado ao Realize.'):status==='sandbox'?t('Certification only. No live subscription, Analytics First Paid or real tracking conversion is created.','Solo certificación. No se activa una suscripción real ni se genera una conversión real.','Apenas certificação. Não ativa assinatura nem conversão real.'):
     status==='activated'?t('The backend confirmed the payment and subscription.','El servidor confirmó el pago y la suscripción.','O servidor confirmou o pagamento e a assinatura.'):
+    status==='validation_closed'?t('This sandbox validation attempt was reconciled and closed. It is not a completed decline test. Start a new decline checkout only once.','Este intento de validación Sandbox se concilió y se cerró. No cuenta como una prueba de rechazo completada. Abre una nueva prueba de rechazo una sola vez.','Esta tentativa Sandbox foi conciliada e encerrada. Não conta como teste de recusa concluído. Inicie um novo teste de recusa uma única vez.'): 
     status==='expired'?t('This checkout is closed. Return to plans only if the previous payment was reconciled.','Este checkout está cerrado. Vuelve a los planes solo si se concilió el pago anterior.','Este checkout está encerrado. Volte aos planos somente se o pagamento anterior foi conciliado.'):
     status==='blocked'?(current?.dependency||reason):t('Do not submit another payment until the status is confirmed.','No realices otro pago hasta confirmar el estado.','Não faça outro pagamento até confirmar o estado.');
   async function continueAccount(){
@@ -164,6 +166,7 @@ export default function DatafastPaymentResult(){
     {staged&&current.data.testActivation.emailVerificationMode==='operator_confirmed_sandbox_identity'&&<p>{t('Test identity confirmed by the operator. Real email verification was not performed.','Identidad de prueba confirmada por el operador. No se realizó la verificación real del correo.','Identidade de teste confirmada pelo operador. A verificação real do e-mail não foi realizada.')}</p>}
     {v53Case&&<p>{t('Certification scenario','Escenario de certificación','Cenário de certificação')}: {v53Case}</p>}
     {v53Case==='decline'&&status==='sandbox'&&<div className="df-notice df-warning">{t('Unexpected approval. Do not retry; contact the operator.','Aprobación inesperada. No reintentes; contacta al operador.','Aprovação inesperada. Contate o operador.')}</div>}
+    {status==='validation_closed'&&<Link className="df-button" to={path('/checkout?plan=solo&billing=monthly&payment=datafast&internal=1')}>{t('Retry decline test','Repetir prueba de rechazo','Repetir teste de recusa')}</Link>}
     {v53Case==='decline'&&status==='declined'&&<Link className="df-button df-secondary" to={path('/checkout?plan=solo&billing=monthly&payment=datafast')}>{t('Continue to approval test','Continuar a prueba aprobada','Continuar para teste aprovado')}</Link>}
     {id&&user?.id&&current&&<p className="df-ref">{t('Order reference','Referencia del pedido','Referência do pedido')}: {id}</p>}
     {staged&&current.data.testActivation.alreadyProcessed===true&&<p role="status">{t('Existing test activation reused. No second activation was requested by the server.','Se reutilizó la activación de prueba existente. El servidor no creó otra activación.','Ativação de teste existente reutilizada. O servidor não criou outra ativação.')}</p>}

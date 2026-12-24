@@ -18,11 +18,11 @@ export class DatafastAdminController {
     const result = await this.db.query(`
       SELECT * FROM (
         SELECT o.id, 'checkout' AS kind, o.environment, o.amount_cents, o.currency,
-          o.status, o.result_code, o.provider_payment_id, o.created_at,o.v53_case
+          o.status, o.result_code, o.provider_payment_id, o.created_at,o.v53_case,o.v53_validation_closed_at
         FROM datafast_checkout_orders o WHERE o.user_id=$1
         UNION ALL
         SELECT r.id, 'renewal' AS kind, g.environment, r.amount_cents, 'USD' AS currency,
-          r.status, r.result_code, r.provider_payment_id, r.created_at,NULL::text AS v53_case
+          r.status, r.result_code, r.provider_payment_id, r.created_at,NULL::text AS v53_case,NULL::timestamptz AS v53_validation_closed_at
         FROM datafast_renewals r JOIN datafast_registrations g ON g.id=r.registration_id
         WHERE g.user_id=$1
       ) t ORDER BY created_at DESC, id DESC LIMIT 101`, [id]);

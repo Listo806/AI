@@ -72,6 +72,7 @@ export function safeResultParams(params) {
 }
 export function classifyResult(data,id) {
   if(!data||data.id!==id)return 'review';
+  if(data.sandbox===true&&data.sandboxVerified===false&&data.paymentConfirmed===false&&data.status==='review_required'&&data.v53Case==='decline'&&data.v53ValidationClosed===true)return 'validation_closed';
   if(data.sandbox===true&&data.sandboxVerified===true&&data.paymentConfirmed===false&&data.status==='verified')return 'sandbox';
   if(data.sandbox===false&&data.sandboxVerified===false&&data.paymentConfirmed===true&&data.status==='activated')return 'activated';
   if((data.sandbox===true||data.sandbox===false)&&data.paymentConfirmed===false&&data.sandboxVerified===false){

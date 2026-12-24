@@ -39,7 +39,7 @@ export function nextV53Case(slot:string,orders:{v53_case:string;status:string}[]
 }
 export async function v53Next(c:PoolClient,userId:string,cfg:{env:string;phase:number}){
   const a=await requireV53Account(c,userId,cfg);
-  const orders=(await c.query('SELECT id,v53_case,status FROM datafast_checkout_orders WHERE user_id=$1 AND e2e_run_id=$2 AND v53_case IS NOT NULL ORDER BY created_at',[userId,a.run])).rows;
+  const orders=(await c.query('SELECT id,v53_case,status FROM datafast_checkout_orders WHERE user_id=$1 AND e2e_run_id=$2 AND v53_case IS NOT NULL AND v53_validation_closed_at IS NULL ORDER BY created_at',[userId,a.run])).rows;
   const next=nextV53Case(a.slot,orders);
   const last=orders[orders.length-1]||null;
   return {a,next,last};

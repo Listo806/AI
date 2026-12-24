@@ -37,6 +37,12 @@ export class DatafastVerificationService {
       }
       return r;
     };
+    // The old validation rejection remains review_required in the ledger and
+    // evidence. Only an explicitly reconciled, non-reusable Sandbox attempt
+    // may release its matching browser session marker. No new gateway call.
+    const closedValidation=(current:any)=>current?.v53_validation_closed_at!=null&&row.v53_case==='decline'&&environment==='sandbox';
+    const closedResponse=()=>({...response('review_required'),v53ValidationClosed:true as const});
+    if(closedValidation(row)) return closedResponse();
     if(row.status==='verified'&&environment==='production'){await this.activation.activate(userId,id);return response('activated');}
     if (['verified','activated','declined','expired'].includes(row.status)) return finishSandbox(response(row.status));
     if (!row.checkout_id) return response('review_required');
@@ -56,8 +62,10 @@ export class DatafastVerificationService {
     const status = v53Declined(row,code,matches,httpStatus)?'declined':httpOK && matches && approvedDatafastCode(environment,row.certification_phase ?? this.config.requireCheckout().phase,code) ? 'verified' : httpOK && code === '000.200.000' ? 'pending' : 'review_required';
     const safe = (v: unknown) => typeof v === 'string' && /^[A-Za-z0-9._-]{1,200}$/.test(v) ? v : null;
     const verified = await this.db.transaction(async client => {
-      const current = (await client.query("SELECT status FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,userId])).rows[0];
+      const current = (await client.query("SELECT status,v53_validation_closed_at FROM datafast_checkout_orders WHERE id=$1 AND user_id=$2 FOR UPDATE",[id,userId])).rows[0];
       if (!current) throw new NotFoundException('Order unavailable');
+      // A verification started before operator closure must never rewrite the archived evidence.
+      if(closedValidation(current)) return closedResponse();
       if (['verified','activated','declined','expired'].includes(current.status)) return response(current.status);
       if (status === 'verified') {
         // Serialize claims for the same provider payment, including across customers.

@@ -4,6 +4,7 @@ import apiClient from '../../api/apiClient';
 import { UUID, defaultPayer, readPending, markPending, pendingKey, validQuote, validatePayer,
   validateWidgetOrder, blockedReason, safePreclaimRejection, e2eDependency } from './datafastCheckoutFlow.mjs';
 import './datafastCheckout.css';
+import {installV53CardholderGuard} from './datafastCardholderValidation.mjs';
 
 export const words = {
   es: {
@@ -105,17 +106,18 @@ export function HostedWidget({order,resultUrl,t,locale,onFault}) {
     const consentInitialized=new WeakSet();
     const validation=document.createElement('script'),widget=document.createElement('script');
     const previous=window.wpwlOptions;
+    const cardholderGuard=optionalValidation&&['decline','approval_a','approval_b','tokenized'].includes(order.v53Case)?installV53CardholderGuard(host,locale):null;
     const fail=reason=>{
       if(!alive)return;
       alive=false;window.clearTimeout(timer);host.inert=true;setReady(false);
-      validation.remove();widget.remove();onFaultRef.current(reason);
+      validation.remove();widget.remove();cardholderGuard?.dispose();onFaultRef.current(reason);
     };
     const timer=window.setTimeout(()=>{
       if(!readyFlag)fail(!widgetRequested?'validationTimeout':widgetLoaded?'widgetInit':'widgetTimeout');
     },20000);
     const options={style:'card',locale,onReady(){
       if(!alive)return;
-      // Only touch registration consent controls inside this widget, never card fields.
+      // Only touch registration consent controls inside this widget here.
       const form=host.querySelector('form.wpwl-form-card');
       const inputs=host.querySelectorAll('input[name="createRegistration"]');
       if(order.saveCard){
@@ -138,6 +140,8 @@ export function HostedWidget({order,resultUrl,t,locale,onFault}) {
       }
       readyFlag=true;window.clearTimeout(timer);host.inert=false;setReady(true);
     }};
+    // Provider-documented Phase 2 callback, independent of inactive additional JS.
+    if(cardholderGuard)options.onBeforeSubmitCard=()=>alive&&readyFlag&&cardholderGuard.validate();
     host.inert=true;
     window.wpwlOptions=options;
     validation.src=order.additionalValidationsUrl;
@@ -164,7 +168,7 @@ export function HostedWidget({order,resultUrl,t,locale,onFault}) {
     if(optionalValidation)requestWidget();
     return ()=>{
       alive=false;window.clearTimeout(timer);validation.onload=null;validation.onerror=null;widget.onload=null;widget.onerror=null;
-      validation.remove();widget.remove();
+      validation.remove();widget.remove();cardholderGuard?.dispose();
       if(window.wpwlOptions===options){if(previous===undefined)delete window.wpwlOptions;else window.wpwlOptions=previous;}
     };
   },[order,locale,t.hostedSave]);

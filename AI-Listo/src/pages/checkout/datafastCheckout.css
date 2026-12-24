@@ -45,3 +45,7 @@ section.df-card{background:#fff;border:1px solid #dfe5ee;border-radius:16px;padd
 .df-choice button strong{font-size:16px}.df-choice button small{font-size:13px;line-height:1.45;color:#526174}
 .df-ref{font:12px ui-monospace,monospace;overflow-wrap:anywhere;color:#526174}
 @media(max-width:560px){.df-shell{padding:16px 12px 32px}section.df-card{padding:17px !important;border-radius:12px}.df-grid,.df-choice{grid-template-columns:1fr}.df-card h1{font-size:22px}.df-head{flex-wrap:wrap}.df-badge{margin-left:0}.df-actions .df-button{width:100%}.df-method-row{flex-wrap:wrap}}
+
+/* Datafast v53.1: only the hosted cardholder validation state is styled. */
+.df-host .df-v53-cardholder-invalid{border-color:#b91c1c!important;outline:1px solid #b91c1c}
+.df-host .df-v53-cardholder-error{color:#b91c1c;background:#fff5f5;border:1px solid #fecaca;border-radius:4px;font:600 13px/1.4 Inter,system-ui,sans-serif;padding:6px 8px;margin:5px 0}

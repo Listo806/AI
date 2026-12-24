@@ -46,10 +46,11 @@ test('No false decline from expired, unknown, mismatch or untrusted response',()
   expect(v53Declined(row,'800.100.155',false,400)).toBe(false);
   expect(v53Declined(row,'800.100.155',true,503)).toBe(false);
 });
-function fixture(scenario:string,response:any,httpStatus:number){
-  let status='pending',projection:any=null;
+function fixture(scenario:string,response:any,httpStatus:number,closure:'none'|'already'|'during'='none'){
+  let status=closure==='already'?'review_required':'pending',projection:any=null;
+  const closed_at=closure==='already'?'2026-12-24T05:00:00Z':null;
   const row={id,user_id:user,quoted_team_id:team,e2e_run_id:run,certification_phase:2,environment:'sandbox',currency:'USD',
-    merchant_transaction_id:id,checkout_id:'checkout-test',v53_case:scenario,status,amount_cents:scenario==='decline'?300:312,
+    merchant_transaction_id:id,checkout_id:'checkout-test',v53_case:scenario,v53_validation_closed_at:closed_at,status,amount_cents:scenario==='decline'?300:312,
     zero_rated_cents:scenario==='decline'?300:200,taxable_cents:scenario==='decline'?0:100,vat_cents:scenario==='decline'?0:12};
   const query=jest.fn(async(sql:string,params:any[]=[])=>{
     if(sql.includes('SELECT * FROM datafast_checkout_orders WHERE id='))return {rows:[{...row,status}]};
@@ -57,7 +58,7 @@ function fixture(scenario:string,response:any,httpStatus:number){
     if(sql.includes('FROM datafast_e2e_environment'))return {rows:[{run_id:run}]};
     if(sql.includes('FROM datafast_v53_accounts'))return {rows:[{slot:'A',team_id:team,email:'test@example.test',test_email:'test@example.test',role:'user',is_active:true}]};
     if(sql.includes('AS occupied'))return {rows:[{occupied:false}]};
-    if(sql.includes('SELECT status FROM datafast_checkout_orders'))return {rows:[{status}]};
+    if(sql.includes('SELECT status,v53_validation_closed_at FROM datafast_checkout_orders'))return {rows:[{status:closure==='during'?'review_required':status,v53_validation_closed_at:closure==='during'?'2026-12-24T05:00:00Z':closed_at}]};
     if(sql.includes('pg_advisory_xact_lock')||sql.includes('UNION ALL'))return {rows:[]};
     if(sql.includes('UPDATE datafast_checkout_orders SET status=')){status=params[1];return {rows:[]};}
     if(sql.includes('INSERT INTO datafast_v53_evidence')){projection=JSON.parse(params[6]);return {rows:[]};}
@@ -82,6 +83,27 @@ test('Matched decline becomes terminal and no activation; wrong identity is revi
   const bad=fixture('decline',{...r('3.00','800.100.155'),customer:{merchantCustomerId:merchantCustomerId(other)}},400);
   expect((await bad.svc.verify(user,id)).status).toBe('review_required');
 });
+test('Cardholder error remains review_required and is NOT an approved decline',async()=>{
+  const {amount,currency,...gatewayError}=r('3.00','100.100.400');
+  const f=fixture('decline',gatewayError,200);
+  expect((await f.svc.verify(user,id)).status).toBe('review_required');
+  expect(f.projection()).not.toHaveProperty('amount');
+  expect(f.e2e.activate).not.toHaveBeenCalled();
+});
+test('An explicitly reconciled validation attempt is historical, never reverified or activated',async()=>{
+  const f=fixture('decline',r('3.00','100.100.400'),200,'already');
+  expect(await f.svc.verify(user,id)).toMatchObject({status:'review_required',v53Case:'decline',v53ValidationClosed:true,sandbox:true,paymentConfirmed:false,sandboxVerified:false});
+  expect(f.gateway.certificationCheckoutStatus).not.toHaveBeenCalled();
+  expect(f.projection()).toBeNull();
+  expect(f.e2e.activate).not.toHaveBeenCalled();
+});
+test('Verification in flight cannot overwrite reconciled historical evidence',async()=>{
+  const f=fixture('decline',r('3.00','800.100.155'),400,'during');
+  expect(await f.svc.verify(user,id)).toMatchObject({status:'review_required',v53ValidationClosed:true});
+  expect(f.gateway.certificationCheckoutStatus).toHaveBeenCalledTimes(1);
+  expect(f.projection()).toBeNull();
+  expect(f.query.mock.calls.some(args=>args[0].includes('UPDATE datafast_checkout_orders SET status='))).toBe(false);
+});
 test('RF must match original id, amount, currency, customer, phase code',async()=>{
   const resp={...r(),paymentType:'RF',referencedId:'original'};
   expect(voidMatches(resp,'original',user,200)).toBe(true);
@@ -105,8 +127,8 @@ test('Checkout A is server-bound to $3 decline, then new UUID after verified dec
     if(sql.includes('FROM datafast_e2e_environment'))return {rows:[{run_id:run}]};
     if(sql.includes('FROM datafast_v53_accounts'))return {rows:[{slot:'A',team_id:team,email:'test@example.test',test_email:'test@example.test',role:'user',is_active:true}]};
     if(sql.includes('AS occupied'))return {rows:[{occupied:false}]};
-    if(sql.includes('SELECT id,v53_case,status'))return {rows:orders};
-    if(sql.includes('SELECT id FROM datafast_checkout_orders WHERE user_id'))return {rows:orders.filter(x=>x.status==='pending')};
+    if(sql.includes('SELECT id,v53_case,status')){expect(sql).toContain('v53_validation_closed_at IS NULL');return {rows:orders.filter(o=>!o.v53_validation_closed_at)};}
+    if(sql.includes('SELECT id FROM datafast_checkout_orders WHERE user_id')){expect(sql).toContain('e2e_run_id IS DISTINCT FROM $3::uuid');expect(params[2]).toBe(run);return {rows:orders.filter(x=>['pending','review_required'].includes(x.status)&&!x.v53_validation_closed_at)};}
     if(sql.includes('INSERT INTO datafast_checkout_orders')){const o={id:params[0],v53_case:params[16],status:'pending'};orders.push(o);expect(params[9]).toBeNull();expect(params[12]).toBeNull();return {rows:[o]};}
     if(sql.includes('UPDATE datafast_checkout_orders SET checkout_id'))return {rows:[]};
     throw Error('Unexpected SQL '+sql);
@@ -116,14 +138,24 @@ test('Checkout A is server-bound to $3 decline, then new UUID after verified dec
   const svc=new DatafastCheckoutService(db as any,new DatafastConfigService(),gateway as any);
   const input={consent:true,planKey:'solo',billing:'monthly',payer:{givenName:'Test',middleName:'Test',surname:'Test',documentType:'IDCARD',documentId:'TEST000001',phone:'0000000000',billingStreet:'Test Street',shippingStreet:'Test Street',billingCountry:'EC',shippingCountry:'EC'}};
   await expect(svc.create(user,{...input,v53Case:'approval_a'},'192.0.2.1')).rejects.toThrow();
-  const decline=await svc.create(user,{...input,v53Case:'decline'},'192.0.2.1');
-  expect(decline.amount).toBe('3.00');expect(decline.v53Case).toBe('decline');
+  const first=await svc.create(user,{...input,v53Case:'decline'},'192.0.2.1');
+  expect(first.amount).toBe('3.00');expect(first.v53Case).toBe('decline');
+  orders[0].status='review_required';
+  await expect(svc.create(user,{...input,v53Case:'decline'},'192.0.2.1')).rejects.toThrow();
   await expect(svc.create(user,{...input,v53Case:'approval_a'},'192.0.2.1')).rejects.toThrow();
-  orders[0].status='declined';
+  // Simulate the independently reconciled original error; constraints/operator
+  // checks are exercised separately with an embedded PostgreSQL fixture.
+  orders[0].v53_validation_closed_at='2026-12-24T05:00:00Z';
+  await expect(svc.create(user,{...input,v53Case:'approval_a'},'192.0.2.1')).rejects.toThrow();
+  const decline=await svc.create(user,{...input,v53Case:'decline'},'192.0.2.1');
+  expect(decline.amount).toBe('3.00');expect(decline.id).not.toBe(first.id);
+  await expect(svc.create(user,{...input,v53Case:'decline'},'192.0.2.1')).rejects.toThrow();
+  await expect(svc.create(user,{...input,v53Case:'approval_a'},'192.0.2.1')).rejects.toThrow();
+  orders[1].status='declined';
   const approval=await svc.create(user,{...input,v53Case:'approval_a'},'192.0.2.1');
   expect(approval.amount).toBe('3.12');expect(approval.id).not.toBe(decline.id);
-  expect(gateway.createCheckout).toHaveBeenCalledTimes(2);
-  expect(gateway.createCheckout.mock.calls.map((args:any)=>args[0].merchantTransactionId)).toEqual([decline.id,approval.id]);
+  expect(gateway.createCheckout).toHaveBeenCalledTimes(3);
+  expect(gateway.createCheckout.mock.calls.map((args:any)=>args[0].merchantTransactionId)).toEqual([first.id,decline.id,approval.id]);
 });
 test('Void claim is idempotent even if gateway times out; no second RF',async()=>{
   process.env.DATAFAST_V53_VOID_APPROVED='true';
