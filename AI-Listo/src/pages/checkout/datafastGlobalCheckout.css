@@ -38,3 +38,48 @@ section.df54-card{background:#fff;border:1px solid #d9dde3;border-radius:16px;ma
 .df54-payment .wpwl-button-pay{background:#1976dc!important;color:white!important;border:1px solid #1976dc!important;border-radius:10px!important;width:100%;min-height:47px;font:600 17px/1.4 Inter,system-ui,sans-serif!important;box-shadow:none!important}
 @media(max-width:760px){.df54-page{padding:22px 12px 32px}.df54-layout{grid-template-columns:1fr;gap:12px}.df54-left{gap:12px}section.df54-card{padding:16px!important;border-radius:12px}.df54-heading h2{font-size:19px}.df54-price strong{font-size:26px}.df54-payment{min-height:0}}
 @media(max-width:370px){.df54-heading{gap:8px}.df54-icon{height:36px;width:36px}.df54-price{padding-left:10px}.df54-brands{gap:3px}.df54-visa,.df54-master{min-width:35px}.df54-plan>div:first-child{font-size:15px}}
+
+/* v54.0.1 — global Solo checkout alignment correction.
+   LandingDesktop.css has a global section { text-align: center; padding: 0 !important; }.
+   Scope this override to the new checkout; keep Ecuador ES and other site pages untouched. */
+.df54-page section.df54-card{
+  text-align:left!important;
+}
+.df54-page .df54-heading{
+  justify-content:flex-start;
+  text-align:left!important;
+}
+.df54-page .df54-heading>h2{
+  flex:1 1 auto;
+  text-align:left!important;
+  margin:0!important;
+}
+.df54-page .df54-line,
+.df54-page .df54-line>span,
+.df54-page .df54-plan>div:first-child,
+.df54-page .df54-plan>div:first-child>div,
+.df54-page .df54-payment p,
+.df54-page .df54-test,
+.df54-page .df54-test>strong,
+.df54-page .df54-warning,
+.df54-page .df54-consent,
+.df54-page .df54-consent>span,
+.df54-page .df54-payer,
+.df54-page .df54-payer label,
+.df54-page .df54-payer legend,
+.df54-page .df54-payment .wpwl-label{
+  text-align:left!important;
+}
+/* Keep amount aligned to the right of plan inclusions, as in the approved mockup. */
+.df54-page .df54-price,
+.df54-page .df54-price>strong,
+.df54-page .df54-price>small{
+  text-align:right!important;
+}
+/* Center actionable button captions, not the surrounding text. */
+.df54-page .df54-primary,
+.df54-page .df54-secondary,
+.df54-page .df54-payment .wpwl-button-pay{
+  text-align:center!important;
+  justify-content:center;
+}
