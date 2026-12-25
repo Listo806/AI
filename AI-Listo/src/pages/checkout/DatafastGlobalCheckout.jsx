@@ -8,6 +8,7 @@ import {PayerFields,words} from './DatafastSandboxCheckout';
 import GlobalHostedWidget,{GlobalWidgetBoundary} from './DatafastGlobalHostedWidget';
 import {UUID,readPending,markPending,validatePayer,pendingKey,safePreclaimRejection} from './datafastCheckoutFlow.mjs';
 import {v54Offer,v54Money,validateV54Quote,validateV54Order} from './datafastV54Flow.mjs';
+import {datafastSoloTermsHref} from '../common/datafastSoloTerms.mjs';
 import './datafastGlobalCheckout.css';
 
 const labels={
@@ -136,7 +137,7 @@ export function GlobalSession({user,loading,lang,offer,returnPath}){
     {quote?.mode==='production'&&quote.vatCents>0&&<small>{t.tax}: {v54Money(quote.vatCents)}</small>}
     {error&&<div className="df54-warning" role="alert">{t[error]||t.problem}{diagnostic&&<small> {t.code}: {diagnostic}</small>}</div>}
     {!pending&&quote&&<p className="df54-required">{t.billing}</p>}
-    {quote&&(!pending||order)&&<label className="df54-consent"><input type="checkbox" checked={consent} disabled={frozen} onChange={e=>setConsent(e.target.checked)}/><span>{t.agree} <a href={path('/terms')} target="_blank" rel="noopener noreferrer">{t.terms}</a> {t.and} <a href={path('/privacy-policy')} target="_blank" rel="noopener noreferrer">{t.privacy}</a>.</span></label>}
+    {quote&&(!pending||order)&&<label className="df54-consent"><input type="checkbox" checked={consent} disabled={frozen} onChange={e=>setConsent(e.target.checked)}/><span>{t.agree} <a href={datafastSoloTermsHref(path('/terms'))} target="_blank" rel="noopener noreferrer">{t.terms}</a> {t.and} <a href={path('/privacy-policy')} target="_blank" rel="noopener noreferrer">{t.privacy}</a>.</span></label>}
     {!pending&&quote&&<button type="button" className="df54-primary" onClick={prepare} disabled={!consent||!storageReady||busy||error==='storage'||error==='preclaim'}><Lock size={19}/>{busy?t.loading:t.prepare}</button>}
     {order&&!error&&<GlobalWidgetBoundary onFault={widgetFault}><GlobalHostedWidget order={order} resultUrl={window.location.origin+result(order.id)} t={{...wt,ready:t.ready,loading:t.loading,reviewOnly:t.reviewOnly}} locale={lang==='pt'?'pt':lang} compactPayLabel={payLabel} reviewOnly={reviewOnly} onFault={widgetFault}/></GlobalWidgetBoundary>}
     {pending&&!order&&<p>{t.pending}</p>}
@@ -144,5 +145,5 @@ export function GlobalSession({user,loading,lang,offer,returnPath}){
     {pending?.id?<a className="df54-secondary" href={result(pending.id)}>{t.check}</a>:pending&&<a href={path('/contact')}>{t.contact}</a>}
   </>}
  </section>
- </div><nav className="df54-legal" aria-label={t.terms}>{[['/terms',t.terms],['/privacy-policy',t.privacy],['/contact',t.contact]].map(([p,label])=><a key={p} href={path(p)} target="_blank" rel="noopener noreferrer">{label}</a>)}</nav></main>;
+ </div><nav className="df54-legal" aria-label={t.terms}>{[['/terms',t.terms],['/privacy-policy',t.privacy],['/contact',t.contact]].map(([p,label])=><a key={p} href={p==='/terms'?datafastSoloTermsHref(path(p)):path(p)} target="_blank" rel="noopener noreferrer">{label}</a>)}</nav></main>;
 }

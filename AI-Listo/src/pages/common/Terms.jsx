@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { datafastSoloTermsContext, directPaidTermsSections } from "./datafastSoloTerms.mjs";
 
 const t = {
   en: {
@@ -2397,12 +2399,18 @@ export default function Terms() {
     () => localStorage.getItem("cortexa_lang") || "en",
   );
 
-  const tr = t[lang] || t.en;
+  const { pathname, search } = useLocation();
+  const direct = datafastSoloTermsContext(pathname, search);
+  // The localized path controls the global Terms page. Other paths, including
+  // Ecuador, retain the prior language behavior and all original provisions.
+  const pageLang = direct?.lang || lang;
+  const tr = t[pageLang] || t.en;
+  const sections = directPaidTermsSections(tr.sections, direct);
 
   useEffect(() => {
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-  }, [lang]);
+  }, [pageLang, search]);
 
   return (
     <main style={styles.page}>
@@ -2417,7 +2425,14 @@ export default function Terms() {
           <p>{tr.intro}</p>
         )}
 
-        {tr.sections.map((section) => (
+        {direct && (
+          <aside style={styles.offerNotice}>
+            <p style={{ margin: 0 }}>{direct.scoped ? direct.copy.scope : direct.copy.notice}</p>
+            {!direct.scoped && <p style={{ margin: "8px 0 0" }}><a href={direct.href}>{direct.copy.link}</a></p>}
+          </aside>
+        )}
+
+        {sections.map((section) => (
           <Section key={section.title} section={section} />
         ))}
       </div>
@@ -2445,6 +2460,13 @@ const styles = {
   effectiveDate: {
     color: "#777",
     marginBottom: "20px",
+  },
+  offerNotice: {
+    margin: "18px 0",
+    padding: "14px 16px",
+    background: "#f3f7fc",
+    border: "1px solid #d8e3f0",
+    borderRadius: "8px",
   },
   section: {
     marginTop: "30px",
