@@ -1,0 +1,40 @@
+/* v54 global checkout only. Never style the existing Ecuador checkout. */
+.df54-page{min-height:100vh;background:#fff;color:#111827;padding:clamp(24px,6vw,86px) 20px 40px;font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.df54-layout{max-width:1120px;margin:auto;display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:16px}
+.df54-left{display:grid;gap:16px;min-width:0}
+section.df54-card{background:#fff;border:1px solid #d9dde3;border-radius:16px;margin:0;padding:20px !important;min-width:0;box-shadow:0 1px 2px #0f172a06}
+.df54-heading{display:flex;align-items:center;gap:12px;margin-bottom:17px;min-width:0}
+.df54-heading h2{font-size:21px;line-height:1.18;letter-spacing:-.035em;font-weight:700;margin:0;flex:1;min-width:0;color:#101827}
+.df54-icon{display:grid;place-items:center;border-radius:12px;background:#ecf6ff;color:#1478d9;width:44px;height:44px;flex:none}
+.df54-edit{border:0;background:none;color:#126fd2;display:flex;gap:6px;align-items:center;font:inherit;font-weight:650;cursor:pointer;padding:4px}
+.df54-lines{display:grid;gap:8px}.df54-line{display:flex;align-items:center;gap:13px;min-height:41px;padding:7px 12px;border:1px solid #d9dde3;border-radius:9px;overflow-wrap:anywhere}
+.df54-line svg{color:#74808a;flex:none}.df54-line span{min-width:0}
+.df54-plan{display:flex;align-items:center;gap:14px;justify-content:space-between;padding:2px 5px 4px}
+.df54-plan>div:first-child{flex:1;line-height:1.55;font-size:17px}
+.df54-price{display:flex;flex-direction:column;align-items:flex-end;min-width:35%;border-left:1px solid #d9dde3;padding:10px 0 10px 18px}
+.df54-price strong{font-size:29px;letter-spacing:-.045em;color:#101827;line-height:1.2;font-weight:750}.df54-price small{color:#64748b;font-size:12px;text-align:right}
+.df54-payment{min-height:100%;display:flex;flex-direction:column;gap:8px}
+.df54-payment .df54-heading{margin-bottom:6px}.df54-payment p{margin:0;font-size:14px;color:#475569;line-height:1.45}
+.df54-primary,.df54-secondary{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #1976dc;color:#fff;background:#1976dc;border-radius:10px;min-height:46px;padding:10px 14px;cursor:pointer;text-decoration:none;font:inherit;font-weight:650;text-align:center}
+.df54-primary:hover:not(:disabled){background:#1264c5}.df54-primary:disabled{opacity:.5;cursor:not-allowed}.df54-secondary{background:#fff;color:#1766af;border-color:#d9dde3;font-size:13px;min-height:38px}
+.df54-consent{display:flex;align-items:flex-start;gap:10px;line-height:1.4;margin:10px 0;font-size:14px}
+.df54-consent input{accent-color:#1976dc;width:18px;height:18px;margin:1px 0 0;flex:none}
+.df54-page a:not(.df54-primary):not(.df54-secondary){color:#116bc4;text-decoration:underline;text-underline-offset:2px}
+.df54-test,.df54-warning{padding:10px 12px;border:1px solid #d8e3f4;background:#f4f8ff;color:#244575;border-radius:9px;font-size:13px}
+.df54-test p{font-size:13px;margin:3px 0 7px}.df54-test>div{display:flex;justify-content:space-between;gap:5px}.df54-warning{background:#fffbef;border-color:#f0d7a5;color:#80540e}
+.df54-brands{display:flex;align-items:center;gap:6px;flex:none}
+.df54-visa,.df54-master{border:1px solid #e0e3e9;border-radius:7px;min-width:42px;height:28px;display:flex;align-items:center;justify-content:center;background:#fff}
+.df54-visa{color:#173e80;font-size:15px;font-weight:850;font-style:italic}.df54-master i{width:17px;height:17px;border-radius:50%;background:#eb001b}.df54-master i+i{margin-left:-7px;background:#f79e1b;opacity:.9}
+.df54-legal{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 18px;margin:20px auto;font-size:13px}
+.df54-payer .df-fieldset{margin:12px 0 0}.df54-payer .df-grid{gap:9px}
+.df54-page button:focus-visible,.df54-page a:focus-visible,.df54-page input:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+/* The actual provider owns every card field and its Pay button. Style its outer groups only. */
+.df54-payment .df-host{padding:0;min-height:0}
+.df54-payment .df-host .wpwl-form-card{box-sizing:border-box;width:100%;max-width:100%;margin:8px 0;padding:0;background:#fff;border:0;box-shadow:none}
+.df54-payment .wpwl-group{margin:0 0 10px;max-width:100%;box-sizing:border-box}
+.df54-payment .wpwl-label{font-size:13px;font-weight:500;color:#374151}
+.df54-payment .wpwl-control{border:1px solid #d9dde3;border-radius:8px;min-height:40px;box-shadow:none;background:#fff}
+.df54-payment .wpwl-wrapper{max-width:100%;min-width:0}
+.df54-payment .wpwl-button-pay{background:#1976dc!important;color:white!important;border:1px solid #1976dc!important;border-radius:10px!important;width:100%;min-height:47px;font:600 17px/1.4 Inter,system-ui,sans-serif!important;box-shadow:none!important}
+@media(max-width:760px){.df54-page{padding:22px 12px 32px}.df54-layout{grid-template-columns:1fr;gap:12px}.df54-left{gap:12px}section.df54-card{padding:16px!important;border-radius:12px}.df54-heading h2{font-size:19px}.df54-price strong{font-size:26px}.df54-payment{min-height:0}}
+@media(max-width:370px){.df54-heading{gap:8px}.df54-icon{height:36px;width:36px}.df54-price{padding-left:10px}.df54-brands{gap:3px}.df54-visa,.df54-master{min-width:35px}.df54-plan>div:first-child{font-size:15px}}

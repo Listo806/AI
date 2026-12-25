@@ -89,7 +89,7 @@ export function PayerFields({payer,setPayer,disabled,t,phase2}) {
   </div></fieldset>;
 }
 
-export function HostedWidget({order,resultUrl,t,locale,onFault}) {
+export function HostedWidget({order,resultUrl,t,locale,onFault,compactPayLabel}) {
   const hostRef=useRef(null);
   const [ready,setReady]=useState(false);
   const [validationUnavailable,setValidationUnavailable]=useState(false);
@@ -138,6 +138,13 @@ export function HostedWidget({order,resultUrl,t,locale,onFault}) {
       }else{
         for(const input of inputs){input.checked=false;input.disabled=true;}
       }
+      // v54 only: keep the provider's own submit control and localize its price label.
+      // No replacement PAN/CVC inputs, synthetic submission, or interception of card data.
+      if(compactPayLabel){
+        const pay=form?.querySelector('.wpwl-button-pay');
+        if(!pay){fail('widgetInit');return;}
+        if(pay.tagName==='INPUT')pay.value=compactPayLabel;else pay.textContent=compactPayLabel;
+      }
       readyFlag=true;window.clearTimeout(timer);host.inert=false;setReady(true);
     }};
     // Provider-documented Phase 2 callback, independent of inactive additional JS.
@@ -171,7 +178,7 @@ export function HostedWidget({order,resultUrl,t,locale,onFault}) {
       validation.remove();widget.remove();cardholderGuard?.dispose();
       if(window.wpwlOptions===options){if(previous===undefined)delete window.wpwlOptions;else window.wpwlOptions=previous;}
     };
-  },[order,locale,t.hostedSave]);
+  },[order,locale,t.hostedSave,compactPayLabel]);
   return <div className="df-host" data-ready={String(ready)} aria-busy={!ready} ref={hostRef}>
     <p role="status">{ready?t.ready:t.loading}</p>
     {validationUnavailable&&<p role="status">{t.validationInactive}</p>}

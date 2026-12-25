@@ -1,3 +1,5 @@
+import { v54Offer, v54ScanEnabled, v54Brands, v54TestQuote } from './datafast-v54.guard';
+import { requireE2eRun, requireFreshE2eAccount } from './datafast-e2e-guard';
 import { v53User, v53Next, v53Quote } from './datafast-v53.guard';
 import { certificationExportEnabled, requirePhase2Certification } from './datafast-phase2-evidence';
 import { e2eEnabled, quoteE2e } from './datafast-e2e-guard';
@@ -26,6 +28,30 @@ export class DatafastCheckoutService {
     const vat=Math.round(net*Number(rate)/10000);
     return {amountCents:net+vat,netCents:net,vatCents:vat,currency:'USD'};
   }
+  async v54Quote(userId:string,plan:string,billing:string) {
+    const displayAmountCents=v54Offer(plan,billing);
+    if(process.env.DATAFAST_V54_ENABLED!=='true') throw new ServiceUnavailableException('v54 card checkout unavailable');
+    if(this.productionAvailable(userId)) {
+      if(process.env.DATAFAST_V54_SCAN_ENABLED==='true'||v53User(userId)||certificationExportEnabled()) throw new ServiceUnavailableException('v54 production unavailable');
+      this.config.requireCheckout();
+      const q=await this.quote(userId,plan,billing);
+      if(q.amountCents!==displayAmountCents) throw new ServiceUnavailableException('v54 price or tax requires review');
+      return {...q,displayAmountCents,mode:'production',brands:v54Brands(true)};
+    }
+    if(!v54ScanEnabled(userId)) throw new ServiceUnavailableException('v54 card checkout unavailable');
+    this.config.requireCheckout();
+    await requireE2eRun(this.db);
+    const {cents,tax}=v54TestQuote();
+    return {mode:'sandbox',displayAmountCents,amountCents:cents,netCents:tax.zeroRatedCents+tax.taxableCents,vatCents:tax.vatCents,currency:'USD',brands:v54Brands(false)};
+  }
+  async createV54(userId:string,input:any,ip:string) {
+    const q=await this.v54Quote(userId,input?.planKey,input?.billing);
+    if(input?.source!=='direct-paid'||input?.consent!==true||input?.acceptedAmountCents!==q.amountCents||
+       input?.mode!==q.mode||input?.v53Case!==undefined||input?.saveCard||input?.savedMethodId)
+      throw new BadRequestException('Invalid v54 checkout consent or quote');
+    // Server-only mode; the original checkout endpoint cannot request it.
+    return this.create(userId,input,ip,q.mode);
+  }
   async certificationNext(userId:string) {
     if(!this.available(userId)||!v53User(userId)) throw new ServiceUnavailableException('Certification blocked: v53 account not enabled');
     return this.db.transaction(async c=>{
@@ -33,12 +59,15 @@ export class DatafastCheckoutService {
       return {next,amountCents:next?v53Quote(next).cents:null,last};
     });
   }
-  async create(userId: string, input: any, ip: string) {
+  async create(userId: string, input: any, ip: string, v54Mode?: string) {
     if (!this.available(userId)) throw new ServiceUnavailableException('Datafast certification checkout disabled');
 
     const cfg = this.config.requireCheckout();
     if (certificationExportEnabled()) requirePhase2Certification(cfg);
     const phase2 = cfg.phase === 2;
+    const v54Scan=v54Mode==='sandbox';
+    if(v54Scan&&(!v54ScanEnabled(userId)||cfg.env!=='sandbox'||!phase2))throw new ServiceUnavailableException('v54 scan unavailable');
+    if(v54Mode==='production'&&cfg.env!=='production')throw new ServiceUnavailableException('v54 production unavailable');
     const v53=v53User(userId);
     const production = cfg.env === 'production';
     if (production && !this.productionAvailable(userId)) throw new ServiceUnavailableException('Production unavailable');
@@ -50,7 +79,7 @@ export class DatafastCheckoutService {
     const brands = (process.env[production?'DATAFAST_PRODUCTION_BRANDS':'DATAFAST_SANDBOX_BRANDS'] || '').split(' ').filter(Boolean);
     if (!brands.length || brands.some(b => !['VISA','MASTER','AMEX','DINERS','DISCOVER'].includes(b))) throw new ServiceUnavailableException('Card brands not configured');
     if (certificationExportEnabled() && brands.join(' ')!=='VISA') throw new ServiceUnavailableException('Certification blocked: configure VISA only for supplied test card');
-    const tokenEnabled = !production && phase2 && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
+    const tokenEnabled = !v54Mode && !production && phase2 && process.env.DATAFAST_TOKENIZATION_ENABLED === 'true';
     const save = tokenEnabled && input?.saveCard === true && !input?.savedMethodId;
     if (input?.savedMethodId && (!tokenEnabled || !/^[0-9a-f-]{36}$/i.test(input.savedMethodId))) throw new BadRequestException('Invalid saved method');
     const id = randomUUID();
@@ -60,7 +89,21 @@ export class DatafastCheckoutService {
       let cents: number, tax: {zeroRatedCents:number;taxableCents:number;vatCents:number};
       let teamId=null, planId=null, seats=null, e2eRun=null;
       let scenario:string|null=null;
-      if (production) {
+      if(v54Scan) {
+        await requireE2eRun(client);
+        // Dedicated, fresh owner only; never reuse a v53/E2E account.
+        const a=(await client.query(`SELECT u.id FROM users u JOIN teams t ON t.id=u.team_id AND t.owner_id=u.id
+          WHERE u.id=$1 AND u.is_active=true AND u.deleted_at IS NULL AND u.payment_confirmed_at IS NULL
+          AND u.role IN ('user','owner')
+          AND NOT EXISTS(SELECT 1 FROM datafast_v53_accounts a WHERE a.user_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM datafast_e2e_accounts a WHERE a.user_id=u.id)
+          AND NOT EXISTS(SELECT 1 FROM internal_user_access a WHERE a.user_id=u.id AND a.status='active')
+          FOR UPDATE OF u,t`,[userId])).rows[0];
+        if(!a)throw new BadRequestException('v54 dedicated scan account required');
+        await requireFreshE2eAccount(client,userId,u.rows[0].team_id);
+        const q=v54TestQuote();cents=q.cents;tax=q.tax;
+        if(input?.acceptedAmountCents!==cents)throw new ConflictException('Price changed; confirm the server quote');
+      } else if (production) {
         const team=(await client.query('SELECT id FROM teams WHERE id=$1 AND owner_id=$2 FOR UPDATE',[u.rows[0].team_id,userId])).rows[0];
         if(!team) throw new ConflictException('Team owner required');
         if((await client.query("SELECT id FROM subscriptions WHERE team_id=$1 AND status IN ('active','trialing','past_due','unpaid','incomplete')",[team.id])).rows.length) throw new ConflictException('Existing subscription requires review');
@@ -78,13 +121,14 @@ export class DatafastCheckoutService {
         tax={zeroRatedCents:Number(rate)===0?net:0,taxableCents:Number(rate)===0?0:net,vatCents:vat}; cents=net+vat;
         teamId=team.id;planId=q.id;seats=Number(q.seat_limit);
         if(!Number.isSafeInteger(seats)||seats<=0) throw new ServiceUnavailableException('Invalid seat limit');
+        if(v54Mode==='production'&&(cents!==v54Offer(plan,period)||seats!==1))throw new ServiceUnavailableException('v54 price or seat limit requires review');
         if(input?.acceptedAmountCents!==cents) throw new ConflictException('Price changed; confirm the server quote');
       } else {
         cents=Number(process.env.DATAFAST_PHASE1_AMOUNT_CENTS);
         tax={zeroRatedCents:Number(process.env.DATAFAST_PHASE1_BASE0_CENTS),taxableCents:Number(process.env.DATAFAST_PHASE1_BASEIMP_CENTS),vatCents:Number(process.env.DATAFAST_PHASE1_VAT_CENTS)};
         if(!['AMOUNT','BASE0','BASEIMP','VAT'].every(k=>/^\d+$/.test(process.env[`DATAFAST_PHASE1_${k}_CENTS`]||''))||cents>5000) throw new ServiceUnavailableException('Certification quote not configured');
       }
-      if(v53) {
+      if(v53&&!v54Scan) {
         const {a,next}=await v53Next(client,userId,cfg);
         if(!next || input?.v53Case!==next) throw new ConflictException('Certification blocked: v53 case unavailable');
         if(input?.savedMethodId||save!==(next==='tokenized')) throw new BadRequestException('Certification blocked: v53 registration consent mismatch');
@@ -93,7 +137,7 @@ export class DatafastCheckoutService {
         // Do not bind a live plan or subscription; these are certificate-only transactions.
       } else if(input?.v53Case!==undefined) {
         throw new BadRequestException('Certification blocked: v53 case not enabled');
-      } else if (!production && e2eEnabled()) {
+      } else if (!v54Scan && !production && e2eEnabled()) {
         const bound=await quoteE2e(client,userId,u.rows[0].team_id,plan);
         teamId=bound.teamId;planId=bound.planId;seats=bound.seats;e2eRun=bound.run;
       }
@@ -111,7 +155,7 @@ export class DatafastCheckoutService {
       if(existing.rows.length) throw new ConflictException('Existing checkout requires reconciliation');
       const method=input?.savedMethodId?(await client.query("SELECT registration_id FROM datafast_registrations WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND disabled_at IS NULL AND revoked_at IS NULL",[input.savedMethodId,userId])).rows[0]:null;
       if(input?.savedMethodId&&!method) throw new BadRequestException('Saved method unavailable');
-      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit,certification_phase,e2e_run_id,v53_case) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,scenario?null:u.rows[0].taboola_click_id,save,teamId,planId,seats,cfg.phase,e2eRun,scenario])).rows[0];
+      const order=(await client.query(`INSERT INTO datafast_checkout_orders(id,user_id,environment,merchant_transaction_id,plan_key,billing_period,amount_cents,zero_rated_cents,taxable_cents,vat_cents,taboola_click_id,registration_consent,quoted_team_id,quoted_plan_id,quoted_seat_limit,certification_phase,e2e_run_id,v53_case${v54Scan?",v54_scan":""}) VALUES($1::uuid,$2,$3,$1::uuid::text,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17${v54Scan?",true":""}) RETURNING id`,[id,userId,cfg.env,plan,period,cents,tax.zeroRatedCents,tax.taxableCents,tax.vatCents,scenario||v54Scan?null:u.rows[0].taboola_click_id,save,teamId,planId,seats,cfg.phase,e2eRun,scenario])).rows[0];
       return {...order, registration:method?.registration_id, extra, cents, fields,scenario};
     });
     try {

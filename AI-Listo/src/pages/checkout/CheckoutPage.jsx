@@ -1,3 +1,5 @@
+import DatafastGlobalCheckout from "./DatafastGlobalCheckout";
+import { v54Route } from "./datafastV54Flow.mjs";
 import DatafastCheckoutEntry from "./DatafastCheckoutEntry";
 import { getTaboolaClick } from "../../utils/taboola";
 import React, { useState, useEffect, useRef } from "react";
@@ -122,7 +124,11 @@ const t = {
 export default function CheckoutPage() {
   const {pathname}=useLocation();
   const isEcuador=pathname==="/es-ec/checkout"||pathname==="/es-ec/checkout/";
-  return isEcuador ? <DatafastCheckoutEntry BankCheckout={ExistingCheckoutPage}/> : <ExistingCheckoutPage/>;
+  const [params]=useSearchParams();
+  let storedPlan='';try{storedPlan=localStorage.getItem('trialPlan')||'';}catch{}
+  if(isEcuador)return <DatafastCheckoutEntry BankCheckout={ExistingCheckoutPage}/>;
+  if(v54Route(pathname,params,import.meta.env.VITE_DATAFAST_V54_ENABLED==='true',storedPlan))return <DatafastGlobalCheckout key={pathname+"?"+params.toString()}/>;
+  return <ExistingCheckoutPage/>;
 }
 
 function ExistingCheckoutPage() {
