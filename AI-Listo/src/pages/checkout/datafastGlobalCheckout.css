@@ -83,3 +83,9 @@ section.df54-card{background:#fff;border:1px solid #d9dde3;border-radius:16px;ma
   text-align:center!important;
   justify-content:center;
 }
+
+/* v54.0.2: provider-owned widget island; preserve v54.0.1 layout. */
+.df54-provider-host{width:100%;min-width:0;text-align:left}
+.df54-reopen{cursor:pointer;background:#fff;text-align:center}
+.df54-reopen:disabled{cursor:not-allowed;opacity:.65}
+.df54-warning small{display:block;margin-top:4px;font-weight:600}

@@ -87,3 +87,46 @@ test('production quote requires existing approval, no scan/export, matching DB t
  process.env.DATAFAST_PRODUCTION_APPROVED='false';await expect(f.checkout.v54Quote(user,'solo','monthly')).rejects.toThrow();
  expect(f.gateway.createCheckout).not.toHaveBeenCalled();
 });
+
+test('review reuses an eligible pending checkout, GET only, no writes or new payment',async()=>{
+ const f=fixture();
+ const id='44444444-4444-4444-8444-444444444444';
+ const row={id,checkout_id:'prior-checkout',merchant_transaction_id:id,amount_cents:312,created_at:new Date(Date.now()-120000)};
+ const base=f.query.getMockImplementation()!;
+ f.query.mockImplementation(async(sql:string,args:any[]=[])=>{
+   if(sql.includes('v54_scan IS TRUE')){
+     expect(args).toEqual([id,user,'monthly']);
+     expect(sql).toContain("status='pending'");
+     expect(sql).toContain('provider_payment_id IS NULL');
+     return {rows:[row]};
+   }
+   return base(sql,args);
+ });
+ f.gateway.checkoutStatus.mockResolvedValueOnce({id:'prior-checkout',result:{code:'000.200.000'}} as any);
+ const result=await f.checkout.reviewV54(user,id,'monthly');
+ expect(result).toMatchObject({id,checkoutId:'prior-checkout',environment:'sandbox',phase:2,saveCard:false,reviewOnly:true,amount:'3.12'});
+ expect(result.checkoutExpiresInSeconds).toBeGreaterThan(0);
+ expect(result.checkoutExpiresInSeconds).toBeLessThanOrEqual(1680);
+ expect(f.gateway.checkoutStatus).toHaveBeenCalledTimes(1);
+ expect(f.gateway.createCheckout).not.toHaveBeenCalled();
+ expect(f.query.mock.calls.every(([sql])=>!/(INSERT|UPDATE|DELETE)\s/i.test(sql))).toBe(true);
+});
+test('review rejects unauthorized users, missing or expired orders, ambiguous provider state, and changed order',async()=>{
+ const id='44444444-4444-4444-8444-444444444444';
+ const row={id,checkout_id:'prior-checkout',merchant_transaction_id:id,amount_cents:312,created_at:new Date(Date.now()-120000)};
+ for(const mode of ['wrongUser','missing','expired','approved','paymentId','authorization','changed']){
+   const f=fixture();let reads=0;
+   const base=f.query.getMockImplementation()!;
+   f.query.mockImplementation(async(sql:string,args:any[]=[])=>{
+     if(sql.includes('v54_scan IS TRUE')){
+       reads++;
+       return {rows:mode==='missing'||(mode==='changed'&&reads>1)?[]:[{...row,created_at:mode==='expired'?new Date(Date.now()-1801000):row.created_at}]};
+     }
+     return base(sql,args);
+   });
+   f.gateway.checkoutStatus.mockResolvedValueOnce({id:mode==='paymentId'?'unexpected-payment':'prior-checkout',result:{code:mode==='approved'?'000.100.112':'000.200.000'},...(mode==='authorization'?{resultDetails:{AuthCode:'fixture'}}:{})} as any);
+   await expect(f.checkout.reviewV54(mode==='wrongUser'?team:user,id,'monthly')).rejects.toThrow();
+   if(['wrongUser','missing','expired'].includes(mode))expect(f.gateway.checkoutStatus).not.toHaveBeenCalled();
+   expect(f.gateway.createCheckout).not.toHaveBeenCalled();
+ }
+});

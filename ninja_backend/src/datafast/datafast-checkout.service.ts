@@ -52,6 +52,39 @@ export class DatafastCheckoutService {
     // Server-only mode; the original checkout endpoint cannot request it.
     return this.create(userId,input,ip,q.mode);
   }
+  // Read-only screenshot review of the SAME current Sandbox checkout. Never
+  // creates a gateway checkout, clears a marker, updates an order or allows live review.
+  async reviewV54(userId:string,id:string,billing:string) {
+    if(!v54ScanEnabled(userId)) throw new ServiceUnavailableException('v54 scan unavailable');
+    await this.v54Quote(userId,'solo',billing);
+    const cfg=this.config.requireCheckout();
+    if(cfg.env!=='sandbox'||cfg.phase!==2)throw new ServiceUnavailableException('v54 scan unavailable');
+    const load=async()=> (await this.db.query(`SELECT id,checkout_id,created_at,amount_cents,merchant_transaction_id
+      FROM datafast_checkout_orders
+      WHERE id=$1 AND user_id=$2 AND environment='sandbox' AND v54_scan IS TRUE
+        AND certification_phase=2 AND status='pending' AND plan_key='solo' AND billing_period=$3
+        AND amount_cents=312 AND provider_payment_id IS NULL AND authorization_code IS NULL
+        AND provider_reference IS NULL AND subscription_id IS NULL AND e2e_run_id IS NULL
+        AND v53_case IS NULL AND registration_consent IS FALSE`,[id,userId,billing])).rows[0];
+    const invalid=()=>new ConflictException('Existing test checkout cannot be reopened; verify status');
+    const ttl=(r:any)=>Math.floor((new Date(r?.created_at).getTime()+1800000-Date.now())/1000);
+    const row=await load();
+    if(!row||!Number.isFinite(ttl(row))||ttl(row)<=0||ttl(row)>1800||row.merchant_transaction_id!==id||
+      typeof row.checkout_id!=='string'||!/^[A-Za-z0-9._-]{1,200}$/.test(row.checkout_id)||['.','..'].includes(row.checkout_id))throw invalid();
+    // GET status only. Pending is NOT proof of an unpaid/failed transaction.
+    // If gateway indicates a payment ID, authorization, or any non-pending
+    // state, do not return the widget even in screenshot-only mode.
+    let r:any;
+    try{r=await this.gateway.checkoutStatus(row.checkout_id);}catch{throw invalid();}
+    if(r?.result?.code!=='000.200.000'||(r.id&&r.id!==row.checkout_id)||
+       (r.merchantTransactionId&&r.merchantTransactionId!==id)||r.paymentType||
+       r.resultDetails?.AuthCode||r.resultDetails?.Authcode||r.resultDetails?.ReferenceNbr||r.resultDetails?.ReferenceNo)throw invalid();
+    const latest=await load(),remaining=ttl(latest);
+    if(!latest||latest.checkout_id!==row.checkout_id||!Number.isFinite(remaining)||remaining<=0||remaining>1800)throw invalid();
+    return {id,checkoutId:row.checkout_id,environment:'sandbox',phase:2,saveCard:false,amount:'3.12',currency:'USD',
+      brands:v54Brands(false),widgetUrl:`${cfg.baseUrl}/v1/paymentWidgets.js?checkoutId=${encodeURIComponent(row.checkout_id)}`,
+      additionalValidationsUrl:'https://www.datafast.com.ec/js/dfAdditionalValidations1.js',checkoutExpiresInSeconds:remaining,reviewOnly:true};
+  }
   async certificationNext(userId:string) {
     if(!this.available(userId)||!v53User(userId)) throw new ServiceUnavailableException('Certification blocked: v53 account not enabled');
     return this.db.transaction(async c=>{

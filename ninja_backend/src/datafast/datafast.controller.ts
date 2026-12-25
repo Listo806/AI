@@ -24,6 +24,8 @@ export class DatafastController {
   @Post('recurring/:team') setRecurring(@CurrentUser() user:any,@Param('team') team:string,@Body() body:any){return this.renewalConsent.set(user.id,team,body);}
   @Header('Cache-Control','no-store')
   @Get('v54/quote') v54Quote(@CurrentUser() user:any,@Query('plan') plan:string,@Query('billing') billing:string){return this.checkout.v54Quote(user.id,plan,billing);}
+  @Header('Cache-Control','no-store')
+  @Get('v54/checkout/:id/review') v54Review(@CurrentUser() user:any,@Param('id',new ParseUUIDPipe()) id:string,@Query('billing') billing:string){return this.checkout.reviewV54(user.id,id,billing);}
   @Post('v54/checkout') v54Create(@CurrentUser() user:any,@Body() body:any,@Ip() ip:string){return this.checkout.createV54(user.id,body,ip);}
   @Get('quote') quote(@CurrentUser() user:any,@Query('plan') plan:string,@Query('billing') billing:string){return this.checkout.quote(user.id,plan,billing);}
   @Header('Cache-Control','no-store')
