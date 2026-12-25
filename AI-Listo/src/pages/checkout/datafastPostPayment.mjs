@@ -12,8 +12,21 @@ export function safeDatafastReturn(raw) {
   const m=raw.match(/^(\/(?:es-ec|es|pt))?\/checkout\/success\?datafast=([a-f0-9-]+)$/i);
   return m?datafastResultReturn(m[1]||'',m[2]):null;
 }
+// Preserve only an exact global checkout path and optional annual/review
+// selectors through authentication. No arbitrary next query or external URL.
+export function safeV54CheckoutReturn(raw){
+  if(typeof raw!=='string')return null;
+  const m=/^(\/(?:es\/|pt\/)?checkout)\?([^#]+)$/.exec(raw);
+  if(!m)return null;
+  const p=new URLSearchParams(m[2]);
+  if([...p.keys()].some(k=>!['billing','review'].includes(k))||
+     ['billing','review'].some(k=>p.getAll(k).length>1)||
+     (p.has('billing')&&p.get('billing')!=='annual')||
+     (p.has('review')&&!UUID.test(p.get('review')||'')))return null;
+  return m[1]+'?'+p.toString();
+}
 export function signInNext(raw) {
-  return safeDatafastReturn(raw)||(/^\/[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(String(raw||''))?String(raw):'/dashboard');
+  return safeDatafastReturn(raw)||safeV54CheckoutReturn(raw)||(/^\/[A-Za-z0-9][A-Za-z0-9/_-]*$/.test(String(raw||''))?String(raw):'/dashboard');
 }
 export function datafastReauthRequested(params) {
   return params.getAll('next').length===1&&params.getAll('datafastReauth').length===1&&params.get('datafastReauth')==='1'&&!!safeDatafastReturn(params.get('next'));

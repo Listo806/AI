@@ -1,12 +1,13 @@
 import React, { useState } from "react";
+import { useLocation } from "react-router-dom";
 
 const t = {
   en: {
     title: "PRIVACY POLICY",
     effectiveDate: "Effective Date: April 22, 2026",
     intro1:
-      'This Privacy Policy explains how CORTEXA AI Revenue OS ("Cortexa", "we", "our", "us"), operated by Listo Qasa S.A.S., collects, uses, and protects your information when you use our platform and services ("Services").',
-    intro2: "By using CORTEXA AI Revenue OS, you agree to this Privacy Policy.",
+      'This Privacy Policy explains how Cortexa AI CRM ("Cortexa", "we", "our", "us"), operated by Listo Qasa S.A.S., collects, uses, and protects your information when you use our platform and services ("Services").',
+    intro2: "By using Cortexa AI CRM, you agree to this Privacy Policy.",
     sections: [
       { title: "1. INFORMATION WE COLLECT", blocks: [
         { type: "p", text: "We may collect the following categories of information:" },
@@ -68,7 +69,7 @@ const t = {
       { title: "12. CONTACT", blocks: [
         { type: "p", text: "Support Email: support@cortexaaicrm.com" },
         { type: "p", text: "Legal Business Name: Listo Qasa S.A.S." },
-        { type: "p", text: "Trade Name / Brand: CORTEXA CRN" },
+        { type: "p", text: "Trade Name / Brand: Cortexa AI CRM" },
       ]},
     ],
   },
@@ -77,8 +78,8 @@ const t = {
     title: "POLÍTICA DE PRIVACIDAD",
     effectiveDate: "Fecha de entrada en vigor: 22 de abril de 2026",
     intro1:
-      'Esta Política de Privacidad explica cómo CORTEXA AI Revenue OS ("Cortexa", "nosotros", "nuestro", "nos"), operado por Listo Qasa S.A.S., recopila, utiliza y protege su información cuando utiliza nuestra plataforma y servicios ("Servicios").',
-    intro2: "Al utilizar CORTEXA AI Revenue OS, usted acepta esta Política de Privacidad.",
+      'Esta Política de Privacidad explica cómo Cortexa AI CRM ("Cortexa", "nosotros", "nuestro", "nos"), operado por Listo Qasa S.A.S., recopila, utiliza y protege su información cuando utiliza nuestra plataforma y servicios ("Servicios").',
+    intro2: "Al utilizar Cortexa AI CRM, usted acepta esta Política de Privacidad.",
     sections: [
       { title: "1. INFORMACIÓN QUE RECOPILAMOS", blocks: [
         { type: "p", text: "Podemos recopilar las siguientes categorías de información:" },
@@ -140,7 +141,7 @@ const t = {
       { title: "12. CONTACTO", blocks: [
         { type: "p", text: "Correo electrónico de soporte: support@cortexaaicrm.com" },
         { type: "p", text: "Nombre legal de la empresa: Listo Qasa S.A.S." },
-        { type: "p", text: "Nombre comercial / Marca: CORTEXA Agentic CRM" },
+        { type: "p", text: "Nombre comercial / Marca: Cortexa AI CRM" },
       ]},
     ],
   },
@@ -149,8 +150,8 @@ const t = {
     title: "POLÍTICA DE PRIVACIDADE",
     effectiveDate: "Data de vigência: 22 de abril de 2026",
     intro1:
-      'Esta Política de Privacidade explica como o CORTEXA AI Revenue OS ("Cortexa", "nós", "nosso", "nos"), operado pela Listo Qasa S.A.S., coleta, utiliza e protege suas informações quando você usa nossa plataforma e serviços ("Serviços").',
-    intro2: "Ao utilizar o CORTEXA AI Revenue OS, você concorda com esta Política de Privacidade.",
+      'Esta Política de Privacidade explica como o Cortexa AI CRM ("Cortexa", "nós", "nosso", "nos"), operado pela Listo Qasa S.A.S., coleta, utiliza e protege suas informações quando você usa nossa plataforma e serviços ("Serviços").',
+    intro2: "Ao utilizar o Cortexa AI CRM, você concorda com esta Política de Privacidade.",
     sections: [
       { title: "1. INFORMAÇÕES QUE COLETAMOS", blocks: [
         { type: "p", text: "Podemos coletar as seguintes categorias de informações:" },
@@ -212,7 +213,7 @@ const t = {
       { title: "12. CONTATO", blocks: [
         { type: "p", text: "E-mail de suporte: support@cortexaaicrm.com" },
         { type: "p", text: "Nome jurídico da empresa: Listo Qasa S.A.S." },
-        { type: "p", text: "Nome comercial / Marca: CORTEXA CRM" },
+        { type: "p", text: "Nome comercial / Marca: Cortexa AI CRM" },
       ]},
     ],
   },
@@ -253,7 +254,10 @@ const Privacy = () => {
     () => localStorage.getItem("cortexa_lang") || "en",
   );
 
-  const tr = t[lang] || t.en;
+  const {pathname} = useLocation();
+  const localized = /^\/(?:(es|pt|es-ec)\/)?privacy-policy\/?$/.exec(pathname);
+  const pageLang = localized ? (localized[1] === "es-ec" ? "es" : localized[1] || "en") : lang;
+  const tr = t[pageLang] || t.en;
 
   return (
     <div style={styles.container}>

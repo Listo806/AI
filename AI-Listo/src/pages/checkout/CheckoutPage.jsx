@@ -1,9 +1,9 @@
 import DatafastGlobalCheckout from "./DatafastGlobalCheckout";
-import { v54Route } from "./datafastV54Flow.mjs";
+import { v54Route, v54PublicLocation } from "./datafastV54Flow.mjs";
 import DatafastCheckoutEntry from "./DatafastCheckoutEntry";
 import { getTaboolaClick } from "../../utils/taboola";
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
   User, Mail, Phone, Layers, CreditCard, Calendar, Lock, ShieldCheck,
   Edit2, ExternalLink, HelpCircle, Zap, Landmark, Copy, MessageCircle, Info, CheckCircle2, Upload, X,
@@ -125,9 +125,11 @@ export default function CheckoutPage() {
   const {pathname}=useLocation();
   const isEcuador=pathname==="/es-ec/checkout"||pathname==="/es-ec/checkout/";
   const [params]=useSearchParams();
-  let storedPlan='';try{storedPlan=localStorage.getItem('trialPlan')||'';}catch{}
   if(isEcuador)return <DatafastCheckoutEntry BankCheckout={ExistingCheckoutPage}/>;
-  if(v54Route(pathname,params,import.meta.env.VITE_DATAFAST_V54_ENABLED==='true',storedPlan))return <DatafastGlobalCheckout key={pathname+"?"+params.toString()}/>;
+  const enabled=import.meta.env.VITE_DATAFAST_V54_ENABLED==='true';
+  const canonical=v54PublicLocation(pathname,params,enabled);
+  if(canonical)return <Navigate to={canonical} replace/>;
+  if(v54Route(pathname,params,enabled))return <DatafastGlobalCheckout key={pathname+"?"+params.toString()}/>;
   return <ExistingCheckoutPage/>;
 }
 

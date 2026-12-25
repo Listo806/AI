@@ -2400,7 +2400,7 @@ export default function Terms() {
   );
 
   const { pathname, search } = useLocation();
-  const direct = datafastSoloTermsContext(pathname, search);
+  const direct = datafastSoloTermsContext(pathname);
   // The localized path controls the global Terms page. Other paths, including
   // Ecuador, retain the prior language behavior and all original provisions.
   const pageLang = direct?.lang || lang;
@@ -2423,13 +2423,6 @@ export default function Terms() {
           ))
         ) : (
           <p>{tr.intro}</p>
-        )}
-
-        {direct && (
-          <aside style={styles.offerNotice}>
-            <p style={{ margin: 0 }}>{direct.scoped ? direct.copy.scope : direct.copy.notice}</p>
-            {!direct.scoped && <p style={{ margin: "8px 0 0" }}><a href={direct.href}>{direct.copy.link}</a></p>}
-          </aside>
         )}
 
         {sections.map((section) => (
@@ -2460,13 +2453,6 @@ const styles = {
   effectiveDate: {
     color: "#777",
     marginBottom: "20px",
-  },
-  offerNotice: {
-    margin: "18px 0",
-    padding: "14px 16px",
-    background: "#f3f7fc",
-    border: "1px solid #d8e3f0",
-    borderRadius: "8px",
   },
   section: {
     marginTop: "30px",
