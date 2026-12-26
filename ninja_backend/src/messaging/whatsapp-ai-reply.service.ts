@@ -376,7 +376,7 @@ export class WhatsAppAiReplyService {
     }
     let reply: string;
     try {
-      const result = await this.aiAssistant.chat({ messages: chatMessages });
+      const result = await this.aiAssistant.chat({ messages: chatMessages }, undefined, 'whatsapp-auto-reply');
       reply = (result.message || '').trim();
     } catch (err: any) {
       this.logger.error(`replyWithAi: AI chat failed: ${err?.message}`);

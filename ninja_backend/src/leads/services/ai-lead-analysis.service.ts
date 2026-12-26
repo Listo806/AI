@@ -711,7 +711,7 @@ Return JSON with: action (call/whatsapp/email/wait/assign_agent), reason (string
       RETURNING execution_id`, [...key, executionId, scope.unlimited]);
     if (claim.rows.length) {
       try {
-        const response = await this.aiAssistant.chat(request);
+        const response = await this.aiAssistant.chat(request, undefined, 'lead-analysis');
         const saved = await this.db.query(`UPDATE workspace_ai_execution_ledger SET status='response_ready',response=$2::jsonb,updated_at=now() WHERE execution_id=$1 AND status='processing' RETURNING execution_id`, [executionId, JSON.stringify(response)]);
         if (!saved.rows.length) throw new ServiceUnavailableException('AI execution expired; review required');
       } catch (error) {

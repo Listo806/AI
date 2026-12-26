@@ -1,3 +1,4 @@
+import { resolveOpenAITranscription, logOpenAIModel } from '../config/openai-model-policy';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '../config/config.service';
 import axios from 'axios';
@@ -6,7 +7,7 @@ import FormData from 'form-data';
 /**
  * Download WhatsApp media from Twilio MediaUrl (MediaUrl0, etc.).
  * Twilio requires HTTP Basic Auth with AccountSid:AuthToken (owner credentials = full compliance for download).
- * Transcription: OpenAI Whisper (Twilio does not offer transcription for WhatsApp media files).
+ * Transcription: OpenAI transcription (Twilio does not offer transcription for WhatsApp media files).
  */
 @Injectable()
 export class TwilioMediaService {
@@ -53,8 +54,8 @@ export class TwilioMediaService {
   }
 
   /**
-   * Transcribe audio buffer to text via OpenAI Whisper.
-   * Twilio does not provide transcription for WhatsApp media; Whisper is used for full compliance.
+   * Transcribe audio buffer to text via OpenAI transcription.
+   * Twilio does not provide transcription for WhatsApp media; OpenAI transcription is used for full compliance.
    * Falls back to placeholder if OPENAI_API_KEY is missing or request fails.
    */
   async transcribeAudio(buffer: Buffer, contentType?: string): Promise<string> {
@@ -70,9 +71,12 @@ export class TwilioMediaService {
       filename: `audio${ext}`,
       contentType: contentType || 'audio/ogg',
     });
-    form.append('model', 'whisper-1');
-
+    let selection: ReturnType<typeof resolveOpenAITranscription> | undefined;
     try {
+      selection = resolveOpenAITranscription('whatsapp-transcription');
+      form.append('model', selection.model);
+      form.append('response_format', 'json');
+      logOpenAIModel('whatsapp-transcription', selection);
       const response = await axios.post<{ text?: string }>(
         'https://api.openai.com/v1/audio/transcriptions',
         form,
@@ -88,13 +92,15 @@ export class TwilioMediaService {
       );
       const text = response.data?.text?.trim();
       if (text) {
+        logOpenAIModel('whatsapp-transcription', selection, undefined, 'completed');
         this.logger.debug(`transcribeAudio: transcribed ${buffer.length} bytes -> ${text.length} chars`);
         return text;
       }
+      logOpenAIModel('whatsapp-transcription', selection, undefined, 'failed');
       return '[Voice message]';
     } catch (err: unknown) {
-      const message = err && typeof err === 'object' && 'message' in err ? (err as Error).message : String(err);
-      this.logger.warn(`transcribeAudio: Whisper failed (${message}), returning placeholder`);
+      if (selection) logOpenAIModel('whatsapp-transcription', selection, undefined, 'failed', err);
+      this.logger.warn('transcribeAudio: transcription failed, returning placeholder');
       return '[Voice message]';
     }
   }

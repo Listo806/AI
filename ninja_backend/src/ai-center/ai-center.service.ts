@@ -7,6 +7,7 @@ import {
 import { DatabaseService } from "../database/database.service";
 import { resolveWorkspaceContext } from "../workspaces/workspace-context";
 import OpenAI from "openai";
+import { requestOpenAIText } from "../config/openai-model-policy";
 import { S3Service } from "../common/aws/s3.service";
 import { UsageService } from "../plans/usage.service";
 
@@ -3276,12 +3277,9 @@ Give clear next steps when useful.
      * OPENAI CALL
      */
 
-    let response: Awaited<ReturnType<typeof this.openai.responses.create>>;
+    let response: Awaited<ReturnType<typeof requestOpenAIText>>;
     try {
-      response = await this.openai.responses.create({
-      model: "gpt-4.1-mini",
-
-      input: [
+      response = await requestOpenAIText(this.openai, "ai-agent", [
         {
           role: "system",
           content: [
@@ -3315,11 +3313,11 @@ Give clear next steps when useful.
               .map((a) => ({
                 type: "input_image",
                 image_url: a.url,
+                detail: "auto",
               })),
           ] as any,
         },
-      ],
-    });
+      ]);
 
     } catch (error: any) {
       // Do not expose provider tokens, prompt content or customer CRM data.
@@ -3328,7 +3326,7 @@ Give clear next steps when useful.
         status: error?.status ?? null,
         code: error?.code ?? null,
         type: error?.type ?? null,
-        message: String(error?.message || "AI provider failed").slice(0, 250),
+        message: "AI provider failed",
       });
       throw new ServiceUnavailableException(
         "AI provider is temporarily unavailable. Please try again later.",

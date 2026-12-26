@@ -95,7 +95,7 @@ export class WhatsAppQrAiReplyService {
     let text: string;
     let generated = false;
     try {
-      const chatPromise = this.aiAssistant.chat({ messages });
+      const chatPromise = this.aiAssistant.chat({ messages }, undefined, 'whatsapp-qr-auto-reply');
       const timeoutPromise = new Promise<never>((_, rej) =>
         setTimeout(() => rej(new Error('AI reply timeout')), AI_REPLY_MS),
       );

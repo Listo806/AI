@@ -1,3 +1,4 @@
+import { resolveOpenAITranscription, logOpenAIModel } from '../config/openai-model-policy';
 import { BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
@@ -443,7 +444,7 @@ export class DevInboxService {
   }
   private transcriptionConfig(){
     return {key:process.env.DEV_INBOX_TRANSCRIPTION_API_KEY?.trim()||process.env.OPENAI_API_KEY?.trim()||'',
-      model:process.env.DEV_INBOX_TRANSCRIPTION_MODEL?.trim()||'gpt-transcribe'};
+      model:(()=>{try{return resolveOpenAITranscription('dev-inbox-transcription').model;}catch{return '';}})()};
   }
   transcriptionStatus(){const {key,model}=this.transcriptionConfig();return {enabled:!!key,model};}
   async transcribe(a:InboxActor,target:unknown,conversation:unknown,audio:Express.Multer.File|undefined){
@@ -468,6 +469,8 @@ export class DevInboxService {
       this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,code:'configuration_missing_or_invalid',model:safe(model)}));throw failure('configuration_missing_or_invalid');
     }
     await this.throttle('transcribe:'+actorKey(a),20);
+    const selection=resolveOpenAITranscription('dev-inbox-transcription');
+    logOpenAIModel('dev-inbox-transcription',selection);
     const form=new FormData();
     form.append('file',b,{filename:'recording.'+format[0],contentType:format[1],knownLength:b.length});
     form.append('model',model);
@@ -478,8 +481,10 @@ export class DevInboxService {
       });
       const text=typeof result.data?.text==='string'?result.data.text.trim().slice(0,30000):'';
       if(!text){this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,code:'empty_transcript',model}));throw failure('empty_transcript',422);}
+      logOpenAIModel('dev-inbox-transcription',selection,undefined,'completed');
       return {text};
     }catch(e:any){
+      logOpenAIModel('dev-inbox-transcription',selection,undefined,'failed',e);
       if(e instanceof HttpException)throw e;
       this.logger.warn(JSON.stringify({event:'dev_inbox_transcription',requestId,model,format:format[0],bytes:b.length,
         providerStatus:e?.response?.status||null,providerCode:safe(e?.response?.data?.error?.code),providerType:safe(e?.response?.data?.error?.type),

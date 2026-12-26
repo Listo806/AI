@@ -399,7 +399,7 @@ export class WhatsAppAiBookingService {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-      });
+      }, undefined, 'whatsapp-booking-extraction');
       raw = res.message || '';
       if (ctx && raw.trim()) {
         try { await this.aiUnits.settleLeadAi(ctx.teamId,ctx.leadId,'whatsapp_booking_extraction',eventKey); }

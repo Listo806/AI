@@ -376,7 +376,7 @@ export class ConversationAssistEngineService {
           { role: 'system', content: system },
           { role: 'user', content: user },
         ],
-      });
+      }, undefined, 'conversation-assist');
       await onAiSuccess?.();
       const raw = (result.message || '').trim();
       if (!raw) return null;
@@ -659,7 +659,7 @@ export class ConversationAssistEngineService {
     for (const m of history.slice(-CONTEXT_LIMIT)) {
       messages.push({ role: m.role, content: m.body });
     }
-    const result = await this.aiAssistant.chat({ messages });
+    const result = await this.aiAssistant.chat({ messages }, undefined, 'conversation-assist');
     await onAiSuccess?.();
     return (result.message || '').trim();
   }

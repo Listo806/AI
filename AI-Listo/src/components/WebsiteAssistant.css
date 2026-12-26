@@ -3,7 +3,7 @@
 .cx-website-assist button,.cx-website-assist input,.cx-website-assist textarea,.cx-website-assist select{font:inherit}
 .cx-wa-launcher{display:grid;place-items:center;width:62px;height:62px;border:0;border-radius:50%;background:#073cf1;color:#fff;box-shadow:0 7px 24px #143ded40;cursor:pointer;margin-left:auto}
 .cx-wa-launcher:hover{background:#0033d8}
-.cx-wa-panel{position:absolute;right:0;bottom:75px;width:min(412px,calc(100vw - 32px));max-height:calc(100dvh - 112px);display:flex;flex-direction:column;background:#fff;color:#12142a;border:1px solid #dadde4;border-radius:20px;padding:17px;box-shadow:0 15px 48px #151c3c30;outline:none}
+.cx-wa-panel{position:absolute;right:0;bottom:75px;width:min(412px,calc(100vw - 32px));max-height:calc(100dvh - 112px);display:flex;flex-direction:column;background:#fff;color:#12142a;border:1px solid #dadde4;border-radius:20px;padding:17px!important;box-shadow:0 15px 48px #151c3c30;outline:none}
 .cx-wa-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:1px 2px 14px;border:0;flex:0 0 auto}
 .cx-wa-header>div{display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700}
 .cx-wa-header>div>svg{color:#073cf1}
@@ -23,7 +23,7 @@
 .cx-wa-chat-nav{display:flex;justify-content:space-between;gap:8px;margin:0 0 10px}
 .cx-wa-chat-nav button{display:flex;align-items:center;gap:4px;border:0;background:none;color:#1745d0;font-size:13px;padding:4px;cursor:pointer}
 .cx-wa-messages{display:flex;flex-direction:column;gap:9px}
-.cx-wa-message{padding:11px 13px;border-radius:13px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:96%;background:#f1f4f8;color:#15213e;align-self:flex-start}
+.cx-wa-message{text-align: left;padding:11px 13px;border-radius:13px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:96%;background:#f1f4f8;color:#15213e;align-self:flex-start}
 .cx-wa-message.user{background:#073cf1;color:white;align-self:flex-end;border-bottom-right-radius:3px}
 .cx-wa-message.staff{background:#e9f7ed;border:1px solid #c6ead2}
 .cx-wa-message.staff strong{display:block;font-size:12px;margin-bottom:4px}
@@ -35,7 +35,7 @@
 @keyframes cx-wa-spin{to{transform:rotate(360deg)}}
 .cx-wa-error{background:#fff2f2;border:1px solid #f6c4c4;border-radius:10px;padding:10px;color:#9c2626;margin:10px 0;font-size:13px}
 .cx-wa-error p{margin:0 0 8px}.cx-wa-error button{margin-right:5px}
-.cx-wa-details,.cx-wa-slots{display:grid;gap:11px;border:1px solid #d9e2fa;background:#fafbff;border-radius:12px;padding:12px;margin:12px 0;font-size:14px}
+.cx-wa-details,.cx-wa-slots{text-align: left;display:grid;gap:11px;border:1px solid #d9e2fa;background:#fafbff;border-radius:12px;padding:12px;margin:12px 0;font-size:14px}
 .cx-wa-detail-title{display:flex;align-items:center;justify-content:space-between}
 .cx-wa-details label{display:grid;gap:5px;color:#27324a;font-weight:600;font-size:13px}
 .cx-wa-details :is(input,textarea,select){width:100%;border:1px solid #ccd5e8;background:#fff;color:#15213e;padding:9px;border-radius:7px;font-size:14px;resize:vertical}

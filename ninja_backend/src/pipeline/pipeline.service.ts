@@ -9,6 +9,7 @@ import { CreateDealDto } from "./dto/create-deal.dto";
 import { UpdateDealDto } from "./dto/update-deal.dto";
 import { MoveDealDto } from "./dto/move-deal.dto";
 import OpenAI from "openai";
+import { requestOpenAIText } from "../config/openai-model-policy";
 
 const PIPELINE_STAGES = [
   { key: "new", label: "New", color: "#3b82f6", position: 1 },
@@ -1581,9 +1582,7 @@ Return JSON with this exact shape:
     let aiResult: any = null;
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "pipeline-score", [
           {
             role: "system",
             content: [
@@ -1602,8 +1601,7 @@ Return JSON with this exact shape:
               },
             ],
           },
-        ],
-      });
+        ], { json: true });
 
       const raw = response.output_text || "{}";
       aiResult = JSON.parse(raw);
@@ -1748,9 +1746,7 @@ Rules:
     let result: any;
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "pipeline-analysis", [
           {
             role: "system",
             content: [{ type: "input_text", text: systemPrompt }],
@@ -1764,8 +1760,7 @@ Rules:
               },
             ],
           },
-        ],
-      });
+        ], { json: true });
 
       result = JSON.parse(response.output_text || "{}");
     } catch (err) {
@@ -1879,9 +1874,7 @@ Rules:
     let result: any;
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "pipeline-prioritize", [
           {
             role: "system",
             content: [{ type: "input_text", text: systemPrompt }],
@@ -1895,8 +1888,7 @@ Rules:
               },
             ],
           },
-        ],
-      });
+        ], { json: true });
 
       result = JSON.parse(response.output_text || "{}");
     } catch (err) {
@@ -2080,9 +2072,7 @@ Return ONLY valid JSON:
     let result: any;
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "pipeline-followup", [
           {
             role: "system",
             content: [{ type: "input_text", text: systemPrompt }],
@@ -2096,8 +2086,7 @@ Return ONLY valid JSON:
               },
             ],
           },
-        ],
-      });
+        ], { json: true });
 
       result = JSON.parse(response.output_text || "{}");
     } catch (err) {

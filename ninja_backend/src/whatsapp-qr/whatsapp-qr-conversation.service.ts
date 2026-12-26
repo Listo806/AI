@@ -6,6 +6,7 @@ import { ActivityFeedService } from "../crm/activity-feed.service";
 import { leadScopeWhereClause } from "../crm/dashboard-scope-sql";
 import { normalizeToE164 } from "./utils/phone-normalize.util";
 import OpenAI from "openai";
+import { requestOpenAIText } from "../config/openai-model-policy";
 
 export type QrConversationRow = {
   id: string;
@@ -1571,9 +1572,7 @@ Rules:
 `;
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "whatsapp-qr-insights", [
           {
             role: "system",
             content: [
@@ -1592,8 +1591,7 @@ Rules:
               },
             ],
           },
-        ],
-      });
+        ], { json: true });
 
       const parsed = JSON.parse(response.output_text || "{}");
 
@@ -1878,9 +1876,7 @@ Rules:
     };
 
     try {
-      const response = await this.openai.responses.create({
-        model: "gpt-4.1-mini",
-        input: [
+      const response = await requestOpenAIText(this.openai, "whatsapp-qr-draft", [
           {
             role: "system",
             content: [{ type: "input_text", text: systemPrompt }],
@@ -1894,8 +1890,7 @@ Rules:
               },
             ],
           },
-        ],
-      });
+        ]);
 
       const text = String(response.output_text || "").trim();
 

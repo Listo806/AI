@@ -2,6 +2,7 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
 import { ConfigService } from '../../config/config.service';
 import { DatabaseService } from '../../database/database.service';
+import { buildOpenAITextRequest, extractOpenAIText, legacyUsage, logOpenAIModel, resolveOpenAIText, type OpenAITextFeature } from '../../config/openai-model-policy';
 
 export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
@@ -61,7 +62,16 @@ export class AiAssistantService {
     private readonly db: DatabaseService,
   ) {
     this.provider = this.configService.get('AI_PROVIDER') || 'openai';
-    this.model = this.configService.get('AI_MODEL') || 'gpt-4o-mini';
+    // Invalid model configuration disables only this integration, not app startup.
+    let selectedModel = '';
+    try {
+      selectedModel = this.provider === 'openai'
+        ? resolveOpenAIText('assistant').model
+        : (this.configService.get('ANTHROPIC_MODEL') || this.configService.get('AI_MODEL') || '').trim();
+    } catch {
+      this.logger.warn('Invalid OpenAI model configuration. AI Assistant disabled until corrected.');
+    }
+    this.model = selectedModel;
 
     if (this.provider === 'openai') {
       this.apiKey = this.configService.get('OPENAI_API_KEY') || '';
@@ -74,7 +84,7 @@ export class AiAssistantService {
       this.baseUrl = '';
     }
 
-    if (this.apiKey && this.baseUrl) {
+    if (this.apiKey && this.baseUrl && this.model) {
       this.axiosInstance = axios.create({
         baseURL: this.baseUrl,
         headers: {
@@ -101,23 +111,23 @@ export class AiAssistantService {
   /**
    * Chat with AI assistant
    */
-  async chat(dto: ChatRequestDto, timeoutMs?: number): Promise<{ message: string; usage?: any }> {
+  async chat(dto: ChatRequestDto, timeoutMs?: number, feature: OpenAITextFeature = 'assistant'): Promise<{ message: string; usage?: any }> {
     if (!this.isConfigured || !this.axiosInstance) {
       throw new BadRequestException('AI Assistant service is not configured');
     }
 
     try {
       if (this.provider === 'openai') {
-        return await this.chatWithOpenAI(dto, timeoutMs);
+        return await this.chatWithOpenAI(dto, timeoutMs, feature);
       } else if (this.provider === 'anthropic') {
         return await this.chatWithAnthropic(dto, timeoutMs);
       } else {
         throw new BadRequestException(`Unsupported AI provider: ${this.provider}`);
       }
     } catch (error: any) {
-      this.logger.error(`AI chat error: ${error.message}`, error.response?.data);
+      this.logger.error('AI chat request failed');
       throw new BadRequestException(
-        error.response?.data?.error?.message || 'Failed to get AI response'
+        'Failed to get AI response'
       );
     }
   }
@@ -183,7 +193,7 @@ Format your response as JSON with: analysis, priority, suggestedActions, riskFac
       },
     ];
 
-    const response = await this.chat({ messages });
+    const response = await this.chat({ messages }, undefined, 'lead-analysis');
     
     // Parse AI response (try to extract JSON if possible)
     let insights;
@@ -377,23 +387,23 @@ Return as JSON array: [{"propertyIndex": 1, "matchScore": 8, "matchReasons": ["r
   /**
    * Chat with OpenAI
    */
-  private async chatWithOpenAI(dto: ChatRequestDto, timeoutMs?: number): Promise<{ message: string; usage?: any }> {
+  private async chatWithOpenAI(dto: ChatRequestDto, timeoutMs: number | undefined, feature: OpenAITextFeature): Promise<{ message: string; usage?: any }> {
     if (!this.axiosInstance) throw new BadRequestException('AI service not configured');
-
-    const response = await this.axiosInstance.post('/chat/completions', {
-      model: this.model,
-      messages: dto.messages.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-      })),
-      temperature: 0.7,
-      max_tokens: 2000, // Milestone 6: 2,000 tokens/request cap
-    }, timeoutMs ? { timeout: timeoutMs } : undefined);
-
-    return {
-      message: response.data.choices[0]?.message?.content || 'No response',
-      usage: response.data.usage,
-    };
+    const selection = resolveOpenAIText(feature);
+    const request = buildOpenAITextRequest(selection, dto.messages.map(msg => ({
+      role: msg.role,
+      content: msg.content,
+    })), {maxOutputTokens: 2000});
+    logOpenAIModel(feature, selection);
+    try {
+      const response = await this.axiosInstance.post('/responses', request, timeoutMs ? {timeout: timeoutMs} : undefined);
+      const message = extractOpenAIText(response.data);
+      logOpenAIModel(feature, selection, response.data?.model, 'completed');
+      return {message, usage: legacyUsage(response.data?.usage)};
+    } catch (error) {
+      logOpenAIModel(feature, selection, undefined, 'failed', error);
+      throw error;
+    }
   }
 
   /**
