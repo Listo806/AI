@@ -1261,7 +1261,7 @@ export default function Sidebar({
               <NavLink
                 to={item.path}
                 className={({ isActive }) =>
-                  `crm-nav-link ${isActive ? "active" : ""}`
+                  `crm-nav-link ${isActive || (item.isWhatsApp && location.pathname === "/dashboard/website-conversations") ? "active" : ""}`
                 }
                 onClick={(e) => {
                   // A locked (add-on) item opens the one universal Feature

@@ -161,6 +161,7 @@ import TeamActivityPage from "./pages/team/TeamActivityPage";
 import TeamNotificationsPage from "./pages/team/TeamNotificationsPage";
 import TeamManagePage from "./pages/team/TeamManagePage";
 import TeamPendingInvitesPage from "./pages/team/TeamPendingInvitesPage";
+import WebsiteConversations from "./pages/whatsapp/WebsiteConversations";
 import WhatsAppPage from "./pages/whatsapp/WhatsAppPage";
 import LeadGeneratorPage from "./pages/generator/LeadGeneratorPage";
 import LeadGeneratorGate from "./pages/generator/LeadGeneratorGate";
@@ -720,6 +721,7 @@ function AppRoutes() {
           element={<AppointmentPage />}
         />
         <Route path="whatsapp" element={<WhatsAppPage />} />
+        <Route path="website-conversations" element={<WebsiteConversations />} />
         <Route
           path="calendar"
           element={

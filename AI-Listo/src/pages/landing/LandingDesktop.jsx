@@ -2258,9 +2258,6 @@ export default function Landing() {
                 <h3>{tr.support}</h3>
                 <ul>
                   <li>
-                    <a href={lp("/support")}>{tr.support247}</a>
-                  </li>
-                  <li>
                     <a href={lp("/help")}>{tr.helpCenter}</a>
                   </li>
                   <li>

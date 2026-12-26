@@ -1,230 +1,30 @@
-import React, { useState } from "react";
+import React,{useEffect,useState} from "react";
 import styles from "./Help.module.css";
-import {
-  Search,
-  Rocket,
-  MessageCircle,
-  CloudUpload,
-  GitBranch,
-  CreditCard,
-  Lock,
-  Users,
-  Home,
-  Layers,
-  Users2,
-  FileText,
-  Video,
-  Bell,
-  ArrowRight,
-  ChevronRight,
-  BookOpen,
-  Bot,
-} from "lucide-react";
+import {Bot,Search,BookOpen,ArrowRight} from "lucide-react";
+import {websiteArticles,openWebsiteAssistant} from "../../api/websiteAssistantApi";
+import "./WebsiteHelpCenter.css";
 
-export default function HelpCenter() {
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const quickChips = [
-    { label: "Getting Started", icon: Rocket, color: "#2563EB" },
-    { label: "WhatsApp Setup", icon: MessageCircle, color: "#059669" },
-    { label: "Import Leads", icon: CloudUpload, color: "#7C3AED" },
-    { label: "Pipeline & Deals", icon: GitBranch, color: "#EA580C" },
-    { label: "Billing", icon: CreditCard, color: "#2563EB" },
-    { label: "Login Issues", icon: Lock, color: "#DC2626" },
-  ];
-
-  const helpCards = [
-    {
-      title: "Getting Started",
-      text: "Set up your workspace and get your agent fast.",
-      icon: Rocket,
-      articles: "9 articles",
-      color: "#2563EB",
-      bg: "#EFF6FF",
-    },
-    {
-      title: "WhatsApp Setup",
-      text: "Connect WhatsApp and automate conversations.",
-      icon: MessageCircle,
-      articles: "6 articles",
-      color: "#059669",
-      bg: "#EAFBF2",
-    },
-    {
-      title: "Leads & Contacts",
-      text: "Manage leads, contacts, and follow-ups.",
-      icon: Users,
-      articles: "12 articles",
-      color: "#7C3AED",
-      bg: "#F5F3FF",
-    },
-    {
-      title: "Listings & Properties",
-      text: "Create, edit, and manage your listings.",
-      icon: Home,
-      articles: "10 articles",
-      color: "#2563EB",
-      bg: "#EFF6FF",
-    },
-    {
-      title: "Pipeline & Deals",
-      text: "Track inquiries and manage opportunities.",
-      icon: GitBranch,
-      articles: "14 articles",
-      color: "#EA580C",
-      bg: "#FFF7ED",
-    },
-    {
-      title: "Apps & Integrations",
-      text: "Connect tools, websites, and automation.",
-      icon: Layers,
-      articles: "8 articles",
-      color: "#7C3AED",
-      bg: "#F5F3FF",
-    },
-    {
-      title: "Team & Seats",
-      text: "Invite team members and manage access.",
-      icon: Users2,
-      articles: "7 articles",
-      color: "#F97316",
-      bg: "#FFF3EA",
-    },
-    {
-      title: "Billing & Plans",
-      text: "View plans, subscriptions, and payment management.",
-      icon: CreditCard,
-      articles: "6 articles",
-      color: "#059669",
-      bg: "#EAFBF2",
-    },
-  ];
-
-  const handleSearch = (e) => {
-    if (e) e.preventDefault();
-    setSearchQuery(searchQuery.trim());
-  };
-
-  return (
-    <main className={styles.supportPage}>
-      <section className={styles.supportHero}>
-        <h1 className={styles.supportBadge}><Bot />Cortexa Help Center</h1>
-        
-        <div className={styles.supportAiBox}>
-          <form className={styles.supportAskBox} onSubmit={handleSearch}>
-            <Search className={styles.aiChatIcon} size={20} />
-            <input
-              type="text"
-              className={styles.aiInput}
-              placeholder="Search guides, tutorials, setup steps, and workflows..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          {searchQuery && <button type="button" onClick={() => setSearchQuery("")}>Clear</button>}
-          </form>
-        </div>
-      </section>
-
-      {/* Quick Chips Section */}
-      <section className={styles.supportIssueSection}>
-        <div className={styles.supportChipGrid}>
-          {quickChips.map((chip, index) => {
-            const Icon = chip.icon;
-            return (
-              <button key={index} className={styles.supportIssueChip} onClick={() => setSearchQuery(({"Import Leads":"Leads & Contacts", "Billing":"Billing & Plans", "Login Issues":"Getting Started"})[chip.label] || chip.label)}>
-                <div style={{ color: chip.color, display: "flex", alignItems: "center" }}>
-                  <Icon size={18} />
-                </div>
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Main Grid Section (8 Cards) */}
-      <section className={styles.supportHelpSection}>
-        <div className={styles.supportGridStyle}>
-          {!helpCards.some(card => `${card.title} ${card.text}`.toLowerCase().includes(searchQuery.trim().toLowerCase())) && <p>No matching topics. <a href="/contact">Contact support</a>.</p>}
-          {helpCards.filter(card => `${card.title} ${card.text}`.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((card, index) => {
-            const Icon = card.icon;
-            return (
-              <div key={index} className={styles.helpCardItem}>
-                <div className={styles.cardMainContent}>
-                  <div
-                    className={styles.supportCardIcon}
-                    style={{ background: card.bg, color: card.color }}
-                  >
-                    <Icon size={26} />
-                  </div>
-                  <div>
-                    <h3>{card.title}</h3>
-                    <p>{card.text}</p>
-                  </div>
-                </div>
-                
-                <div className={styles.cardFooterBar}>
-                  <a href="/setup-guide" className={styles.viewGuidesLink}>
-                    View guides <ArrowRight size={14} />
-                  </a>
-                  <span className={styles.articleCountText}>{card.articles}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Bottom Bar Section */}
-      <section className={styles.supportBottomBar}>
-        <BottomAction
-          icon={<FileText size={24} />}
-          title="Popular Articles"
-          text="Browse top guides and frequently read articles."
-          iconBg="#EEF5FF"
-          iconColor="#2563EB"
-        />
-
-        <BottomAction
-          icon={<Video size={24} />}
-          title="Video Tutorials"
-          text="Watch step-by-step videos and product walkthroughs."
-          iconBg="#F1EDFF"
-          iconColor="#6D5BFF"
-        />
-
-        <BottomAction
-          icon={<Bell size={24} />}
-          title="Need Instant Help?"
-          text="Open 24/7 AI Support for quick answers anytime."
-          iconBg="#EAFBF2"
-          iconColor="#059669"
-          isAiLink={true}
-        />
-      </section>
-    </main>
-  );
-}
-
-function BottomAction({ icon, title, text, iconBg, iconColor, isAiLink }) {
-  return (
-    <div className={styles.bottomAction}>
-      <div className={styles.bottomIcon} style={{ background: iconBg, color: iconColor }}>
-        {icon}
-      </div>
-
-      <div className={styles.bottomActionTextWrap}>
-        <h3>{title}</h3>
-        <p>{text}</p>
-      </div>
-
-      {isAiLink ? (
-        <a href="/support" className={styles.openAiSupportLink}>
-          Open AI Support <ArrowRight size={14} />
-        </a>
-      ) : (
-        <ChevronRight size={20} className={styles.arrowRightIcon} />
-      )}
-    </div>
-  );
+export default function HelpCenter(){
+ const [search,setSearch]=useState(""),[articles,setArticles]=useState([]),[loading,setLoading]=useState(true),[error,setError]=useState(""),[expanded,setExpanded]=useState("");
+ const load=async()=>{setLoading(true);setError("");try{const result=await websiteArticles();setArticles(result.articles||[]);}catch(e){setError("Unable to load the approved help articles. Please try again.");}finally{setLoading(false);}};
+ useEffect(()=>{void load();},[]);
+ useEffect(()=>{
+  if(!articles.length)return;const id=decodeURIComponent(window.location.hash.replace(/^#article-/,""));
+  if(articles.some(a=>a.id===id)){setExpanded(id);requestAnimationFrame(()=>document.getElementById("article-"+id)?.scrollIntoView({block:"center"}));}
+ },[articles]);
+ const list=articles.filter(a=>(a.title+" "+a.text).toLowerCase().includes(search.trim().toLowerCase()));
+ const ask=(q="")=>openWebsiteAssistant({source:"help_center",question:q});
+ return <main className={styles.supportPage}>
+  <section className={styles.supportHero}><h1 className={styles.supportBadge}><Bot/>Cortexa Help Center</h1>
+   <div className="cx-wh-search"><form className={styles.supportAskBox} onSubmit={e=>e.preventDefault()}><Search className={styles.aiChatIcon} size={20}/><input className={styles.aiInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search guides, troubleshooting steps, and workflows…" aria-label="Search help articles"/>{search&&<button className="cx-wh-clear" type="button" onClick={()=>setSearch("")}>Clear</button>}</form><button type="button" className="cx-wh-primary" onClick={()=>ask(search)}><Bot size={20}/>Ask AI</button></div>
+  </section>
+  <section className={styles.supportIssueSection}><div className={styles.supportChipGrid}>{["WhatsApp","Leads","Pipeline","Calendar","Setup","Website"].map(topic=><button key={topic} className={styles.supportIssueChip} onClick={()=>setSearch(topic)}>{topic}</button>)}</div></section>
+  <section className={styles.supportHelpSection}>
+   {loading&&<p role="status">Loading articles…</p>}
+   {error&&<div role="alert" className="cx-wh-notice">{error} <button type="button" onClick={load}>Retry</button></div>}
+   {!loading&&!error&&list.length===0&&<div className="cx-wh-notice">No matching approved articles. <button type="button" onClick={()=>ask(search)}>Ask AI</button></div>}
+   <div className="cx-wh-articles">{list.map(a=><article className="cx-wh-article" key={a.id} id={"article-"+a.id}><div className="cx-wh-title"><BookOpen size={24}/><h2>{a.title}</h2></div><p className={expanded===a.id?"":"cx-wh-excerpt"}>{a.text}</p><div className="cx-wh-actions"><button type="button" onClick={()=>setExpanded(expanded===a.id?"":a.id)}>{expanded===a.id?"Show less":"Read article"}<ArrowRight size={15}/></button>{expanded===a.id&&a.guideUrl&&<a href={a.guideUrl}>Related guide</a>}<button type="button" onClick={()=>ask(a.title)}>Ask AI</button></div></article>)}</div>
+  </section>
+  <section className="cx-wh-bottom"><div><h2>Still need help?</h2><p>Ask the assistant for troubleshooting steps or request help from our team.</p></div><button type="button" className="cx-wh-primary" onClick={()=>ask(search)}><Bot size={20}/>Ask AI</button><a href="/contact">Contact Us</a></section>
+ </main>;
 }

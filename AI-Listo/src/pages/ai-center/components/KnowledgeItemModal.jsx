@@ -83,6 +83,7 @@ const DEFAULT_FORM = {
 
   status: "active",
   priority: 0,
+  publicWebsite: false,
 };
 
 export default function KnowledgeItemModal({
@@ -110,6 +111,7 @@ export default function KnowledgeItemModal({
       sourceType: item?.sourceType || "text",
 
       sourceUrl: item?.sourceUrl || "",
+      publicWebsite: item?.metadata?.public_website === true,
     });
   }, [open, item]);
 
@@ -154,7 +156,7 @@ export default function KnowledgeItemModal({
 
       priority: Number(form.priority || 0),
 
-      metadata: item?.metadata || {},
+      metadata: { ...(item?.metadata || {}), public_website: form.publicWebsite === true },
     });
   };
 
@@ -324,6 +326,10 @@ export default function KnowledgeItemModal({
             </label>
           </div>
 
+          <label style={{display:"flex",alignItems:"flex-start",gap:8,padding:"10px 16px",fontSize:13}}>
+            <input type="checkbox" checked={form.publicWebsite} onChange={e=>update("publicWebsite",e.target.checked)}/>
+            <span>Approve for public website and Help Center. Only enable for content safe to show to every visitor. Active items only.</span>
+          </label>
           <footer className="cx-knowledge-modal-foot">
             <div>
               {canSave ? (

@@ -2337,7 +2337,7 @@ export default function LandingMobile() {
 
           <div className="m-footer-column">
             <h4>{tr.colSupport}</h4>
-            <a href={lp("/support")}>{tr.fSupport247}</a>
+            
             <a href={lp("/help")}>{tr.fHelpCenter}</a>
             <a href={lp("/contact")}>{tr.fContact}</a>
             <a href={lp("/about")}>{tr.fAbout}</a>

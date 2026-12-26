@@ -179,6 +179,7 @@ export class GoogleCalendarService {
     teamId: string,
     event: {
       summary: string;
+      eventId?: string;
       description?: string;
       location?: string;
       startIso: string;
@@ -192,6 +193,7 @@ export class GoogleCalendarService {
     const res = await calendar.events.insert({
       calendarId: "primary",
       requestBody: {
+        ...(event.eventId ? { id: event.eventId } : {}),
         summary: event.summary,
         description: event.description,
         location: event.location,

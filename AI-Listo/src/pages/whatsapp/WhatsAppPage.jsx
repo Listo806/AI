@@ -6,6 +6,7 @@ import { useWhatsAppDashboard } from "./hooks/useWhatsAppDashboard";
 import AiCapBanner from "../../components/AiCapBanner";
 import "./WhatsApp.css";
 import "./ConversationsLayout.css";
+import "./WebsiteConversations.css";
 import { Link } from "react-router-dom";
 
 import {
@@ -305,6 +306,7 @@ export default function WhatsAppPage() {
   return (
     <div className="leads-page whatsapp-page">
       <AiCapBanner />
+      <nav className="cx-wc-tabs" aria-label="Conversation channels"><span aria-current="page">WhatsApp</span><Link to="/dashboard/website-conversations">Website &amp; support</Link></nav>
       {newConversationOpen && <NewConversationModal conversations={conversations} onClose={() => setNewConversationOpen(false)} onSent={async (phone) => { await refresh(phone); setMobileChatOpen(true); }} />}
       <div className="whatsapp-mobile-heading-row">
         <div>

@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { QRCodeSVG } from 'qrcode.react';
 import { io } from 'socket.io-client';
 import { FiSmile, FiMic } from 'react-icons/fi';
 import apiClient from '../../api/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import './WebsiteConversations.css';
 
 function normalizePhoneForMatch(phone) {
   if (!phone || typeof phone !== 'string') return '';
@@ -418,6 +419,7 @@ export default function WhatsAppQr() {
 
   return (
     <div className="crm-whatsapp-qr-shell" style={{ width: '100%', maxWidth: '900px', overflowX: 'hidden', boxSizing: 'border-box', margin: '0 auto' }}>
+      <nav className="cx-wc-tabs" aria-label="Conversation channels"><span aria-current="page">WhatsApp</span><Link to="/dashboard/website-conversations">Website &amp; support</Link></nav>
       <h1 style={{ marginBottom: '12px', fontSize: '28px', fontWeight: 700 }}>
         {t('whatsappQr.pageTitle')}
       </h1>

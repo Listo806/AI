@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
+import WebsiteAssistant from "./WebsiteAssistant";
 import i18n from "../i18n/config";
 import { localeByCode } from "../i18n/locales";
 
@@ -9,6 +10,9 @@ import { localeByCode } from "../i18n/locales";
 // src/seo/head.js, so there is a single place where they are decided.
 export default function LocaleLayout({ code }) {
   const locale = localeByCode(code);
+  const {pathname}=useLocation();
+  const publicPath=pathname.replace(/^\/(es-ec|es|pt)(?=\/|$)/, "") || "/";
+  const showAssistant=!/^\/(sign-in|sign-up|forgot-password|reset-password|checkout|checkout-business-offer|payment-success|verify-email|onboarding|trial)(\/|$)/.test(publicPath) && publicPath!=="/web-solutions/checkout";
 
   // Public pages seed their language from localStorage at mount, so this must
   // run synchronously during render (before the child page mounts), not in an
@@ -27,5 +31,5 @@ export default function LocaleLayout({ code }) {
     document.documentElement.lang = locale.htmlLang;
   }, [code, locale.htmlLang]);
 
-  return <Outlet />;
+  return <><Outlet />{showAssistant && <WebsiteAssistant />}</>;
 }

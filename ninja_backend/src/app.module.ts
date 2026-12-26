@@ -24,6 +24,7 @@ import { PlatformModule } from './platform/platform.module';
 import { VaModule } from './va/va.module';
 import { AdminModule } from './admin/admin.module';
 import { WhatsAppQrModule } from './whatsapp-qr/whatsapp-qr.module';
+import { PublicWebsiteModule } from './public-website/public-website.module';
 import { SiteAssistModule } from './site-assist/site-assist.module';
 import { VacationRentalsModule } from './vacation-rentals/vacation-rentals.module';
 import { TrialModule } from './trial/trial.module';
@@ -82,6 +83,7 @@ import { DevInboxModule } from './dev-inbox/dev-inbox.module';
     AdminModule,
     WhatsAppQrModule,
     SiteAssistModule,
+    PublicWebsiteModule,
     VacationRentalsModule,
     TrialModule,
     ScheduleModule.forRoot(),

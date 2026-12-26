@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import {openWebsiteAssistant} from "../../api/websiteAssistantApi";
 import styles from "./Support.module.css";
 import {
   Bot,
@@ -26,7 +27,6 @@ import {
 
 export default function SupportHub() {
   const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState(false);
   const issueChips = [
     ["Login & Access", Lock, "#111827"],
     ["Billing Issues", CreditCard, "#111827"],
@@ -64,13 +64,13 @@ export default function SupportHub() {
   const handleSend = (e) => {
     if (e) e.preventDefault();
     if (!query.trim()) return;
-    setNotice(true);
+    openWebsiteAssistant({source:"help_center",question:query});
   };
 
   return (
     <main className={styles.supportPage}>
       <section className={styles.supportHero}>
-        <h1 className={styles.supportBadge}><Bot />24/7 AI Assist</h1>
+        <h1 className={styles.supportBadge}><Bot />Cortexa Help</h1>
         <div className={styles.supportAiBox}>
           <form className={styles.supportAskBox} onSubmit={handleSend}>
             <Search className={styles.aiChatIcon} size={20} />
@@ -95,7 +95,6 @@ export default function SupportHub() {
               </button>
             </div>
           </form>
-          {notice && <p role="status">AI chat is not connected yet. <a href="/contact">Contact support</a> or <a href="/help">browse guides</a>.</p>}
         </div>
       </section>
 
@@ -103,7 +102,7 @@ export default function SupportHub() {
         <h2>Common issues</h2>
         <div className={styles.supportChipGrid}>
           {issueChips.map(([label, Icon, color]) => (
-            <button key={label} className={styles.supportIssueChip} onClick={() => { setQuery(label); setNotice(true); }}>
+            <button key={label} className={styles.supportIssueChip} onClick={() => { setQuery(label); openWebsiteAssistant({source:"help_center",question:label}); }}>
               <div className={styles.chipIconWrap} style={{ color: color }}>
                 <Icon size={18} />
               </div>

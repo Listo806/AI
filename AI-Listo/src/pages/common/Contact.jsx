@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   User,
   Briefcase,
@@ -22,27 +22,27 @@ import headlogoImg from "../../assets/cortexa/headlogo.png";
 import styles from "./Contact.module.css";
 import { trackEvent } from "../../utils/track";
 import { currentSiteLanguage } from "../../i18n/currentLanguage";
-import { submitContactForm } from "../../api/contact";
+import { getWebsiteVisitorToken, newWebsiteRequestId, rotateWebsiteVisitorToken, websiteTurn, openWebsiteAssistant } from "../../api/websiteAssistantApi";
 
 // Short status lines under the Send button (the rest of the page is English).
 const STATUS_TEXT = {
   en: {
     sending: "Sending...",
-    success: "Thank you! Your message has been sent. We usually reply within 24 hours.",
+    success: "Thank you! Your request was received. Our team will review it.",
     required: "Please enter your name, a valid email and a message.",
     rateLimited: "Too many messages. Please try again in a few minutes.",
     failed: "We couldn't send your message. Please try again or email support@cortexaaicrm.com.",
   },
   es: {
     sending: "Enviando...",
-    success: "¡Gracias! Tu mensaje fue enviado. Normalmente respondemos en menos de 24 horas.",
+    success: "¡Gracias! Recibimos tu solicitud. Nuestro equipo la revisará.",
     required: "Por favor ingresa tu nombre, un email válido y un mensaje.",
     rateLimited: "Demasiados mensajes. Inténtalo de nuevo en unos minutos.",
     failed: "No pudimos enviar tu mensaje. Inténtalo de nuevo o escribe a support@cortexaaicrm.com.",
   },
   pt: {
     sending: "Enviando...",
-    success: "Obrigado! Sua mensagem foi enviada. Normalmente respondemos em até 24 horas.",
+    success: "Obrigado! Recebemos sua solicitação. Nossa equipe vai analisá-la.",
     required: "Por favor informe seu nome, um email válido e uma mensagem.",
     rateLimited: "Muitas mensagens. Tente novamente em alguns minutos.",
     failed: "Não conseguimos enviar sua mensagem. Tente novamente ou escreva para support@cortexaaicrm.com.",
@@ -78,6 +78,8 @@ export default function Contact() {
     "Billing Question",
     "Sales & Partnerships",
     "Technical Issue",
+    "Setup Assistance",
+    "Website Services",
     "General Inquiry",
   ];
 
@@ -89,6 +91,7 @@ export default function Contact() {
   };
 
   // Honeypot (hidden from people; bots fill it) + submit status.
+  const submission = useRef(null);
   const [website, setWebsite] = useState("");
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState(null); // { type: "success" | "error", text }
@@ -110,19 +113,23 @@ export default function Contact() {
 
     setSending(true);
     setStatus(null);
-    const { ok, status: httpStatus } = await submitContactForm({
-      name: fullName,
-      email,
-      company: formData.company.trim(),
-      topic: formData.reason,
-      message,
-      language,
-      pagePath: window.location.pathname,
-      website,
-    });
+    const payload = {
+      action: "contact", source: "contact", name: fullName, email,
+      type: formData.reason,
+      description: message + (formData.company.trim() ? "\nCompany: " + formData.company.trim() : ""),
+      honeypot: website,
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (submission.current?.fingerprint !== fingerprint) submission.current = {fingerprint, requestId: newWebsiteRequestId(), visitorToken: getWebsiteVisitorToken("contact")};
+    let ok = false, httpStatus = 0;
+    try {
+      const result = await websiteTurn({...payload, requestId: submission.current.requestId, visitorToken: submission.current.visitorToken});
+      ok = !!result.ok;
+    } catch (error) { httpStatus = error.status || 0; }
     setSending(false);
 
     if (ok) {
+      submission.current = null; rotateWebsiteVisitorToken("contact");
       trackEvent("contact_request", {
         method: "form",
         page_path: window.location.pathname,
@@ -145,7 +152,7 @@ export default function Contact() {
         <section className={styles.hero}>
           <div className={styles.heroRow}>
             <h1 className={styles.title}><Headphones />Contact Support</h1>
-            <a href="/support" className={styles.aiSupportTopLink}><Bot size={30}/><span><strong>AI Support Assistant</strong><small>Available 24/7</small></span><ChevronRight /></a>
+            <button type="button" onClick={()=>openWebsiteAssistant({source:"website"})} className={styles.aiSupportTopLink}><Bot size={30}/><span><strong>Ask AI</strong></span><ChevronRight /></button>
           </div>
           <p className={styles.subtitle}>Our team is available <strong>24/7</strong> to support your success.</p>
         </section>

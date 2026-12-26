@@ -101,16 +101,16 @@ export class AiAssistantService {
   /**
    * Chat with AI assistant
    */
-  async chat(dto: ChatRequestDto): Promise<{ message: string; usage?: any }> {
+  async chat(dto: ChatRequestDto, timeoutMs?: number): Promise<{ message: string; usage?: any }> {
     if (!this.isConfigured || !this.axiosInstance) {
       throw new BadRequestException('AI Assistant service is not configured');
     }
 
     try {
       if (this.provider === 'openai') {
-        return await this.chatWithOpenAI(dto);
+        return await this.chatWithOpenAI(dto, timeoutMs);
       } else if (this.provider === 'anthropic') {
-        return await this.chatWithAnthropic(dto);
+        return await this.chatWithAnthropic(dto, timeoutMs);
       } else {
         throw new BadRequestException(`Unsupported AI provider: ${this.provider}`);
       }
@@ -377,7 +377,7 @@ Return as JSON array: [{"propertyIndex": 1, "matchScore": 8, "matchReasons": ["r
   /**
    * Chat with OpenAI
    */
-  private async chatWithOpenAI(dto: ChatRequestDto): Promise<{ message: string; usage?: any }> {
+  private async chatWithOpenAI(dto: ChatRequestDto, timeoutMs?: number): Promise<{ message: string; usage?: any }> {
     if (!this.axiosInstance) throw new BadRequestException('AI service not configured');
 
     const response = await this.axiosInstance.post('/chat/completions', {
@@ -388,7 +388,7 @@ Return as JSON array: [{"propertyIndex": 1, "matchScore": 8, "matchReasons": ["r
       })),
       temperature: 0.7,
       max_tokens: 2000, // Milestone 6: 2,000 tokens/request cap
-    });
+    }, timeoutMs ? { timeout: timeoutMs } : undefined);
 
     return {
       message: response.data.choices[0]?.message?.content || 'No response',
@@ -399,7 +399,7 @@ Return as JSON array: [{"propertyIndex": 1, "matchScore": 8, "matchReasons": ["r
   /**
    * Chat with Anthropic
    */
-  private async chatWithAnthropic(dto: ChatRequestDto): Promise<{ message: string; usage?: any }> {
+  private async chatWithAnthropic(dto: ChatRequestDto, timeoutMs?: number): Promise<{ message: string; usage?: any }> {
     if (!this.axiosInstance) throw new BadRequestException('AI service not configured');
 
     // Convert messages format for Anthropic
@@ -414,7 +414,7 @@ Return as JSON array: [{"propertyIndex": 1, "matchScore": 8, "matchReasons": ["r
         role: msg.role === 'assistant' ? 'assistant' : 'user',
         content: msg.content,
       })),
-    });
+    }, timeoutMs ? { timeout: timeoutMs } : undefined);
 
     return {
       message: response.data.content[0]?.text || 'No response',
