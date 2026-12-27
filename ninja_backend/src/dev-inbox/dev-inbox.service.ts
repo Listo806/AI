@@ -51,7 +51,7 @@ export class DevInboxService {
     return rows[0];
   }
   async list(a: InboxActor) {
-    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.is_quick,c.direct_recipient_id AS recipient_id,d.email AS recipient_email,
+    const { rows }=await this.db.query(`SELECT c.id,c.name,c.created_at,c.visibility,c.is_quick,c.admin_id,c.direct_recipient_id AS recipient_id,d.email AS recipient_email,
       CASE WHEN c.visibility='direct' THEN COALESCE(d.active AND EXISTS(
         SELECT 1 FROM dev_inbox_members dm WHERE dm.conversation_id=c.id AND dm.account_id=c.direct_recipient_id),false) ELSE NULL END AS recipient_active,
       CASE WHEN m.body='' THEN 'Attachment' ELSE m.body END AS last_message,m.created_at AS last_at,
@@ -69,6 +69,47 @@ export class DevInboxService {
     this.admin(a);
     const {rows}=await this.db.query(`SELECT d.id,d.email FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')} ORDER BY d.email`,[a.id]);
     return rows;
+  }
+  // The reciprocal contact list is derived only from accepted grants, not
+  // pending invitations or arbitrary CRM users. Admins cannot see contacts
+  // belonging solely to another Admin; developers see only authorized owners.
+  private peerQuery(a:InboxActor, profiles:boolean) {
+    const fields=profiles?',d.display_name AS name,d.email,d.avatar_url':'';
+    if(a.kind==='admin')return `SELECT d.id,'dev' AS kind${fields}
+      FROM dev_inbox_accounts d WHERE d.active AND ${eligibleGrant('d','$1')}`;
+    return `SELECT u.id,'admin' AS kind${profiles?',u.name,u.email,u.avatar_url':''}
+      FROM users u JOIN internal_user_access ia ON ia.user_id=u.id
+      JOIN dev_inbox_accounts d ON d.id=$1 AND d.active
+      WHERE ia.status='active' AND ia.internal_role IN ('admin','super_admin')
+        AND u.is_active IS NOT FALSE AND ${eligibleGrant('d','u.id')}`;
+  }
+  async contacts(a:InboxActor) {
+    const {rows}=await this.db.query(`${this.peerQuery(a,true)} ORDER BY email,id`,[a.id]);
+    return rows;
+  }
+  async presence(a:InboxActor,rawView:unknown,rawState:unknown,authorization:string) {
+    if(typeof rawView!=='string'||!UUID.test(rawView)||(rawState!=='open'&&rawState!=='close'))
+      throw new BadRequestException('Invalid presence view');
+    const hash=a.kind==='dev'?digest(authorization.replace(/^Bearer /i,'')):null;
+    const closed=rawState==='close';
+    // Lease expires even if the machine loses connectivity. A close tombstone
+    // prevents a delayed heartbeat from reopening the same browser view.
+    await this.db.query(`DELETE FROM dev_inbox_presence WHERE expires_at < now()-interval '1 minute'`);
+    await this.db.query(`INSERT INTO dev_inbox_presence(actor_kind,actor_id,view_id,dev_session_hash,expires_at,closed)
+      VALUES($1,$2,$3,$4,now()+interval '25 seconds',$5)
+      ON CONFLICT(actor_kind,actor_id,view_id) DO UPDATE SET
+        closed=EXCLUDED.closed,expires_at=EXCLUDED.expires_at
+      WHERE NOT dev_inbox_presence.closed
+        AND dev_inbox_presence.dev_session_hash IS NOT DISTINCT FROM EXCLUDED.dev_session_hash`,
+      [a.kind,a.id,rawView,hash,closed]);
+    if(closed)return {ok:true};
+    const {rows}=await this.db.query(`SELECT peer.id,peer.kind,EXISTS(
+      SELECT 1 FROM dev_inbox_presence p WHERE p.actor_kind=peer.kind
+        AND p.actor_id=peer.id AND NOT p.closed AND p.expires_at>now()
+        AND (p.actor_kind='admin' OR EXISTS(SELECT 1 FROM dev_inbox_sessions s
+          WHERE s.token_hash=p.dev_session_hash AND s.account_id=p.actor_id AND s.expires_at>now()))
+      ) AS online FROM (${this.peerQuery(a,false)}) peer ORDER BY peer.id`,[a.id]);
+    return {peers:rows};
   }
   async create(a: InboxActor, name: unknown, rawRecipient?:unknown, rawVisibility:unknown='direct', quick=false) {
     this.admin(a);const title=clean(name,150);

@@ -344,3 +344,147 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
  .di-root .di-quick-to{font-size:15px}
  .di-root .di-chat-actions .di-text-button{font-size:12px}
 }
+
+/* v5 — Dev Inbox three-pane workspace. Preserve the global CRM gutter/title
+   and keep message, contact, note and conversation scrolling independent. */
+.di-root[data-di-tab]{container-type:inline-size;gap:16px}
+.di-root .di-workspace{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.45fr) minmax(0,1fr);
+  flex:1 1 0;min-height:0;min-width:0;overflow:hidden;
+  background:#fff;border:1px solid var(--di-line);border-radius:0;
+}
+.di-root .di-people,.di-root .di-right,.di-root .di-center{
+  display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+}
+.di-root .di-people{padding:12px 10px 10px;border-right:1px solid var(--di-line)}
+.di-root .di-right{padding:0 12px 12px;border-left:1px solid var(--di-line)}
+.di-root .di-side-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:5px;
+  padding:0 5px 12px;border-bottom:1px solid var(--di-line);flex:none;
+}
+.di-root .di-side-heading h2{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.4px}
+.di-root .di-people-list{flex:1 1 0;min-height:0;overflow:auto;padding-top:12px;scrollbar-width:thin;overscroll-behavior:contain}
+.di-root .di-person{
+  display:flex;align-items:center;gap:10px;text-align:left;width:100%;
+  border:0;border-radius:9px;padding:9px 8px;margin-bottom:4px;
+  background:#fff;color:var(--di-ink);min-width:0;
+}
+.di-root .di-person:hover,.di-root .di-saved-note:hover{background:#f3f7ff}
+.di-root .di-person.is-selected,.di-root .di-saved-note.is-selected{background:#e1ecfb}
+.di-peer-avatar{
+  display:grid;place-items:center;border-radius:50%;overflow:hidden;flex:none;
+  width:clamp(36px,4cqw,58px);height:clamp(36px,4cqw,58px);
+  background:#e2ebfc;color:#124dc7;font-size:18px;font-weight:650;
+}
+.di-peer-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.di-person-details{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.di-person-name{display:flex;align-items:center;gap:7px;min-width:0}
+.di-person-name strong{font-size:16px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.di-person-email{font-size:12px;line-height:1.4;overflow-wrap:anywhere;color:var(--di-ink)}
+.di-presence-dot{width:10px;height:10px;flex:none;display:inline-block;border-radius:50%;background:#a4aab5}
+.di-presence-dot.is-online{background:#12884b}
+.di-root .di-center>.di-panel{
+  width:100%;flex:1 1 0;min-width:0;min-height:0!important;height:auto;
+  border:0;border-radius:0;box-shadow:none;overflow:hidden;padding:14px 18px 14px;
+}
+.di-root .di-center>.di-chat{display:flex;flex-direction:column}
+.di-root .di-center .di-chat-heading{padding:0 4px 13px;min-height:43px;align-items:center}
+.di-root .di-center .di-chat-heading h2{font-size:22px;line-height:1.25}
+.di-root .di-center .di-chat-identity{align-items:center;gap:7px 10px}
+.di-root .di-center .di-chat-identity .di-presence-dot{width:12px;height:12px}
+.di-root .di-center .di-chat-recipient{font-size:12px}
+.di-root .di-center .di-thread{padding-top:10px}
+.di-root .di-center .di-compose{padding:5px 7px;border-color:var(--di-line)}
+.di-root .di-center .di-compose .di-btn{min-height:40px}
+.di-root .di-side-tabs{display:flex;flex:none;gap:0;border-bottom:1px solid var(--di-line)}
+.di-root .di-side-tabs button{
+  flex:1 1 0;min-width:0;border:0;border-bottom:4px solid transparent;
+  background:#fff;color:var(--di-ink);padding:13px 3px 10px;
+  font-size:clamp(12px,1.18cqw,16px);font-weight:600;white-space:nowrap;
+}
+.di-root .di-side-tabs button.active{border-bottom-color:var(--di-primary);color:var(--di-primary)}
+.di-root .di-side-tabs button:hover{background:#f6f9ff}
+.di-root .di-side-content{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.di-root .di-side-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:5px;padding:9px 0}
+.di-root .di-side-actions .di-btn{min-height:34px;padding:6px 10px;font-size:13px!important;flex:0 1 auto}
+.di-root .di-side-actions .di-conversation-search{padding:5px}
+.di-root .di-side-actions .di-thread-search{flex:1 1 100%;order:3;min-width:0;max-width:none;margin:0;min-height:34px;padding:2px 7px;font-size:12px}
+.di-root .di-side-actions .di-thread-search input{font-size:12px}
+.di-root .di-side-actions .di-thread-search .di-icon{padding:3px}
+.di-root .di-right .di-conversation{display:flex;align-items:flex-start;gap:5px;padding:8px 0;min-height:60px}
+.di-root .di-right .di-conversation.is-selected{background:#f4f8ff}
+.di-root .di-right .di-conversation-open{flex:1 1 0;width:auto;min-width:0;align-items:flex-start;padding:0;gap:0}
+.di-root .di-right .di-conversation-text{gap:2px}
+.di-root .di-right .di-conversation-text strong{display:flex;align-items:center;gap:4px;font-size:14px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
+.di-root .di-right .di-conversation-recipient{font-size:12px;line-height:1.4;color:var(--di-ink);font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.di-root .di-right .di-conversation-text>span{font-size:12px;line-height:1.4;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.di-root .di-thread-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.di-root .di-thread-meta time{font-size:12px;line-height:1.35;white-space:nowrap}
+.di-root .di-right .di-conversation-delete{position:static;transform:none;width:26px;height:26px;padding:4px;z-index:auto}
+.di-root .di-right .di-pinned-updates{margin-top:20px;padding:0;border:0}
+.di-root .di-right .di-pinned-updates h2{font-size:18px;margin:0 0 8px;padding:0 0 9px;border-bottom:1px solid var(--di-line)}
+.di-root .di-right .di-pinned-grid{display:flex;flex-direction:column;gap:0}
+.di-root .di-right .di-pinned-grid>.di-result{background:transparent;align-items:flex-start;border:0;border-bottom:1px solid var(--di-line);border-radius:0;padding:9px 0;gap:8px}
+.di-root .di-right .di-result:hover{background:#f5f8ff}
+.di-root .di-right .di-result-text strong,.di-root .di-result-text>span{white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.4}
+.di-root .di-right .di-result-text strong{font-size:14px;line-height:1.3;font-weight:650}
+.di-root .di-side-empty{color:var(--di-muted);font-size:12px;line-height:1.45;margin:0;padding:10px 4px;text-align:left}
+.di-root .di-right .di-saved-heading{padding:13px 3px 8px;border:0}
+.di-root .di-right .di-saved-heading h2{font-size:18px}
+.di-root .di-saved-list{display:flex;flex-direction:column;gap:0}
+.di-root .di-saved-note{
+  width:100%;border:0;border-bottom:1px solid var(--di-line);background:#fff;
+  padding:10px 8px;text-align:left;color:var(--di-ink);font-size:14px;line-height:1.4;overflow-wrap:anywhere;
+}
+.di-root .di-saved-note.is-selected{border-radius:8px;border-color:transparent;font-weight:650}
+.di-root .di-center>.di-notes{gap:0}
+.di-root .di-center .di-note-toolbar{
+  flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;
+  min-height:43px;border-bottom:1px solid var(--di-line);padding:0 3px 10px;margin:0;
+}
+.di-root .di-note-name{
+  flex:1 1 120px;min-width:0;width:0;padding:3px 0;border:0!important;border-radius:0;
+  background:transparent!important;color:var(--di-ink);box-shadow:none!important;
+  font-size:20px!important;font-weight:650;line-height:1.3;text-align:left;
+}
+.di-root .di-note-name:focus-visible{outline:2px solid var(--di-primary)!important;outline-offset:2px}
+.di-root .di-center .di-note-right{flex:none;gap:8px}
+.di-root .di-center .di-note-right .di-trash{color:var(--di-ink)}
+.di-root .di-center .di-note-right .di-trash:not(:disabled):hover{color:#b91c1c}
+.di-root .di-center .di-note-right .di-btn{min-height:38px;padding:8px 13px;font-size:14px!important}
+.di-root .di-center .di-note-editor-shell{flex:1 1 0;min-height:0;border:0!important;border-radius:0;box-shadow:none;overflow:hidden}
+.di-root .di-center .di-note-body.di-rich-note{padding:13px 6px;min-height:0;font-size:16px!important}
+.di-root .di-center .di-note-footer{padding:8px 5px 0}
+@container (max-width:1050px){
+  .di-root .di-workspace{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)}
+  .di-root .di-people{padding-inline:7px}
+  .di-root .di-right{padding-inline:8px}
+  .di-root .di-center>.di-panel{padding-inline:12px}
+  .di-root .di-person{gap:7px;padding:8px 5px}
+  .di-person-name strong{font-size:14px}
+  .di-root .di-side-heading h2{font-size:19px}
+  .di-root .di-center .di-note-right{gap:4px}
+  .di-root .di-center .di-note-right .di-icon{padding:4px}
+}
+@container (max-width:820px){
+  .di-root .di-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(140px,auto) minmax(360px,1fr);overflow:auto;overscroll-behavior:contain}
+  .di-root .di-people{grid-column:1;grid-row:1;max-height:240px;border-right:1px solid var(--di-line);border-bottom:1px solid var(--di-line)}
+  .di-root .di-right{grid-column:2;grid-row:1;max-height:240px;border-left:0;border-bottom:1px solid var(--di-line)}
+  .di-root .di-center{grid-column:1/-1;grid-row:2}
+  .di-root .di-side-tabs button{font-size:12px;padding:10px 2px 7px}
+  .di-root .di-side-actions .di-btn{font-size:12px!important}
+  .di-root .di-center .di-note-toolbar{gap:5px}
+  .di-root .di-center .di-note-name{font-size:17px!important}
+}
+@container (max-width:390px){
+  .di-root .di-workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:140px 200px minmax(380px,1fr)}
+  .di-root .di-people{grid-column:1;grid-row:1;border-right:0}
+  .di-root .di-right{grid-column:1;grid-row:2}
+  .di-root .di-center{grid-column:1;grid-row:3}
+  .di-root .di-center>.di-panel{padding:9px}
+  .di-root .di-side-actions{justify-content:flex-start}
+}
+
+.di-modal .di-carry-draft{display:flex;align-items:flex-start;gap:8px;line-height:1.4;color:var(--di-ink)}
+.di-modal .di-carry-draft input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--di-primary)}
+.di-root .di-file-icon{font-size:12px}

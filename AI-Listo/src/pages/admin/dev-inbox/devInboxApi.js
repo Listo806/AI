@@ -47,20 +47,20 @@ async function refreshAdmin(expectedAdminId,failedAccess) {
   return pending.promise;
 }
 
-export async function inboxRequest(mode, path, { method = 'GET', body, signal, binary = false, expectedAdminId } = {}) {
+export async function inboxRequest(mode, path, { method = 'GET', body, signal, binary = false, expectedAdminId, keepalive = false } = {}) {
   const isPublic = mode === 'public';
   const make = token => {
     const headers = token ? { Authorization: 'Bearer ' + token } : {};
     if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
     return fetch(base() + '/dev-inbox' + path, {
       method, headers, body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
-      cache: 'no-store', signal, credentials: 'omit',
+      cache: 'no-store', signal, credentials: 'omit', keepalive,
     });
   };
   const token=isPublic?null:mode==='admin'?adminToken(expectedAdminId):getDevToken();
   let res=await make(token);
   if(mode==='admin')adminToken(expectedAdminId);
-  if(mode==='admin'&&res.status===401&&!signal?.aborted){
+  if(mode==='admin'&&res.status===401&&!signal?.aborted&&!keepalive){
     try {
       await refreshAdmin(expectedAdminId,token);
       res=await make(adminToken(expectedAdminId));

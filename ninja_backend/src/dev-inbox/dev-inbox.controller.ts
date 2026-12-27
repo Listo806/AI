@@ -22,6 +22,12 @@ export class DevInboxController {
   me(@Req() r:InboxRequest) {return r.inboxActor;}
   @Post('logout')
   logout(@Req() r:InboxRequest,@Headers('authorization') token:string) {return this.service.logout(r.inboxActor,token);}
+  @Get('contacts') @Header('Cache-Control','no-store')
+  contacts(@Req() r:InboxRequest) {return this.service.contacts(r.inboxActor);}
+  @Post('presence') @Header('Cache-Control','no-store')
+  presence(@Req() r:InboxRequest,@Headers('authorization') authorization:string,@Body('view_id') view:unknown,@Body('state') state:unknown) {
+    return this.service.presence(r.inboxActor,view,state,authorization);
+  }
   @Get('conversations') @Header('Cache-Control','no-store')
   list(@Req() r:InboxRequest) {return this.service.list(r.inboxActor);}
   @Post('conversations')
