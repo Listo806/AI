@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { PayPalService } from './paypal.service';
+import { recordPaddleFirstPayment, recordPayPalFirstPayment } from '../taboola/taboola.service';
 import { PaddleService } from './paddle.service';
 import { PlatformMailerService } from '../platform-mail/platform-mailer.service';
 import { normalizePlanId, getPlan } from '../plans/plan-config';
@@ -681,6 +682,12 @@ export class PaymentsService {
       );
     }
 
+    // The signature was verified by PaddleController. Only the base-plan
+    // branch reaches here; add-ons/one-time packs return before this point.
+    // Claim before the webhook idempotency record so a DB error can be retried.
+    if (matched && eventType === 'transaction.completed' && process.env.PADDLE_ENVIRONMENT === 'production') {
+      await this.db.transaction(client => recordPaddleFirstPayment(client,data,'production'));
+    }
     await this.db.query(
       `INSERT INTO webhook_events (provider, event_id, event_type, payload)
        VALUES ('paddle', $1, $2, $3::jsonb)
@@ -1577,6 +1584,13 @@ export class PaymentsService {
       );
     }
 
+    // The PayPal controller has verified the webhook signature. Check the
+    // regular cycle and actual payment against the live provider, never the
+    // subscription activation or browser redirect. Skip sandbox entirely.
+    if (matched && eventType === 'PAYMENT.SALE.COMPLETED' && subId && process.env.PAYPAL_MODE === 'live') {
+      const subscription = await this.paypalService.getSubscription(subId);
+      await this.db.transaction(client => recordPayPalFirstPayment(client,resource,subscription,'live'));
+    }
     // Record only after successful processing so a mid-way failure can retry.
     await this.db.query(
       `INSERT INTO webhook_events (provider, event_id, event_type, payload)

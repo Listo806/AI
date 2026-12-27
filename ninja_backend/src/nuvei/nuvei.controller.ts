@@ -155,6 +155,7 @@ export class NuveiController {
       termUrl: body?.termUrl,
       testScenario: body?.testScenario,
       gaClientId: body?.gaClientId,
+      taboolaClickId: body?.taboolaClickId,
     });
   }
 

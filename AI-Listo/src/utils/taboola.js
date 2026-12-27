@@ -1,13 +1,19 @@
 const KEY = 'cortexa_taboola_click';
+const CORTEXA_HOSTS = ['www.cortexaaicrm.com','cortexaaicrm.com'];
+function validClick(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_.~:+\/-]{1,512}$/.test(value) && value !== 'click_id' && !/^TEST_/i.test(value);
+}
 export function captureTaboolaClick() {
   try {
-    if (!['www.cortexaaicrm.com','cortexaaicrm.com'].includes(window.location.hostname)) return;
-    const click = new URLSearchParams(window.location.search).get('taboola_click_id');
-    if (click && /^[A-Za-z0-9_.~:+\/-]{1,512}$/.test(click) && click !== 'click_id') localStorage.setItem(KEY, click);
+    if (!CORTEXA_HOSTS.includes(window.location.hostname)) return;
+    const params = new URLSearchParams(window.location.search);
+    // Support Taboola's default tblci as well as Cortexa's existing custom macro.
+    const click = [params.get('taboola_click_id'),params.get('tblci')].find(validClick);
+    if (click) localStorage.setItem(KEY, click);
   } catch { /* storage unavailable */ }
 }
 export function getTaboolaClick() {
-  if (!['www.cortexaaicrm.com','cortexaaicrm.com'].includes(window.location.hostname)) return undefined;
+  if (!CORTEXA_HOSTS.includes(window.location.hostname)) return undefined;
   captureTaboolaClick();
-  try { return localStorage.getItem(KEY) || undefined; } catch { return undefined; }
+  try { const click=localStorage.getItem(KEY);return validClick(click)?click:undefined; } catch { return undefined; }
 }

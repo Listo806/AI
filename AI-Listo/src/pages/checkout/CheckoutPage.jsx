@@ -532,6 +532,7 @@ function ExistingCheckoutPage() {
         // GA4 client id of this browser, so the server-side
         // payment_confirmed_backend event joins this visitor's GA4 session.
         gaClientId: getGaClientId() || undefined,
+        taboolaClickId: getTaboolaClick(),
         ...(testScenario ? { testScenario } : {}),
       });
       // Remember which subscription this tab is paying for, so the 3DS /

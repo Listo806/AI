@@ -25,16 +25,9 @@ export class DatafastActivationService {
       if (!plan || Number(plan.seat_limit)!==Number(order.quoted_seat_limit)) throw new ConflictException('Plan requires reconciliation');
       const active = await client.query("SELECT id FROM subscriptions WHERE team_id=$1 AND status IN ('active','trialing','past_due','unpaid','incomplete') FOR UPDATE",[team.id]);
       if (active.rows.length) throw new ConflictException('Existing subscription requires reconciliation');
-      // Check prior paid history before inserting this payment. Same user lock as bank approval.
-      const prior = (await client.query(`SELECT (
-        EXISTS(SELECT 1 FROM cortexa_ec_bank_transfers WHERE user_id=$1 AND offer_type='regular' AND status='verified' AND amount_cents>0 AND billing_period IN ('monthly','annual')) OR
-        EXISTS(SELECT 1 FROM nuvei_transactions n WHERE n.user_id=$1 AND n.amount>0 AND n.status IN ('success','refunded','partially_refunded') AND (n.kind='recurring' OR (n.kind='activation' AND EXISTS(SELECT 1 FROM nuvei_subscriptions ns WHERE ns.id=n.subscription_id AND ns.plan_key IN ('solo-paid','ecommerce'))))) OR
-        EXISTS(SELECT 1 FROM payments p JOIN subscriptions s ON s.id=p.subscription_id JOIN teams t ON t.id=s.team_id WHERE t.owner_id=$1 AND p.amount>0 AND p.status IN ('succeeded','refunded')) OR
-        EXISTS(SELECT 1 FROM taboola_conversion_events WHERE customer_id=$1 AND event_name='first_paid_subscription')
-      ) AS paid`,[userId])).rows[0].paid;
       const sub = await writeDatafastSubscription(client,userId,order,team.id,plan.id);
       await client.query("UPDATE datafast_checkout_orders SET status='activated',subscription_id=$2,updated_at=now() WHERE id=$1",[order.id,sub.subscriptionId]);
-      if (!prior) await recordDatafastFirstPayment(client, userId, order.id);
+      await recordDatafastFirstPayment(client, userId, order.id);
       return {subscriptionId:sub.subscriptionId,alreadyProcessed:false};
     });
   }

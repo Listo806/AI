@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { recordNuveiFirstPayment, validTaboolaClick } from '../taboola/taboola.service';
 import * as crypto from 'crypto';
 import type { PoolClient } from 'pg';
 import { ConfigService } from '../config/config.service';
@@ -1030,6 +1031,7 @@ export class NuveiService {
     termUrl?: string; // where the browser lands after a 3DS challenge
     testScenario?: string; // STAGING ONLY: '3ds_challenge' | '3ds_frictionless'
     gaClientId?: string; // the browser's GA4 client id (analytics only)
+    taboolaClickId?: unknown; // attribution only; never determines payment eligibility
   }): Promise<{
     status: SubStatus;
     subscriptionId: string;
@@ -1150,8 +1152,8 @@ export class NuveiService {
       `INSERT INTO nuvei_subscriptions
          (user_id, team_id, email, plan_key, product_key, provision_plan, status,
           activation_amount, monthly_amount, billing_cycle, card_id, dev_reference,
-          consent_at, consent_ip, return_url, acquisition)
-       VALUES ($1,$2,$3,$4,$5,$6,'pending_activation',$7,$8,$14,$9,$10,NOW(),$11,$12,$13)
+          consent_at, consent_ip, return_url, acquisition, taboola_click_id)
+       VALUES ($1,$2,$3,$4,$5,$6,'pending_activation',$7,$8,$14,$9,$10,NOW(),$11,$12,$13,COALESCE((SELECT taboola_click_id FROM users WHERE id=$1),$15))
        RETURNING id`,
       [
         input.userId,
@@ -1173,6 +1175,7 @@ export class NuveiService {
           ga_client_id: cleanGaClientId(input.gaClientId),
         }),
         billingCycle,
+        validTaboolaClick(input.taboolaClickId),
       ],
     );
       subscriptionId = subRows[0].id;
@@ -1544,15 +1547,20 @@ export class NuveiService {
       const now = new Date();
       const { rows: cycleRows } = await this.db.query(`SELECT billing_cycle FROM nuvei_subscriptions WHERE id=$1`, [subscriptionId]);
       const next = this.addMonths(now, cycleRows[0]?.billing_cycle === 'annual' ? 12 : 1);
-      const { rows } = await this.db.query(
-        `UPDATE nuvei_subscriptions
-            SET status='active', trial_end=NULL, next_billing_date=$2,
-                last_charge_at=NOW(), updated_at=NOW()
-          WHERE id=$1 AND status IN ('pending_activation','payment_failed')
-          RETURNING user_id,email`,
-        [subscriptionId, next],
-      );
-      const sub = rows[0];
+      const sub = await this.db.transaction(async client => {
+        await client.query(`SELECT u.id FROM users u JOIN nuvei_subscriptions s ON s.user_id=u.id WHERE s.id=$1 FOR UPDATE OF u`,[subscriptionId]);
+        const {rows} = await client.query(
+          `UPDATE nuvei_subscriptions
+              SET status='active', trial_end=NULL, next_billing_date=$2,
+                  last_charge_at=NOW(), updated_at=NOW()
+            WHERE id=$1 AND status IN ('pending_activation','payment_failed')
+            RETURNING user_id,email`,
+          [subscriptionId, next],
+        );
+        const accepted=rows[0];
+        if(accepted) await recordNuveiFirstPayment(client,accepted.user_id,subscriptionId,String(tx?.id||''),'activation',this.client.environment(),tx?.amount);
+        return accepted;
+      });
       if (!sub) return;
       await this.provisionAccount({ userId: sub.user_id, subscriptionId, plan: 'ecommerce', paymentStatus: 'active', trialEnd: null });
       await this.sendConfirmation({
@@ -1569,6 +1577,7 @@ export class NuveiService {
     }
 
     await this.db.transaction(async (client) => {
+      await client.query(`SELECT u.id FROM users u JOIN nuvei_subscriptions s ON s.user_id=u.id WHERE s.id=$1 FOR UPDATE OF u`,[subscriptionId]);
       const { rows } = await client.query(
         `UPDATE nuvei_subscriptions
             SET status='verification_pending',
@@ -1588,6 +1597,7 @@ export class NuveiService {
           WHERE id=$1`,
         [sub.user_id, normalizePlanId(sub.provision_plan), subscriptionId],
       );
+      if(plan.key==='solo-paid') await recordNuveiFirstPayment(client,sub.user_id,subscriptionId,String(tx?.id||''),'activation',this.client.environment(),tx?.amount);
     });
 
     if (!userId) return;
@@ -2227,12 +2237,18 @@ export class NuveiService {
     const base = scheduled.getTime() < Date.now() - 15 * 24 * 60 * 60 * 1000 ? new Date() : scheduled;
     const { rows: cycleRows } = await this.db.query(`SELECT billing_cycle FROM nuvei_subscriptions WHERE id=$1`, [sub.id]);
     const next = this.addMonths(base, cycleRows[0]?.billing_cycle === 'annual' ? 12 : 1);
-    const { rowCount } = await this.db.query(
-      `UPDATE nuvei_subscriptions
-         SET status = 'active', next_billing_date = $2, last_charge_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND status IN ('trialing','active','past_due','suspended')`,
-      [sub.id, next],
-    );
+    const rowCount = await this.db.transaction(async client => {
+      await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[sub.user_id]);
+      const result = await client.query(
+        `UPDATE nuvei_subscriptions
+           SET status = 'active', next_billing_date = $2, last_charge_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND status IN ('trialing','active','past_due','suspended')`,
+        [sub.id, next],
+      );
+      if(result.rowCount && plan.key!=='listoqasa')
+        await recordNuveiFirstPayment(client,sub.user_id,sub.id,String(tx?.id||''),'recurring',this.client.environment(),tx?.amount);
+      return result.rowCount;
+    });
     if (!rowCount) {
       // The subscription ended (canceled / refunded) while this charge was in
       // flight: the money must go back, never a resurrected subscription.
