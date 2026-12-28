@@ -1,12 +1,12 @@
 import React from "react";
 import NewConversationModal from "./NewConversationModal";
+import ConversationChannelMenu from "./ConversationChannelMenu";
 import { useTranslation } from "react-i18next";
 import { QRCodeCanvas } from "qrcode.react";
 import { useWhatsAppDashboard } from "./hooks/useWhatsAppDashboard";
 import AiCapBanner from "../../components/AiCapBanner";
 import "./WhatsApp.css";
 import "./ConversationsLayout.css";
-import "./WebsiteConversations.css";
 import { Link } from "react-router-dom";
 
 import {
@@ -306,7 +306,6 @@ export default function WhatsAppPage() {
   return (
     <div className="leads-page whatsapp-page">
       <AiCapBanner />
-      <nav className="cx-wc-tabs" aria-label="Conversation channels"><span aria-current="page">WhatsApp</span><Link to="/dashboard/website-conversations">Website &amp; support</Link></nav>
       {newConversationOpen && <NewConversationModal conversations={conversations} onClose={() => setNewConversationOpen(false)} onSent={async (phone) => { await refresh(phone); setMobileChatOpen(true); }} />}
       <div className="whatsapp-mobile-heading-row">
         <div>
@@ -454,6 +453,8 @@ export default function WhatsAppPage() {
               </button>
             )}
           </div>
+
+          <div className="cv-mobile-channel"><ConversationChannelMenu channel="whatsapp" /></div>
 
           <div className="whatsapp-mobile-conversation-list">
             {filteredConversations.length ? (
@@ -862,10 +863,6 @@ export default function WhatsAppPage() {
 
       <div className="whatsapp-desktop-heading-row cv-heading">
         <h1>{t("whatsapp.conversationsTitle")}</h1>
-        <div className="cv-heading-actions">
-          <button type="button" className="cv-outline" aria-expanded={desktopFilters} onClick={() => setDesktopFilters(v => !v)}><SlidersHorizontal size={17}/> {t("common.filters", {defaultValue: "Filters"})}</button>
-          <button type="button" className="cv-primary" onClick={() => setNewConversationOpen(true)}>{t("whatsapp.newConversation", {defaultValue: "New Conversation"})}</button>
-        </div>
       </div>
 
       {requestedLeadId && dashboardLoaded && !dashboardError && !selectedConversation && (
@@ -888,7 +885,10 @@ export default function WhatsAppPage() {
           <div className="main-workspace-1">
             {/* COLUMN 1: CONVERSATIONS LIST */}
             <div className="lead-sidebar conversations-inbox-column">
-              <h2 className="cv-inbox-title">{t("whatsapp.inbox", {defaultValue: "Inbox"})}</h2>
+              <div className="cv-inbox-heading">
+                <h2 className="cv-inbox-title">{t("whatsapp.inbox", {defaultValue: "Inbox"})}</h2>
+                <button type="button" className={`cv-inbox-filter ${desktopFilters || statusFilter !== "all" || aiFilter !== "all" ? "is-active" : ""}`} aria-label={t("common.filters", {defaultValue: "Filters"})} title={t("common.filters", {defaultValue: "Filters"})} aria-expanded={desktopFilters} onClick={() => setDesktopFilters(v => !v)}><SlidersHorizontal size={17}/></button>
+              </div>
               <div className="inbox-search-bar-wrapper">
                 <Search size={16} className="search-icon" />
                 <input
@@ -909,8 +909,8 @@ export default function WhatsAppPage() {
                   </button>
                 )}
               </div>
-              <div className="cv-channel"><MessageCircle size={16}/> {t("whatsapp.channelWhatsApp")}</div>
-              {desktopFilters && <div className="cv-filter-panel"><label>{t("whatsapp.aiStatus")} <select value={aiFilter} onChange={e => setAiFilter(e.target.value)}><option value="all">{t("whatsapp.tabAll")}</option><option value="ai">AI</option><option value="human">{t("whatsapp.humanMode")}</option></select></label><button type="button" onClick={() => {setSearch(""); setStatusFilter("all"); setAiFilter("all");}}>Reset</button></div>}
+              <div className="cv-inbox-channel"><ConversationChannelMenu channel="whatsapp" /></div>
+              {desktopFilters && <div className="cv-inbox-filters"><div className="cv-filter-panel"><label>{t("whatsapp.aiStatus")} <select value={aiFilter} onChange={e => setAiFilter(e.target.value)}><option value="all">{t("whatsapp.tabAll")}</option><option value="ai">AI</option><option value="human">{t("whatsapp.humanMode")}</option></select></label><button type="button" onClick={() => {setSearch(""); setStatusFilter("all"); setAiFilter("all");}}>Reset</button></div>
               <div className="inbox-tabs-navigation">
                 <button
                   className={`tab-item ${statusFilter === "all" ? "active" : ""}`}
@@ -939,6 +939,7 @@ export default function WhatsAppPage() {
                   </span>
                 </button>
               </div>
+              </div>}
               <div className="lead-list inbox-cards-stack">
                 {filteredConversations.length ? (
                   filteredConversations
@@ -1026,26 +1027,13 @@ export default function WhatsAppPage() {
                 )}
               </div>
 
-              <div className="sidebar-footer">
-                <div className="sidebar-footer">
-                  {filteredConversations.length > visibleConversations && (
-                    <div className="sidebar-footer">
-                      <button
-                        className="view-all-btn full-width-center-btn"
-                        onClick={() =>
-                          setVisibleConversations((prev) => prev + 10)
-                        }
-                      >
-                        {t("whatsapp.loadMoreConversations")}
-                        <span style={{ marginLeft: 6 }}>
-                          ({visibleConversations}/{filteredConversations.length}
-                          )
-                        </span>
-                      </button>
-                    </div>
-                  )}
+              {filteredConversations.length > visibleConversations && (
+                <div className="cv-load-more">
+                  <button type="button" className="cv-outline" onClick={() => setVisibleConversations(prev => prev + 10)}>
+                    {t("whatsapp.loadMoreConversations")} ({visibleConversations}/{filteredConversations.length})
+                  </button>
                 </div>
-              </div>
+              )}
             </div>
 
             {/* COLUMN 2: CENTRAL CONVERSATION PANEL */}
@@ -1106,6 +1094,7 @@ export default function WhatsAppPage() {
                       ? t("whatsapp.takeOver")
                       : t("whatsapp.resumeAi")}
                   </button>
+                  <button type="button" className="cv-primary cv-new-conversation" title={t("whatsapp.newConversation", {defaultValue: "New conversation"})} aria-label={t("whatsapp.newConversation", {defaultValue: "New conversation"})} onClick={() => setNewConversationOpen(true)}><Plus size={16}/> {t("common.new", {defaultValue: "New"})}</button>
                   <button className="icon-btn-borderless" type="button" onClick={() => setShowTimelineDrawer(true)} aria-label="Conversation activity">
                     <MoreVertical size={16} />
                   </button>

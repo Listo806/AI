@@ -15,14 +15,14 @@
 /* Clear outer CRM padding only when an actual matched page is rendered.
    Workspace purchase/lock screens and loading states keep their own layout. */
 #root .crm-root .crm-main > .crm-content[data-crm-spacing]:has(> :is(
-  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.cx-wc-page,.crm-whatsapp-qr-shell,
   .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
   .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
   .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,
   .aw-page,.csw-page,.team-workspace
 )) {padding:0!important;min-width:0;}
 #root .crm-root .crm-main > .crm-content[data-crm-spacing] > :is(
-  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.cx-wc-page,.crm-whatsapp-qr-shell,
   .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
   .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
   .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,
@@ -39,7 +39,7 @@ body:not(.crm-dark) #root .crm-root .crm-main > .crm-content[data-crm-spacing] {
   background:#F6F8FC!important;
 }
 body:not(.crm-dark) #root .crm-root .crm-main > .crm-content[data-crm-spacing] > :is(
-  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.crm-whatsapp-qr-shell,
+  .dashboard-page,.cxc-page,.aiw-root-unified,.whatsapp-page,.cx-wc-page,.crm-whatsapp-qr-shell,
   .leads-reference,.contacts-mobile-v2,.contacts-desktop-v2,.pipeline-page,
   .cal-live-layout,.billing-analytics,.integrations-directory,.setup-shell,.st-page,
   .bsw-page,.sales-ws,.properties-page,.insurance-ws,.fsw-page,.cm-overview-v4,

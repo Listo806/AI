@@ -195,7 +195,7 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
 .crm-root .crm-main:has(>.di-crm-content .di-root[data-di-tab]){display:flex;flex-direction:column;height:100dvh;min-height:0!important;overflow:hidden!important}
 .crm-main:has(>.di-crm-content .di-root[data-di-tab])>.crm-header{flex:none}
 .crm-root .crm-main>.di-crm-content:has(.di-root[data-di-tab]){flex:1 1 0;min-height:0;display:flex;overflow:hidden!important;padding:0!important}
-.di-root[data-di-tab]{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0!important;height:100%;width:100%;max-width:var(--crm-page-max,1500px);margin:0 auto!important;padding:var(--crm-page-top,18px) var(--crm-page-gutter,clamp(18px,3.3vw,52px)) var(--crm-page-bottom,20px)!important;gap:16px;overflow:hidden;padding-top:0!important}
+.di-root[data-di-tab]{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0!important;height:100%;width:100%;max-width:var(--crm-page-max,1500px);margin:0 auto!important;padding:var(--crm-page-top,18px) var(--crm-page-gutter,clamp(18px,3.3vw,52px)) var(--crm-page-bottom,20px)!important;gap:16px;overflow:hidden}
 .di-root.di-standalone[data-di-tab]{height:100dvh;max-width:1500px}
 .di-root[data-di-tab] .di-header{flex:none;padding:0;min-width:0;flex-wrap:wrap}
 .di-header-tools{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
@@ -488,3 +488,51 @@ html:has(.di-root[data-di-tab]),body:has(.di-root[data-di-tab]){overflow:hidden!
 .di-modal .di-carry-draft{display:flex;align-items:flex-start;gap:8px;line-height:1.4;color:var(--di-ink)}
 .di-modal .di-carry-draft input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:var(--di-primary)}
 .di-root .di-file-icon{font-size:12px}
+
+
+/* Dev Inbox vertical-spacing correction.
+   Only the authenticated CRM Dev Inbox uses the existing top navigation row
+   for its title. The mobile header and standalone developer view retain their
+   own title and navigation. No changes to panel widths or side/bottom gutters. */
+.crm-root .crm-header .crm-dev-inbox-title { display: none; }
+
+@media (min-width: 1025px) {
+  .crm-root .crm-main > .crm-header.crm-dev-inbox-header {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    min-height: 48px;
+    padding-block: 0 !important;
+    /* Match the centered, max-width Dev Inbox workspace at all sidebar widths. */
+    padding-left: calc(max(0px, (100% - var(--crm-page-max, 1500px)) / 2) + var(--crm-page-gutter, clamp(18px, 3.3vw, 52px))) !important;
+    margin-bottom: 0 !important;
+    align-items: center;
+  }
+
+  .crm-root .crm-header.crm-dev-inbox-header .crm-dev-inbox-title {
+    display: block;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #101b3f;
+    font: inherit;
+    font-size: 28px;
+    line-height: 1.45;
+    font-weight: 650;
+    letter-spacing: -.65px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  body.crm-dark .crm-root .crm-header.crm-dev-inbox-header .crm-dev-inbox-title {
+    color: var(--text, #ffffff);
+  }
+
+  /* The title is now in the actual Language/Profile row, not a second row. */
+  .crm-main:has(> .crm-header.crm-dev-inbox-header) > .di-crm-content > .di-root > .di-header {
+    display: none;
+  }
+
+  .crm-main:has(> .crm-header.crm-dev-inbox-header) > .di-crm-content > .di-root[data-di-tab] {
+    /* Retain the approved left, right and bottom padding from the page shell. */
+    padding-top: 8px !important;
+  }
+}

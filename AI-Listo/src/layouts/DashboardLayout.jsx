@@ -262,6 +262,8 @@ export default function DashboardLayout() {
 
   useEffect(() => { setWorkspacePanelOpen(false); }, [sidebarCollapsed, location.pathname]);
   const pageTitle = getPageTitle(location.pathname);
+  const isConversationsPage = /^\/dashboard\/(?:whatsapp|website-conversations)\/?$/.test(location.pathname);
+  const isDevInboxPage = /^\/dashboard\/admin\/dev-inbox\/?$/.test(location.pathname);
 
   useEffect(() => {
     initLucideIcons();
@@ -284,7 +286,7 @@ export default function DashboardLayout() {
       />
       <div className="crm-main">
         {workspaceActivated && <div className="crm-workspace-success" role="status">Workspace activated successfully.</div>}
-        <header className="crm-header">
+        <header className={`crm-header${isDevInboxPage ? " crm-dev-inbox-header" : isConversationsPage ? " crm-conversations-header" : ""}`}>
           <div className="crm-header-left">
             <button 
               className="crm-sidebar-toggle-header"
@@ -294,6 +296,8 @@ export default function DashboardLayout() {
             >
               <i data-lucide="menu"></i>
             </button>
+            {isDevInboxPage && <h1 className="crm-dev-inbox-title">Dev Inbox</h1>}
+            {isConversationsPage && <h1 className="crm-conversations-title">{t("whatsapp.conversationsTitle", {defaultValue: "Conversations"})}</h1>}
           </div>
           <div className="crm-header-center">
             <img src={headlogoImg} className="m-logo logo-light" alt="CORTEXA" />
@@ -453,7 +457,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <main data-crm-spacing={crmSpacingPage(location.pathname)} className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''} ${location.pathname === '/dashboard/admin/dev-inbox' ? 'di-crm-content' : ''}`}>
+        <main data-crm-spacing={crmSpacingPage(location.pathname)} className={`crm-content ${location.pathname === '/dashboard' ? 'dashboard-content-dark' : ''} ${isDevInboxPage ? 'di-crm-content' : ''}`}>
           <Outlet />
         </main>
         <BottomNav

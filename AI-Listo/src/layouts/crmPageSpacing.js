@@ -8,6 +8,7 @@ export const CRM_SPACING_ROUTES = Object.freeze({
   '/dashboard/admin/customers': 'dashboard',
   '/dashboard/ai-cortexa': 'ai-agent',
   '/dashboard/whatsapp': 'conversations',
+  '/dashboard/website-conversations': 'conversations',
   '/dashboard/whatsapp-qr': 'conversations',
   '/dashboard/leads': 'leads',
   '/dashboard/contacts': 'clients',

@@ -5,3 +5,76 @@
 .cx-wc-thread{display:grid;gap:5px;text-align:left;width:100%;padding:13px;border:0;border-bottom:1px solid #e0e5ee;background:transparent;color:inherit}.cx-wc-thread.active{background:#2665e51a;border-left:3px solid #2864e8}.cx-wc-thread small,.cx-wc-thread time,.cx-wc-msg time{font-size:12px;color:var(--text-muted,#64748b)}.cx-wc-thread span{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.cx-wc-detail{display:flex;flex-direction:column;max-height:75vh}.cx-wc-detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid #dce2eb}.cx-wc-detail-head h2,.cx-wc-records h2{font-size:16px;margin:0 0 5px}.cx-wc-detail-head p{font-size:12px;margin:0;overflow-wrap:anywhere}.cx-wc-transcript{padding:14px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:12px}.cx-wc-msg{max-width:92%;border:1px solid #dce2eb;background:#2466df0c;border-radius:10px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}.cx-wc-msg.visitor{align-self:flex-start}.cx-wc-msg.assistant,.cx-wc-msg.staff{align-self:flex-end;background:#347df120}.cx-wc-msg strong{font-size:12px}.cx-wc-msg p{font-size:14px;margin:5px 0}.cx-wc-empty{display:grid;place-items:center;flex:1;padding:20px;text-align:center}.cx-wc-reply{display:grid;gap:8px;padding:12px;border-top:1px solid #dce2eb}.cx-wc-primary{background:#2864e8;border:0;border-radius:8px;padding:10px;color:#fff;display:flex;align-items:center;gap:7px;justify-content:center;justify-self:end}.cx-wc-primary:disabled,.cx-wc-page button:disabled{opacity:.6;cursor:default}.cx-wc-records{padding:14px;max-height:75vh;overflow:auto}.cx-wc-records dl{margin:10px 0 17px}.cx-wc-records dt{font-weight:650;font-size:12px;color:var(--text-muted,#64748b);margin-top:10px}.cx-wc-records dd{font-size:13px;margin:3px 0;overflow-wrap:anywhere;white-space:pre-wrap}.cx-wc-records a{color:#2864e8}.cx-wc-support,.cx-wc-verify{display:grid;gap:7px;margin:10px 0}.cx-wc-verify p,.cx-wc-verify label{font-size:12px;display:grid;gap:5px}.cx-wc-email{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:7px 0;border-bottom:1px solid #dce2eb;font-size:12px}.cx-wc-email small{width:100%;font-size:12px;overflow-wrap:anywhere}.cx-wc-error{color:#b42318;background:#fff1f1;border:1px solid #f5c7c7;padding:10px;border-radius:8px}.cx-wc-mobile-back{display:none!important}
 @media(max-width:1100px){.cx-wc-grid{grid-template-columns:minmax(220px,1fr) minmax(280px,1.5fr)}.cx-wc-records{grid-column:1/-1;max-height:none}.cx-wc-detail{max-height:72vh}}
 @media(max-width:650px){.cx-wc-grid{grid-template-columns:1fr;min-height:420px}.cx-wc-grid:not(.has-selection) .cx-wc-detail{display:none}.cx-wc-grid.has-selection .cx-wc-list{display:none}.cx-wc-detail{min-height:350px}.cx-wc-mobile-back{display:flex!important}.cx-wc-records{grid-column:auto}.cx-wc-header h1{font-size:19px}}
+
+/* Keep Website & support in the same Inbox channel selector and CRM shell.
+   Staff replies, CRM record links and verification actions are unchanged. */
+.cx-wc-page {
+  --wc-surface:#fff;
+  --wc-border:#d5dce7;
+  --wc-ink:#101a30;
+  --wc-muted:#526078;
+  --wc-selected:#e5efff;
+}
+body.crm-dark .cx-wc-page {
+  --wc-surface:#172033;
+  --wc-border:#354155;
+  --wc-ink:#f1f5f9;
+  --wc-muted:#b7c4d8;
+  --wc-selected:#243d65;
+}
+.cx-wc-page .cx-wc-list, .cx-wc-page .cx-wc-detail, .cx-wc-page .cx-wc-records {
+  background:var(--wc-surface);
+  color:var(--wc-ink);
+  border-color:var(--wc-border);
+}
+.cx-wc-inbox-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:18px 14px 16px;
+  gap:8px;
+}
+.cx-wc-inbox-heading h2 {font-size:21px;font-weight:700;margin:0;}
+.cx-wc-inbox-heading .cx-wc-refresh {
+  border:0;background:transparent;color:var(--wc-muted);
+  display:grid;place-items:center;flex-shrink:0;width:30px;height:30px;border-radius:6px;
+}
+.cx-wc-inbox-heading .cx-wc-refresh:hover {background:var(--wc-selected);}
+.cx-wc-page .cx-wc-filters {padding:0 14px 10px;gap:10px;border:0;position:relative;z-index:5;}
+.cx-wc-filters label {border:1px solid var(--wc-border);border-radius:7px;padding:0 10px;min-height:40px;color:var(--wc-muted);}
+.cx-wc-page .cx-wc-filters label input {border:0!important;box-shadow:none!important;color:var(--wc-ink);padding:6px 0;}
+.cx-wc-filters select {min-height:36px;border-color:var(--wc-border);background:var(--wc-surface);}
+.cx-wc-thread-list > p {padding:12px;color:var(--wc-muted);}
+.cx-wc-page .cx-wc-thread.active {background:var(--wc-selected);border-left:0;}
+.cx-wc-page .cx-wc-thread {border-bottom-color:var(--wc-border);}
+.cx-wc-page .cx-wc-records-empty p {color:var(--wc-muted);font-size:13px;}
+@media(min-width:1025px) {
+  .cx-wc-page > .cx-wc-grid {
+    display:grid;
+    grid-template-columns:minmax(0,24.2fr) minmax(0,50.8fr) minmax(0,25fr);
+    grid-template-rows:minmax(0,1fr);
+    flex:1 1 0;
+    min-height:0;
+    gap:0;
+    overflow:hidden;
+    background:var(--wc-surface);
+    border:1px solid var(--wc-border);
+    border-radius:10px;
+  }
+  .cx-wc-page .cx-wc-list,.cx-wc-page .cx-wc-detail,.cx-wc-page .cx-wc-records {
+    box-sizing:border-box;min-height:0;max-height:none;height:100%;border:0;border-radius:0;
+  }
+  .cx-wc-page .cx-wc-list,.cx-wc-page .cx-wc-detail {border-right:1px solid var(--wc-border);}
+  .cx-wc-page .cx-wc-list {display:flex;flex-direction:column;overflow:hidden;}
+  .cx-wc-page .cx-wc-list > :not(.cx-wc-thread-list) {flex-shrink:0;}
+  .cx-wc-page .cx-wc-thread-list {overflow:auto;min-height:0;flex:1;scrollbar-width:thin;}
+  .cx-wc-page .cx-wc-detail-head {min-height:76px;flex-wrap:wrap;flex-shrink:0;border-color:var(--wc-border);}
+  .cx-wc-page .cx-wc-detail-head h2 {font-size:19px;}
+  .cx-wc-page .cx-wc-reply {flex-shrink:0;border-color:var(--wc-border);}
+  .cx-wc-page .cx-wc-transcript {min-height:0;scrollbar-width:thin;}
+  .cx-wc-page .cx-wc-records {grid-column:auto;padding:18px 16px;scrollbar-width:thin;}
+  .cx-wc-page .cx-wc-records h2 {font-size:20px;}
+}
+@media(max-width:650px) {
+  .cx-wc-page .cx-wc-records-empty {display:none;}
+}

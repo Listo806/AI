@@ -1,0 +1,60 @@
+.cv-channel-menu {
+  --channel-bg: #fff;
+  --channel-ink: #101a30;
+  --channel-border: #cbd5e1;
+  --channel-hover: #edf3ff;
+  --channel-blue: #0755f5;
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  color: var(--channel-ink);
+  text-align: left;
+  flex-shrink: 0;
+}
+body.crm-dark .cv-channel-menu {
+  --channel-bg: #172033;
+  --channel-ink: #f1f5f9;
+  --channel-border: #536177;
+  --channel-hover: #263b52;
+  --channel-blue: #86b6ff;
+}
+.cv-channel-menu .cv-channel-trigger,
+.cv-channel-menu .cv-channel-option {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--channel-bg);
+  color: var(--channel-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.cv-channel-menu .cv-channel-trigger { border: 1px solid #94a3b8; }
+.cv-channel-menu .cv-channel-trigger[aria-expanded="true"] { border-color: var(--channel-blue); }
+.cv-channel-menu button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-channel-menu svg { flex-shrink: 0; }
+.cv-channel-options {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 2px);
+  z-index: 35;
+  box-sizing: border-box;
+  background: var(--channel-bg);
+  padding: 4px;
+  border: 1px solid var(--channel-border);
+  border-radius: 9px;
+  box-shadow: 0 8px 20px #0f172a20;
+}
+.cv-channel-menu .cv-channel-option { border: 0; min-height: 38px; font-weight: 500; }
+.cv-channel-menu .cv-channel-option:hover,
+.cv-channel-menu .cv-channel-option:focus-visible { background: var(--channel-hover); outline: none; }
+.cv-channel-menu .cv-channel-trigger:focus-visible { outline: 2px solid var(--channel-blue); outline-offset: 2px; }
+.cv-channel-check { color: var(--channel-blue); }
