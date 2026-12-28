@@ -15,7 +15,11 @@ function Icon({name,size=20}) {return <svg width={size} height={size} viewBox="0
 const fmtTime=v=>v?new Date(v).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'';
 const fmtThreadTime=v=>{if(!v)return '';const d=new Date(v);return d.toDateString()===new Date().toDateString()?fmtTime(v):d.toLocaleDateString([], {month:'short',day:'numeric'});};
 const peerName=p=>p?.name?.trim()||p?.email?.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase())||'Chat';
-function PresenceDot({online}) {return <span className={'di-presence-dot '+(online?'is-online':'')} title={online?'Online in Dev Inbox':'Offline'} role="img" aria-label={online?'Online in Dev Inbox':'Offline'}/>;}
+function PresenceDot({online,connectionStatus}) {
+  const isOnline=connectionStatus==='live'&&!!online;
+  const label=isOnline?'Online in Dev Inbox':connectionStatus==='checking'?'Checking Dev Inbox status':connectionStatus==='unavailable'?'Dev Inbox status unavailable':'Offline';
+  return <span className={'di-presence-dot '+(isOnline?'is-online':'')} title={label} role="img" aria-label={label}/>;
+}
 function ContactAvatar({person}) {
   const photo=accountPhoto(person),[failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[photo]);
@@ -75,7 +79,7 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
   const loadNoteImage=useCallback(id=>req('/notes/'+encodeURIComponent(note.id)+'/images/'+encodeURIComponent(id),{binary:true}),[req,note.id]);
   const fail=useCallback(e=>{setError(e.message||'Something went wrong');if(e.status===401&&mode==='dev')onLogout?.(false);if(mode==='admin'&&(e.status===401||e.status===403))onAccessLost?.(e.message);},[mode,onLogout,onAccessLost]);
   const presenceFail=useCallback(e=>{if(e.status===401||e.status===403)fail(e);},[fail]);
-  const {contacts,online}=usePresence(req,presenceFail);
+  const {contacts,online,connectionStatus}=usePresence(req,presenceFail);
   const people=admin?recipientChoices.map(d=>contacts.find(p=>p.id===d.id)||d):contacts;
   const activePeerId=admin?(quickMode?quickRecipient:direct?active?.recipient_id:''):(active?.admin_id||devPeer);
   const peer=people.find(p=>p.id===activePeerId);
@@ -415,13 +419,13 @@ function Inbox({mode,actor,onLogout,onAccessLost,initialConversation=''}) {
       <aside className="di-people" aria-label="Chats">
         <div className="di-side-heading"><h2>Chats</h2>{admin&&<button className="di-icon" disabled={busy} aria-label="Invite Dev" title="Invite Dev" onClick={()=>{openModal('invite');setInviteScope('all');setField('');}}><Icon name="plus" size={27}/></button>}</div>
         <div className="di-people-list">{people.map(person=><button type="button" className={'di-person '+(activePeerId===person.id?'is-selected':'')} key={person.id} aria-pressed={activePeerId===person.id} disabled={busy} onClick={()=>openContact(person)}>
-          <ContactAvatar person={person}/><span className="di-person-details"><span className="di-person-name"><strong>{peerName(person)}</strong><PresenceDot online={online[person.id]}/></span><span className="di-person-email" title={person.email}>{person.email}</span></span>
+          <ContactAvatar person={person}/><span className="di-person-details"><span className="di-person-name"><strong>{peerName(person)}</strong><PresenceDot online={online[person.id]} connectionStatus={connectionStatus}/></span><span className="di-person-email" title={person.email}>{person.email}</span></span>
         </button>)}{!people.length&&<p className="di-side-empty">{admin?(recipientsReady?'No invited developers yet.':'Loading chats…'):'No contacts yet.'}</p>}</div>
       </aside>
       <div className="di-center">
     {tab==='Chat'&&<article className="di-panel di-chat">
       <div className="di-chat-heading">
-        <div className="di-chat-identity"><h2>{chatName}</h2>{peer&&<PresenceDot online={online[peer.id]}/>}
+        <div className="di-chat-identity"><h2>{chatName}</h2>{peer&&<PresenceDot online={online[peer.id]} connectionStatus={connectionStatus}/>}
           {active&&!active.is_quick&&!quickMode&&<span className="di-chat-recipient">{direct?(admin?(active.recipient_email?'To: '+active.recipient_email+(active.recipient_active?'':' · Access revoked'):'No recipient yet'):'Direct conversation'):'Shared conversation'}</span>}
         </div>
       </div>

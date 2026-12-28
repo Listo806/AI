@@ -1,0 +1,297 @@
+/* Final spacing pass – only the nine authenticated, top-level CRM screens.
+   Keep the previously approved --crm-page-gutter, --crm-page-max, bottom
+   padding, sidebar sizing and mobile header. No fixed-height content panels.
+   The first six reference titles share the Language/Profile row. */
+.crm-root .crm-header .crm-final-spacing-title { display: none; }
+
+/* These wrappers also exist in the mobile markup. Their desktop positioning
+   is reset below without duplicating interactive controls. */
+#root .crm-content[data-crm-spacing="integrations"] .ir-page-heading { display: contents; }
+#root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-final-email { flex-wrap: wrap; }
+#root .crm-content[data-crm-spacing="setup"] .setup-home-ref .setup-change-goal {
+  border: 0;
+  background: transparent;
+  color: #0755df;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  flex: 0 0 auto;
+}
+body.crm-dark #root .crm-content[data-crm-spacing="setup"] .setup-home-ref .setup-change-goal { color: #86b6ff; }
+
+/* Pipeline uses its desktop board from 769px upward; keep actions accessible
+   when the new inline selects cannot fit in one row. */
+@media (min-width: 769px) {
+  #root .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference .pd-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: none;
+    width: 100%;
+  }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-select { flex: 1 1 104px; min-width: 88px; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-select:first-child { flex-basis: 142px; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-select select {
+    width: 100%; min-width: 0; max-width: none;
+  }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-search { flex: 2 1 150px; min-width: 122px; width: auto; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-search input { width: 100%; min-width: 0; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-header-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 8px; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar :is(button,select,.pd-search) { min-height: 38px; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-header-actions button { padding-inline: 10px; }
+  #root .crm-content[data-crm-spacing="pipeline"] .pd-toolbar .pd-filter-disclosure { flex: 0 0 auto; padding-inline: 8px; }
+}
+
+@media (min-width: 1025px) {
+  /* Reference offsets are intentionally per screen; don't apply to workspace
+     homes, Conversations/Dev Inbox/Calendar, detail or public/demo routes. */
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="dashboard"] > .cxc-page) {
+    --crm-final-header-height: 44px; --crm-page-top: 8px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="ai-agent"] > .aiw-root-unified) {
+    --crm-final-header-height: 48px; --crm-page-top: 8px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="leads"] > .leads-reference) {
+    --crm-final-header-height: 54px; --crm-page-top: 14px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2) {
+    --crm-final-header-height: 54px; --crm-page-top: 12px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference) {
+    --crm-final-header-height: 44px; --crm-page-top: 8px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="analytics"] > .billing-analytics) {
+    --crm-final-header-height: 46px; --crm-page-top: 8px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="integrations"] > .integrations-reference) {
+    --crm-page-top: 30px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="setup"] > .setup-home-ref) {
+    --crm-page-top: 32px;
+  }
+  #root .crm-root .crm-main:has(> .crm-content[data-crm-spacing="settings"] > .stx-page) {
+    --crm-page-top: 16px;
+  }
+
+  /* Only activate a route title when the correct page actually rendered.
+     This prevents duplicate headings on redirects, locked/loading screens. */
+  #root .crm-root .crm-main:has(
+    > .crm-content[data-crm-spacing="dashboard"] > .cxc-page,
+    > .crm-content[data-crm-spacing="ai-agent"] > .aiw-root-unified,
+    > .crm-content[data-crm-spacing="leads"] > .leads-reference,
+    > .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2,
+    > .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference,
+    > .crm-content[data-crm-spacing="analytics"] > .billing-analytics
+  ) > .crm-header.crm-final-spacing-header {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    min-height: var(--crm-final-header-height, 44px);
+    padding-block: 0 !important;
+    padding-left: calc(max(0px,(100% - var(--crm-page-max,1500px))/2) + var(--crm-page-gutter,clamp(18px,3.3vw,52px))) !important;
+    margin-bottom: 0 !important;
+    align-items: center;
+  }
+  #root .crm-root .crm-main:has(
+    > .crm-content[data-crm-spacing="dashboard"] > .cxc-page,
+    > .crm-content[data-crm-spacing="ai-agent"] > .aiw-root-unified,
+    > .crm-content[data-crm-spacing="leads"] > .leads-reference,
+    > .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2,
+    > .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference,
+    > .crm-content[data-crm-spacing="analytics"] > .billing-analytics
+  ) > .crm-header.crm-final-spacing-header .crm-final-spacing-title {
+    display: block;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: var(--text,#101a30);
+    font: inherit;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -.55px;
+    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  body.crm-dark #root .crm-root .crm-header.crm-final-spacing-header .crm-final-spacing-title {
+    color: var(--text,#f1f5f9);
+  }
+
+  /* Hide only now-redundant desktop headings under the real title. Keep the
+     existing mobile H1 and its layout. */
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="dashboard"] > .cxc-page .cxc-header,
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="ai-agent"] > .aiw-root-unified .aiw-reference-heading,
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="leads"] > .leads-reference .ld-reference-heading > .heading_page,
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2 .clients-reference-header,
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference .pd-heading-row,
+  #root .crm-main:has(> .crm-header.crm-final-spacing-header) > .crm-content[data-crm-spacing="analytics"] > .billing-analytics .ba-head > h1 {
+    display: none !important;
+  }
+
+  /* 1. Subscriptions: title → KPIs → one action toolbar. */
+  #root .crm-content[data-crm-spacing="dashboard"] > .cxc-page .cxc-kpis { margin-top: 0; margin-bottom: 12px; }
+  #root .crm-content[data-crm-spacing="dashboard"] > .cxc-page .cxc-kpi { min-height: 96px; display: flex; flex-direction: column; justify-content: space-between; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar { gap: 8px; margin-bottom: 10px; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-search { flex: 1 1 160px; min-width: 140px; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-final-email { margin-left: 0; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-header-actions { margin-left: auto; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-btn { min-height: 34px; padding-inline: 9px; }
+
+  /* 2. AI Agent: title → composer → privacy → shortcuts/actions → suggestions.
+     In an active conversation, keep the context bar above the message history. */
+  #root .crm-content[data-crm-spacing="ai-agent"] > .aiw-root-unified .aiw-main { gap: 12px; padding-top: 0; }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-desktop-privacy { margin: 0 0 14px; }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-reference-contexts {
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 0;
+    padding: 8px 0;
+  }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-reference-contexts > button {
+    flex: 1 1 60px; min-width: 58px; min-height: 46px;
+    font-size: 12px; overflow-wrap: anywhere;
+  }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-reference-context-actions {
+    display: flex; align-items: center; justify-content: flex-end; flex: 0 1 auto;
+    flex-wrap: wrap; gap: 8px; padding: 0 10px; margin-left: auto;
+  }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-reference-context-actions button {
+    flex-direction: row; gap: 7px; padding: 8px 10px;
+    min-height: 36px; min-width: 36px;
+    border: 1px solid var(--aiw-reference-border);
+    border-radius: 8px; white-space: nowrap;
+    font-size: 12px;
+  }
+  #root .crm-content[data-crm-spacing="ai-agent"] .aiw-root-empty .aiw-desktop-try { margin-top: 20px; }
+
+  /* 3. Leads: single toolbar, metrics, panels. Filters remain available. */
+  #root .crm-content[data-crm-spacing="leads"] > .leads-reference .ld-reference-heading { gap: 0; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .leads-header { flex: 1 1 100%; width: 100%; margin: 0; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .header-actions {
+    width: 100%; min-width: 0; justify-content: flex-start; flex-wrap: wrap; gap: 10px;
+  }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .ld-search-row {
+    display: flex; align-items: center; gap: 10px; margin: 0; flex: 0 1 320px; min-width: 200px;
+  }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .ld-search { flex: 1; min-width: 0; width: auto; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .ld-search input { min-width: 0; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-reference-heading .header-actions > div.secondary-btn + button.secondary-btn { margin-left: auto; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-stats { margin: 16px 0 16px; min-height: 72px; padding-block: 10px !important; }
+  #root .crm-content[data-crm-spacing="leads"] .ld-list .ld-filter-grid:not(.ld-filter-grid-open) { display: none; }
+
+  /* 4. Clients: search/all/filter disclosure and actual existing actions on
+     the same toolbar, allowing wraps for narrow content and long translations. */
+  #root .crm-content[data-crm-spacing="clients"] > .contacts-desktop-v2 .contacts-page .content-wrapper { padding-top: 0; }
+  #root .crm-content[data-crm-spacing="clients"] .contacts-desktop-filter-bar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    margin-top: 0; padding-top: 0;
+  }
+  #root .crm-content[data-crm-spacing="clients"] .contacts-desktop-filter-bar .filter-left {
+    width: auto; min-width: 245px; flex: 1 1 300px; display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  #root .crm-content[data-crm-spacing="clients"] .contacts-desktop-filter-bar .filter-actions {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; flex: 0 1 auto;
+  }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-menu { position: relative; flex: 0 0 auto; z-index: 6; }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-menu summary {
+    display: flex; align-items: center; gap: 7px; justify-content: space-between; padding: 0 12px;
+    min-height: 42px; border: 1px solid var(--client-border,#d5dce7);
+    border-radius: 8px; background: var(--crm-card-bg,#fff); color: inherit; cursor: pointer; list-style: none;
+    font-size: 13px; font-weight: 600;
+  }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-menu summary::-webkit-details-marker { display: none; }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-options {
+    position: absolute; top: calc(100% + 5px); right: 0; z-index: 10;
+    box-sizing: border-box; width: min(270px, 65vw); padding: 12px;
+    background: var(--crm-card-bg,#fff); border: 1px solid var(--client-border,#d5dce7);
+    border-radius: 10px; box-shadow: 0 8px 24px #0f172a20; display: grid; gap: 8px;
+  }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-options .filter-select { width: 100%; min-width: 0; }
+  #root .crm-content[data-crm-spacing="clients"] .clients-filter-options select { width: 100%; min-width: 0; }
+  #root .crm-content[data-crm-spacing="clients"] .contacts-table-layout { margin-top: 12px; }
+  body.crm-dark #root .crm-content[data-crm-spacing="clients"] :is(.clients-filter-options,.clients-filter-menu summary) {
+    background: #172033; border-color: #354155; color: #f1f5f9;
+  }
+
+  /* 5. Pipeline: one compact toolbar and the usual scrollable board. */
+  #root .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference .pipeline-design-desktop { gap: 16px; }
+  #root .crm-content[data-crm-spacing="pipeline"] > .pipeline-reference .pd-kpis { margin: 0; }
+
+  /* 6. Analytics: filters left, cards directly below. Retain actual metrics,
+     chart aggregation, drilldown, and acquisition data. */
+  #root .crm-content[data-crm-spacing="analytics"] > .billing-analytics { min-height: 0; }
+  #root .crm-content[data-crm-spacing="analytics"] .ba-head { margin: 0 0 18px; }
+  #root .crm-content[data-crm-spacing="analytics"] .ba-filters { margin-left: 0; justify-content: flex-start; }
+  #root .crm-content[data-crm-spacing="analytics"] .ba-kpis { margin-top: 0; margin-bottom: 18px; }
+
+  /* 7. Apps & Integrations: mockup has a combined heading/search/action row
+     lower than the Language/Profile row, then cards and category navigation. */
+  #root .crm-content[data-crm-spacing="integrations"] > .integrations-reference .ir-page-heading {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 28px;
+  }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-page-heading .ir-title {
+    margin: 0; font-size: 28px; line-height: 1.2; flex: 0 1 auto;
+  }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-page-heading .ir-toolbar {
+    margin: 0; flex: 1 1 570px; min-width: 0; gap: 10px; justify-content: flex-start;
+  }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-page-heading .directory-search { flex: 1 1 170px; min-width: 140px; }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-page-heading .ir-toolbar button { padding-inline: 12px; }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-results[data-view="category"] > h2 {
+    /* The selected category already appears in the left rail. Keep the
+       section heading for screen readers, without a second visual row. */
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #root .crm-content[data-crm-spacing="integrations"] .ir-results { padding-top: 0; }
+
+  /* 8. Setup: heading and goal action, then compact goal cards. */
+  #root .crm-content[data-crm-spacing="setup"] > .setup-home-ref .setup-ref-head { margin-bottom: 14px; }
+  #root .crm-content[data-crm-spacing="setup"] .setup-ref-head h1 { font-size: 28px; }
+  #root .crm-content[data-crm-spacing="setup"] .objective-head {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #root .crm-content[data-crm-spacing="setup"] .objective-ref-grid { margin-top: 0; }
+
+  /* 9. Settings: desktop delivery switches align with the title. Mobile
+     retains its tab-first layout, and preferences/security keep their flow. */
+  #root .crm-content[data-crm-spacing="settings"] > .stx-page:has(> .stx-delivery) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,auto);
+    column-gap: 16px; align-items: start;
+  }
+  #root .crm-content[data-crm-spacing="settings"] > .stx-page:has(> .stx-delivery) > header {
+    grid-column: 1; grid-row: 1; align-self: center; min-width: 0;
+  }
+  #root .crm-content[data-crm-spacing="settings"] > .stx-page:has(> .stx-delivery) > .stx-delivery {
+    grid-column: 2; grid-row: 1; align-self: center;
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 22px;
+    min-width: 0; min-height: 34px; padding: 0 !important; margin: 0;
+    background: transparent; border: 0; overflow: visible;
+  }
+  #root .crm-content[data-crm-spacing="settings"] .stx-delivery > h2 {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  #root .crm-content[data-crm-spacing="settings"] .stx-delivery-option { gap: 8px; font-size: 14px; }
+  #root .crm-content[data-crm-spacing="settings"] .stx-delivery-option .stx-toggle { margin-left: 0; }
+  #root .crm-content[data-crm-spacing="settings"] > .stx-page:has(> .stx-delivery) > :not(header,.stx-delivery) { grid-column: 1/-1; min-width: 0; }
+  #root .crm-content[data-crm-spacing="settings"] .stx-tabs { margin: 20px 0 18px; }
+  #root .crm-content[data-crm-spacing="settings"] .stx-notification-types { margin-bottom: 0; }
+  #root .crm-content[data-crm-spacing="settings"] .stx-save { margin-top: 14px; }
+}
+
+/* Mobile: the CRM header remains fixed and the existing mobile page titles
+   remain visible. The moved subscription controls flow onto subsequent rows. */
+@media (max-width: 1024px) {
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-header-actions { flex: 1 1 100%; margin: 0; }
+  #root .crm-content[data-crm-spacing="dashboard"] .cxc-final-toolbar .cxc-header-actions .cxc-btn { white-space: normal; }
+}
