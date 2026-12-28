@@ -2744,42 +2744,7 @@ export default function ContactsRelationshipsPage() {
     <div>
       <div className="clients-reference-header contacts-page">
         <h1>{t("contacts.pageTitle")}</h1>
-                <div className="filter-actions">
-                  <button
-                    className="action-btn insights"
-                    onClick={loadAiInsights}
-                  >
-                    <Sparkles /> {t("contacts.aiInsights")}
-                  </button>
 
-                  <button
-                    className="action-btn runai"
-                    onClick={runAiReview}
-                  >
-                    <Bot /> {t("contacts.runAiReview")}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="action-btn import"
-                    onClick={() => {
-                      setImportRows([]);
-                      setImportFileName("");
-                      setImportResult(null);
-                      setImportDuplicateStrategy("skip");
-                      setShowImportModal(true);
-                    }}
-                  >
-                    <Download /> {t("contacts.import")}
-                  </button>
-
-                  <button
-                    className="primary-btn"
-                    onClick={() => setShowCreateModal(true)}
-                  >
-                    <Plus size={18} /> {t("contacts.addContactTitle")}
-                  </button>
-                </div>
       </div>
       <div className="contacts-page">
         <main className="main-content">
@@ -2825,6 +2790,9 @@ export default function ContactsRelationshipsPage() {
                   {t("contacts.filterAll")} <ChevronDown size={14} />
                 </button>
 
+                <details className="clients-filter-menu">
+                  <summary>{t("common.filters", { defaultValue: "Filters" })} <ChevronDown size={14} /></summary>
+                  <div className="clients-filter-options">
                 <label className="filter-select">
                   <select
                     value={desktopFilters.status}
@@ -2925,9 +2893,47 @@ export default function ContactsRelationshipsPage() {
                   </select>
                   <ChevronDown />
                 </label>
+                  </div>
+                </details>
 
 
               </div>
+                <div className="filter-actions">
+                  <button
+                    className="action-btn insights"
+                    onClick={loadAiInsights}
+                  >
+                    <Sparkles /> {t("contacts.aiInsights")}
+                  </button>
+
+                  <button
+                    className="action-btn runai"
+                    onClick={runAiReview}
+                  >
+                    <Bot /> {t("contacts.runAiReview")}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="action-btn import"
+                    onClick={() => {
+                      setImportRows([]);
+                      setImportFileName("");
+                      setImportResult(null);
+                      setImportDuplicateStrategy("skip");
+                      setShowImportModal(true);
+                    }}
+                  >
+                    <Download /> {t("contacts.import")}
+                  </button>
+
+                  <button
+                    className="primary-btn"
+                    onClick={() => setShowCreateModal(true)}
+                  >
+                    <Plus size={18} /> {t("contacts.addContactTitle")}
+                  </button>
+                </div>
             </div>
 
             {/* DESKTOP CONTACTS TABLE + DETAIL DRAWER */}

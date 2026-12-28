@@ -1319,28 +1319,7 @@ export default function AdminCustomers() {
             <h1 className="cxc-title">Subscriptions</h1>
 
           </div>
-          <div className="cxc-header-actions">
-            <button className="cxc-btn" onClick={onExport}>
-              <Download size={15} /> Export CSV
-            </button>
-            <label className="cxc-btn" style={{ cursor: "pointer" }}>
-              <Upload size={15} />{" "}
-              {importing ? "Importing…" : "Import Customers"}
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={onImportFile}
-                disabled={importing}
-                style={{ display: "none" }}
-              />
-            </label>
-            <button
-              className="cxc-btn cxc-btn-primary"
-              onClick={() => setShowAdd(true)}
-            >
-              <Plus size={15} /> Add Customer
-            </button>
-          </div>
+
         </div>
 
         {/* KPI cards (full width) */}
@@ -1399,6 +1378,28 @@ export default function AdminCustomers() {
             <div className="cxc-menu-wrap"><button type="button" className="cxc-btn" aria-expanded={bulkMenu} onClick={()=>setBulkMenu(v=>!v)}><Mail size={15}/> Bulk Email ({selected.size}) <ChevronDown size={14}/></button>
               <Menu open={bulkMenu} onClose={()=>setBulkMenu(false)} className="down up-right"><button type="button" className="cxc-menu-item" disabled={!selected.size} onClick={openBulkEmail}>Email selected ({selected.size})</button><button type="button" className="cxc-menu-item" disabled={!rows.length} onClick={()=>{setBulkMenu(false);setBulkEmailFor(rows.map(r=>({id:r.id})));}}>Email current page ({rows.length})</button><button type="button" className="cxc-menu-item" disabled={selectingAll||!total} onClick={async()=>{setBulkMenu(false);setSelectingAll(true);try{const res=await getCustomerIds({...filters,tab});if(!res?.ids?.length)throw new Error("No matching customers");if(res.capped&&!window.confirm(`Selection capped at ${res.ids.length} customers. Continue to review?`))return;setBulkEmailFor(res.ids.map(id=>({id})));}catch(e){alert(e.message||"Could not load recipients.");}finally{setSelectingAll(false);}}}>Email all matching ({total})</button></Menu>
             </div>
+          </div>
+          <div className="cxc-header-actions">
+            <button className="cxc-btn" onClick={onExport}>
+              <Download size={15} /> Export CSV
+            </button>
+            <label className="cxc-btn" style={{ cursor: "pointer" }}>
+              <Upload size={15} />{" "}
+              {importing ? "Importing…" : "Import Customers"}
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={onImportFile}
+                disabled={importing}
+                style={{ display: "none" }}
+              />
+            </label>
+            <button
+              className="cxc-btn cxc-btn-primary"
+              onClick={() => setShowAdd(true)}
+            >
+              <Plus size={15} /> Add Customer
+            </button>
           </div>
         </div>
         {selected.size>0 && <div className="cxc-selection-bar" role="status"><span>{selected.size} selected</span><button className="cxc-final-link" disabled={selectingAll || bulkDeleting} onClick={selectAllMatching}>{selectingAll?"Selecting…":`Select all ${total} matching customers`}</button><button type="button" className="cxc-final-link" disabled={bulkDeleting || selectingAll} onClick={clearSelection}>Clear selection</button><button type="button" className="cxc-btn cxc-bulk-delete" disabled={bulkDeleting || selectingAll || loading} onClick={deleteSelectedCustomers}><Trash2 size={15}/>{bulkDeleting ? `Deleting ${bulkProgress.done}/${bulkProgress.total}…` : `Delete selected (${selected.size})`}</button></div>}

@@ -588,8 +588,12 @@ export default function AIAgentWorkspace() {
           </div>
         </header>
 
-        <div className="aiw-reference-heading"><h1>{t("aiCenter.aiAgent")}</h1><div className="aiw-reference-heading-actions"><button type="button" className="aiw-icon-btn" onClick={() => setHistoryOpen(o => !o)} title={t("aiCenter.toggleHistoryTitle")} aria-label={t("aiCenter.toggleHistoryTitle")}><IconMenu /></button>{!isEmpty && <button type="button" className="aiw-reference-new" onClick={startNewChat}><IconPlus />{t("aiCenter.desktop.newChat")}</button>}</div></div>
-        {!isEmpty && <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}</div>}
+        <div className="aiw-reference-heading"><h1>{t("aiCenter.aiAgent")}</h1></div>
+        {!isEmpty && <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}
+              <div className="aiw-reference-context-actions">
+                <button type="button" className="aiw-context-history" onClick={() => setHistoryOpen(o => !o)} title={t("aiCenter.toggleHistoryTitle")} aria-label={t("aiCenter.toggleHistoryTitle")} aria-expanded={historyOpen}><IconMenu /></button>
+                <button type="button" className="aiw-reference-new" onClick={startNewChat} disabled={sending}><IconPlus />{t("aiCenter.desktop.newChat")}</button>
+              </div></div>}
         <div className="aiw-scroll" ref={scrollRef}>
           {isEmpty ? (
             <>
@@ -858,7 +862,11 @@ export default function AIAgentWorkspace() {
               <button type="button">{t("aiCenter.desktop.learnMore")}</button>
             </div>
 
-            <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}</div>
+            <div className="aiw-reference-contexts">{desktopContexts.map(context => <button type="button" key={context.id} disabled={sending} onClick={() => submitSuggestedPrompt(context.prompt, {activeContext: context.id})}><IconContext type={context.id}/><span>{context.label}</span></button>)}
+              <div className="aiw-reference-context-actions">
+                <button type="button" className="aiw-context-history" onClick={() => setHistoryOpen(o => !o)} title={t("aiCenter.toggleHistoryTitle")} aria-label={t("aiCenter.toggleHistoryTitle")} aria-expanded={historyOpen}><IconMenu /></button>
+                <button type="button" className="aiw-reference-new" onClick={startNewChat} disabled={sending}><IconPlus />{t("aiCenter.desktop.newChat")}</button>
+              </div></div>
             <section className="aiw-desktop-try">
               <h3>{t("aiCenter.desktop.tryAsking")}</h3>
               <div className="aiw-desktop-try-grid">

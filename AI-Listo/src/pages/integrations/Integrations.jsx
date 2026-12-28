@@ -476,15 +476,17 @@ export default function AppsIntegrationsHub() {
   const visible = (query ? searchResults : connectedOnly ? hydrated : byKeys(selected.items)).filter(item => !connectedOnly || item.status === "connected" || item.status === "active");
   return (
     <div className="integrations-directory integrations-reference" id="integration-directory">
+      <div className="ir-page-heading">
       <h1 className="ir-title">{t("integrations.reference.title", { defaultValue: "Apps & Integrations" })}</h1>
       <div className="ir-toolbar">
         <div className="directory-search"><Search size={20} /><input aria-label="Search integrations" value={search} onChange={e => setSearch(e.target.value)} placeholder={t("integrations.directory.hero.searchPlaceholder")} /></div>
         <button type="button" className="ir-outline" aria-pressed={connectedOnly} onClick={() => setConnectedOnly(v => !v)}>{t("integrations.directory.hero.connectedApps")} ({connectedCount})</button>
         <button type="button" className="ir-primary" onClick={() => requestIntegration()}>{t("integrations.directory.actions.requestAnIntegration")}</button>
       </div>
+      </div>
       <div className="ir-layout">
         <nav className="ir-categories" aria-label="Integration categories">{groups.map(({key,label,icon: Icon}) => <button type="button" key={key} className={category === key && !connectedOnly ? "active" : ""} onClick={() => {setCategory(key); setSearch(""); setConnectedOnly(false);}}><Icon size={22}/><span>{t(`integrations.reference.categories.${key}`, {defaultValue: label})}</span></button>)}</nav>
-        <section className="ir-results">
+        <section className="ir-results" data-view={query ? "search" : connectedOnly ? "connected" : "category"}>
           <h2>{query ? t("integrations.directory.search.resultsFor", {search}) : connectedOnly ? t("integrations.directory.hero.connectedApps") : t(`integrations.reference.categories.${selected.key}`, {defaultValue: selected.label})}</h2>
           {visible.length ? <CardGrid items={visible} onAction={onAction} onRequest={requestIntegration} t={t}/> : <div className="directory-empty">{connectedOnly && !query ? t("integrations.reference.noConnected", {defaultValue: "No connected apps yet."}) : t("integrations.directory.search.empty")}</div>}
         </section>

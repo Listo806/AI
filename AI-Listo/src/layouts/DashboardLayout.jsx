@@ -14,7 +14,8 @@ import { AiUnitsProvider } from "../context/AiUnitsContext";
 import { useTheme } from "../theme/ThemeProvider";
 import "../styles/crm-dashboard.css";
 import "../styles/crm-page-spacing.css";
-import { crmSpacingPage } from "./crmPageSpacing";
+import "../styles/crm-final-spacing.css";
+import { crmSpacingPage, crmFinalTopTitle } from "./crmPageSpacing";
 import BottomNav from "../components/BottomNav";
 import FeatureAddOns from "../components/FeatureAddOns";
 import AiUnitsPurchaseModal from "../components/AiUnitsPurchaseModal";
@@ -262,6 +263,7 @@ export default function DashboardLayout() {
 
   useEffect(() => { setWorkspacePanelOpen(false); }, [sidebarCollapsed, location.pathname]);
   const pageTitle = getPageTitle(location.pathname);
+  const finalTopTitle = crmFinalTopTitle(location.pathname);
   const isConversationsPage = /^\/dashboard\/(?:whatsapp|website-conversations)\/?$/.test(location.pathname);
   const isDevInboxPage = /^\/dashboard\/admin\/dev-inbox\/?$/.test(location.pathname);
 
@@ -286,7 +288,7 @@ export default function DashboardLayout() {
       />
       <div className="crm-main">
         {workspaceActivated && <div className="crm-workspace-success" role="status">Workspace activated successfully.</div>}
-        <header className={`crm-header${isDevInboxPage ? " crm-dev-inbox-header" : isConversationsPage ? " crm-conversations-header" : ""}`}>
+        <header className={`crm-header${isDevInboxPage ? " crm-dev-inbox-header" : isConversationsPage ? " crm-conversations-header" : finalTopTitle ? " crm-final-spacing-header" : ""}`}>
           <div className="crm-header-left">
             <button 
               className="crm-sidebar-toggle-header"
@@ -298,6 +300,7 @@ export default function DashboardLayout() {
             </button>
             {isDevInboxPage && <h1 className="crm-dev-inbox-title">Dev Inbox</h1>}
             {isConversationsPage && <h1 className="crm-conversations-title">{t("whatsapp.conversationsTitle", {defaultValue: "Conversations"})}</h1>}
+            {finalTopTitle && <h1 className="crm-final-spacing-title">{finalTopTitle.key ? t(finalTopTitle.key, {defaultValue: finalTopTitle.text}) : finalTopTitle.text}</h1>}
           </div>
           <div className="crm-header-center">
             <img src={headlogoImg} className="m-logo logo-light" alt="CORTEXA" />

@@ -2007,6 +2007,8 @@ export default function LeadsPage() {
             </>
           ) : (
             <>
+              <div className="ld-search-row"><div className="ld-search"><Search size={19}/><input value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} placeholder={t("leadsDesign.search")}/>
+                </div><button className="ld-filter-toggle" type="button" onClick={()=>setShowFilters(v=>!v)} aria-expanded={showFilters}><SlidersHorizontal size={18}/>{t("leads.filters")}</button></div>
               <div className="secondary-btn">
                 <Calendar size={16} />
                 <select
@@ -2314,9 +2316,8 @@ export default function LeadsPage() {
             <section className="ld-panel ld-list">
               <header className="ld-panel-head"><h2>{t("leadsDesign.leadList")}</h2></header>
               <div className="ld-tab">{t("leadsDesign.allLeads")} <strong>{leadStats?.total ?? leadsData.length}</strong></div>
-              <div className="ld-search-row"><div className="ld-search"><Search size={19}/><input value={leadSearch} onChange={e=>setLeadSearch(e.target.value)} placeholder={t("leadsDesign.search")}/>
-                </div><button className="ld-filter-toggle" type="button" onClick={()=>setShowFilters(v=>!v)} aria-expanded={showFilters}><SlidersHorizontal size={18}/>{t("leads.filters")}</button></div>
-              <div className="ld-filter-grid">
+
+              <div className={`ld-filter-grid ${showFilters ? "ld-filter-grid-open" : ""}`}>
                 <label>{t("leadsDesign.status")}
                   <select value={designStatusFilter} onChange={e=>setDesignStatusFilter(e.target.value)}>
                     <option value="all">{t("leadsDesign.all")}</option>

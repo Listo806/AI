@@ -31,3 +31,15 @@ export const CRM_SPACING_ROUTES = Object.freeze({
   '/dashboard/team': 'team',
 });
 export const crmSpacingPage = pathname => CRM_SPACING_ROUTES[pathname.replace(/\/+$/, '')] || undefined;
+
+// The six mockups with a title in the Language/Profile row. Exact routes only;
+// the actual rendered shell is checked in CSS before showing this title.
+export const CRM_FINAL_TOP_TITLES = Object.freeze({
+  '/dashboard/admin/customers': { text: 'Subscriptions' },
+  '/dashboard/ai-cortexa': { key: 'aiCenter.aiAgent', text: 'AI Agent' },
+  '/dashboard/leads': { key: 'leadsDesign.title', text: 'Leads' },
+  '/dashboard/contacts': { key: 'contacts.pageTitle', text: 'Clients' },
+  '/dashboard/pipeline': { key: 'pipelineDesign.heading', text: 'Pipeline' },
+  '/dashboard/analytics': { text: 'Analytics' },
+});
+export const crmFinalTopTitle = pathname => CRM_FINAL_TOP_TITLES[pathname.replace(/\/+$/, '')];
